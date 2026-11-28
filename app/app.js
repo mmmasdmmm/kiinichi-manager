@@ -315,7 +315,8 @@ function todayPlansLine(now = new Date()) {
   if (!plans.length) return '';
   const timed = plans.find((e) => !e.allDay);
   const first = timed ? `${hm(timed.at)}の「${timed.title}」` : `終日の「${plans[0].title}」`;
-  const picked = pickLine('calendar_today.some');
+  // 予定が1件の日は calendar_today.one（2026-11-28 の利用者のセリフ集。文がなければ some）
+  const picked = (plans.length === 1 && pickLine('calendar_today.one')) || pickLine('calendar_today.some');
   return picked ? fillLine(picked.text, { n: plans.length, first }) : '';
 }
 // 起きたときの一言は、予定の起床時刻との差で分ける（spec：±15分以内は定刻）

@@ -2340,6 +2340,22 @@ class PwaTest(unittest.TestCase):
         page.evaluate("Blocks.put({ date: '2026-11-09', start: '14:00', end: '15:00', kind: 'free', title: '自由時間' })")
         self.assertEqual(page.evaluate("window.__keys"), ["db.blocks"])
 
+    def test_wake_line_one_event_uses_its_own_line(self):
+        """起きたときに添える予定の一言：予定が1件の日は calendar_today.one（2026-11-28 のセリフ集）。文がなければ some"""
+        page = self.clock_page(7, 0)
+        r = page.evaluate("""() => {
+          Calendar.ready = () => true;
+          const one = [{ at: new Date(2026, 10, 9, 10, 0), title: '面談', kind: 'event', allDay: false }];
+          Calendar.eventsOn = () => one;
+          const without = todayPlansLine(new Date(2026, 10, 9, 7, 0));
+          dialogue.calendar_today.conditions.push({ id: 'one', lines: ['今日の予定は{first}だけだ。'] });
+          const withOne = todayPlansLine(new Date(2026, 10, 9, 7, 0));
+          Calendar.eventsOn = () => [...one, { ...one[0], title: '会議' }];
+          return [without, withOne, todayPlansLine(new Date(2026, 10, 9, 7, 0))]; }""")
+        self.assertIn("10:00の「面談」", r[0])
+        self.assertEqual(r[1], "今日の予定は10:00の「面談」だけだ。")
+        self.assertNotIn("だけだ", r[2])
+
     def test_summary_counts_held_time_as_busy(self):
         """輪に置いた自由時間・そのほか（D-112）は、作業に使える時間から引く（気になる点には数えない）"""
         page = self.clock_page(10, 0, "#summary")
