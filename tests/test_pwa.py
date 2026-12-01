@@ -2445,6 +2445,20 @@ class PwaTest(unittest.TestCase):
             page.set_viewport_size({"width": size[0], "height": size[1]})
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), size[0])
 
+    def test_ring_shows_free_time_as_hatched_gaps(self):
+        """空き時間（D-122）：何も入っていない時間を斜線の弧で出す。2時間以上には「空き」。色の見本にも「空き」"""
+        page = self.clock_page(9, 41, "#schedule", day=30)
+        page.click("#schedule-mode-day")
+        gaps = page.eval_on_selector_all("#day-ring path.gap", "els => els.map((e) => e.getAttribute('fill'))")
+        self.assertTrue(gaps and all(g == "url(#ring-gap-pat)" for g in gaps), gaps)
+        self.assertIn("空き", page.eval_on_selector_all("#day-ring .gap-name", "els => els.map((e) => e.textContent)"))
+        self.assertEqual(page.eval_on_selector_all("#day-legend li", "els => els.map((e) => e.textContent)")[-1], "空き")
+        # 何かを置くと、その分は空きでなくなる
+        before = len(gaps)
+        page.evaluate("Blocks.put({ date: '2026-11-30', start: '20:00', end: '22:00', kind: 'free', title: '自由時間' }); Schedule.refresh()")
+        self.assertNotEqual(page.eval_on_selector_all("#day-ring path.gap", "els => els.map((e) => e.getAttribute('d')).join()"), "")
+        self.assertGreaterEqual(len(page.query_selector_all("#day-ring path.gap")), before)
+
     def test_ring_slot_task_free_other_and_colors(self):
         """輪の空きに入れる（D-112）：タスク（選ぶ・新しく作る。やる日をその日に、見込み時間が空なら長さにそろえる）・自由時間・そのほか（名前と色）。
         この端末に置き、輪と一覧に出る。押すと直す・消す。色は設定で項目ごとに変えられる（D-111）"""

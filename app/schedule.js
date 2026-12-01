@@ -356,6 +356,28 @@ const Schedule = (() => {
     const blocks = dayBlocks(date);
     const root = svg('svg', { viewBox: '0 0 320 320', class: 'day-ring-svg', role: 'img', 'aria-label': `${dayLabel(date)}の1日の輪。${blocks.map((b) => `${b.title} ${hm(new Date(b.start))}〜${hm(new Date(b.end))}`).join('、') || '予定なし'}` });
     root.append(svg('path', { d: arc(0, 1439.99), class: 'ring-seg empty' }));
+    // 空き時間（D-122）：何も入っていない時間を、斜線の模様で出す（8色の見本のどれとも違う見た目）。2時間以上なら「空き」と書く
+    const defs = svg('defs');
+    const pat = svg('pattern', { id: 'ring-gap-pat', patternUnits: 'userSpaceOnUse', width: 6, height: 6, patternTransform: 'rotate(45)' });
+    pat.append(svg('rect', { width: 6, height: 6, class: 'gap-bg' }), svg('line', { x1: 0, y1: 0, x2: 0, y2: 6, class: 'gap-line' }));
+    defs.append(pat);
+    root.append(defs);
+    const covered = blocks.map((b) => [(b.start - d0) / 60000, (b.end - d0) / 60000]).sort((a, c) => a[0] - c[0]);
+    let from = 0;
+    const gaps = [];
+    for (const [a, c] of [...covered, [1440, 1440]]) {
+      if (a > from + 1) gaps.push([from, a]);
+      from = Math.max(from, c);
+    }
+    for (const [a, c] of gaps) {
+      root.append(svg('path', { d: arc(a, Math.min(c, 1439.99)), class: 'ring-seg gap', fill: 'url(#ring-gap-pat)' }));
+      if (c - a >= 120) {
+        const [x, y] = pt((a + c) / 2, (RING.r0 + RING.r1) / 2);
+        const t = svg('text', { x, y, class: 'ring-name gap-name', 'font-size': 10, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+        t.textContent = '空き';
+        root.append(t);
+      }
+    }
     for (const b of [...blocks].sort((a, c) => order[a.kind] - order[c.kind])) {
       const m0 = (b.start - d0) / 60000, m1 = (b.end - d0) / 60000;
       const seg = svg('path', { d: arc(m0, m1), class: `ring-seg ${b.kind} ${colorOf(b)}` });
@@ -423,7 +445,7 @@ const Schedule = (() => {
       i.className = 'swatch ' + RingColors.of(kind);
       li.append(i, name);
       return li;
-    }));
+    }), (() => { const li = document.createElement('li'); const i = document.createElement('i'); i.className = 'swatch gap'; li.append(i, '空き'); return li; })());
     // 下の一覧：その日の予定（毎日の時刻の出し方の設定に従う。行を押すと直す・その日だけ変える）
     const sec = document.createElement('section');
     sec.className = 'schedule-day';

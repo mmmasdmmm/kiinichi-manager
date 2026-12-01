@@ -81,6 +81,8 @@
   --ring-c7: rgba(242, 161, 74, 0.55);
   --ring-c8: rgba(98, 184, 224, 0.50);
   --size-day-ring: 320px;
+  --ring-gap-bg: rgba(244, 241, 232, 0.04);   /* 空き時間（D-122）：ごく薄い地に、白い細い斜線 */
+  --ring-gap-line: rgba(244, 241, 232, 0.28);
 
   /* 効果・動き */
   --blur-dialogue: 6px;
@@ -1016,6 +1018,10 @@ input:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 1
 .day-ring { width: 100%; max-width: var(--size-day-ring); margin: var(--space-2) auto 0; }
 .day-ring-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .ring-seg.empty { fill: var(--ring-free); }
+.gap-bg { fill: var(--ring-gap-bg); }
+.gap-line { stroke: var(--ring-gap-line); stroke-width: 2; }
+.gap-name { fill: var(--color-text-secondary); font-weight: 400; }
+.day-legend i.swatch.gap { background: repeating-linear-gradient(45deg, var(--ring-gap-line) 0 1.5px, var(--ring-gap-bg) 1.5px var(--space-1)); }
 .ring-seg.c1, .swatch.c1 { fill: var(--ring-c1); --sw: var(--ring-c1); } .ring-seg.c2, .swatch.c2 { fill: var(--ring-c2); --sw: var(--ring-c2); }
 .ring-seg.c3, .swatch.c3 { fill: var(--ring-c3); --sw: var(--ring-c3); } .ring-seg.c4, .swatch.c4 { fill: var(--ring-c4); --sw: var(--ring-c4); }
 .ring-seg.c5, .swatch.c5 { fill: var(--ring-c5); --sw: var(--ring-c5); } .ring-seg.c6, .swatch.c6 { fill: var(--ring-c6); --sw: var(--ring-c6); }
