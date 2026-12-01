@@ -647,7 +647,7 @@ const Schedule = (() => {
       if (sel) { clearSel(); return; } // 選んでいるときに空いている所を押したら、選ぶのをやめるだけ
       openSlotAt(date, min, blocks);
     });
-    root.addEventListener('pointerdown', (e) => startDrag(root, e, d0, blocks));
+    root.addEventListener('pointerdown', (e) => { dragged = false; startDrag(root, e, d0, blocks); }); // 新しく押したら、前のドラッグの印は消す（離した直後のタイマーより先に次の押す操作が届くことがある）
     $('day-ring').replaceChildren(root);
     renderSelBar(blocks);
     $('day-legend').replaceChildren(...RING_ITEMS.map(([kind, name]) => {
