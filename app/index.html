@@ -303,10 +303,13 @@
             <button type="button" class="cut-btn quiet chip" data-plan="tomorrow" aria-pressed="false">明日</button>
             <button type="button" class="cut-btn quiet chip" data-plan="none" aria-pressed="true">期限の日</button>
           </div>
-          <div class="pref-row task-report-row">
-            <span id="task-report-label">完了したら日報に入れる</span>
-            <button id="task-report" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="task-report-label">オン</button>
-          </div>
+          <!-- 「完了したら日報に入れる」は「詳しく」の中（D-120） -->
+          <details class="more task-more"><summary>詳しく</summary>
+            <div class="pref-row task-report-row">
+              <span id="task-report-label">完了したら日報に入れる</span>
+              <button id="task-report" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="task-report-label">オン</button>
+            </div>
+          </details>
           <span class="form-label">ミニタスク <span id="task-sub-count" class="n">0/10</span></span>
           <ul id="task-subs" class="edit-subs"></ul>
           <button id="task-sub-add" type="button" class="cut-btn quiet">＋ ミニタスクを追加</button>
@@ -673,10 +676,12 @@
       </div>
       <label for="edit-plan-date">やる日を選ぶ</label>
       <input id="edit-plan-date" type="date">
-      <div class="pref-row task-report-row">
-        <span id="edit-report-label">完了したら日報に入れる</span>
-        <button id="edit-report" type="button" class="cut-btn quiet chip" role="switch" aria-checked="false" aria-labelledby="edit-report-label">オフ</button>
-      </div>
+      <details class="more task-more"><summary>詳しく</summary>
+        <div class="pref-row task-report-row">
+          <span id="edit-report-label">完了したら日報に入れる</span>
+          <button id="edit-report" type="button" class="cut-btn quiet chip" role="switch" aria-checked="false" aria-labelledby="edit-report-label">オフ</button>
+        </div>
+      </details>
       <span class="form-label">ミニタスク <span id="edit-sub-count" class="n">0/10</span></span>
       <ul id="edit-subs" class="edit-subs"></ul>
       <button id="edit-sub-add" type="button" class="cut-btn quiet">＋ ミニタスクを追加</button>

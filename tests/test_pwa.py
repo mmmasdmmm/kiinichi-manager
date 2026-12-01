@@ -1245,6 +1245,7 @@ class PwaTest(unittest.TestCase):
         page.fill("#edit-title", "資料を送る")
         page.click("#task-edit .due-chips .chip[data-due=tomorrow]")
         page.click("#task-edit .prio-chips .chip[data-priority=high]")
+        page.click("#task-edit .task-more summary")  # 「完了したら日報に入れる」は「詳しく」の中（D-120）
         page.click("#edit-report")
         for name in ("下書き", "", "確認"):  # 空の名前は保存しない
             page.click("#edit-sub-add")
@@ -1476,7 +1477,7 @@ class PwaTest(unittest.TestCase):
         page.click("#task-submit")
         t = json.loads(page.evaluate("localStorage.getItem('db.tasks')"))[0]
         self.assertEqual([t["due"], t["estimate"], t["plan"]], ["2026-11-10", 60, "2026-11-09"])
-        self.assertEqual(page.text_content("#task-list .task-due"), "明日まで ・ 今日やる ・ 完了したら日報へ")  # 見込み時間は見出しに出さない（D-107）
+        self.assertEqual(page.text_content("#task-list .task-due"), "明日まで ・ 今日やる")  # 見込み時間は見出しに出さない（D-107）
         # 編集：やる日を日付で選ぶ・見込みを変える
         page.click("#task-list .task-main")
         page.click("#task-act-edit")
@@ -1489,7 +1490,7 @@ class PwaTest(unittest.TestCase):
         page.click("#task-edit-save")
         t = json.loads(page.evaluate("localStorage.getItem('db.tasks')"))[0]
         self.assertEqual([t["estimate"], t["plan"]], [30, "2026-11-12"])
-        self.assertEqual(page.text_content("#task-list .task-due"), "明日まで ・ 11/12(木)にやる ・ 完了したら日報へ")
+        self.assertEqual(page.text_content("#task-list .task-due"), "明日まで ・ 11/12(木)にやる")
         # 見込み時間はミニタスクを開いたときに出す（D-107）
         page.evaluate("""() => { const l = JSON.parse(localStorage.getItem('db.tasks')); l[0].subtasks = [{ id: 's', title: '下書き', done: false }]; localStorage.setItem('db.tasks', JSON.stringify(l)); Tasks.render(); }""")
         self.assertEqual(page.eval_on_selector_all("#task-list .sub-meta", "els => els.length"), 0)
@@ -1517,7 +1518,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.input_value("#task-due"), "2026-11-10")
         page.click("#task-submit")
         self.assertEqual(self.open_titles(page), ["資料を送る"])
-        self.assertEqual(page.text_content("#task-list .task-due"), "明日まで ・ 完了したら日報へ")  # はじめからオン（D-091）
+        self.assertEqual(page.text_content("#task-list .task-due"), "明日まで")  # 日報へは表記しない（D-120）
         self.assertEqual(page.text_content("#tasks-say-line"), "残りはこれだけだ。一つずつ片づけろ。")  # 0件のときとは別の一言
         self.assertTrue(page.is_hidden("#task-form"))
         page.reload()
@@ -4213,7 +4214,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.get_attribute("#task-report", "aria-checked"), "true")  # 作るたびにオンから（D-091）
         page.fill("#task-title", "見積もりを送る")
         page.click("#task-submit")
-        self.assertIn("完了したら日報へ", page.text_content("#task-list"))
+        self.assertNotIn("完了したら日報へ", page.text_content("#task-list"))  # 表記はしない（D-120）
         self.assertTrue(json.loads(page.evaluate("localStorage.getItem('db.tasks')"))[0]["toReport"])
         page.click("#task-list .task-done-btn")
         page.wait_for_selector("#done-list li", state="attached", timeout=3_000)

@@ -127,10 +127,11 @@ const Tasks = (() => {
     body.append(title);
     const info = dueInfo(task.due, now);
     const plan = planText(task, now);
-    if ((info || plan || task.toReport) && !task.done) { // 見込み時間は見出しに出さず、ミニタスクを開いたときに出す（D-107）
+    // 見込み時間は見出しに出さず、ミニタスクを開いたときに出す（D-107）。「完了したら日報へ」も出さない（D-120）
+    if ((info || plan) && !task.done) {
       const due = document.createElement('span');
       due.className = 'task-due' + (info && info.overdue ? ' overdue' : '');
-      due.textContent = [info && info.text, plan, task.toReport && '完了したら日報へ'].filter(Boolean).join(' ・ ');
+      due.textContent = [info && info.text, plan].filter(Boolean).join(' ・ ');
       body.append(due);
     }
     if (task.done && task.doneAt) {
