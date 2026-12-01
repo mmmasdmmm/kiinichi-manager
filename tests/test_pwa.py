@@ -1525,7 +1525,9 @@ class PwaTest(unittest.TestCase):
         page = self.tasks_page()  # 2026-11-09（月）
         page.click(ADD_NONE)
         self.assertEqual(page.eval_on_selector_all("#task-form .est-chips [aria-pressed=true]", "els => els.length"), 0)  # はじめは「なし」（D-125）
-        self.assertEqual(page.eval_on_selector_all("#task-form .est-chips button", "els => els.map((e) => e.textContent)"), ["15分", "30分", "1時間", "ほかの時間"])
+        self.assertEqual(page.eval_on_selector_all("#task-form .est-chips button", "els => els.map((e) => e.textContent)"), ["15分", "30分", "1時間"])
+        self.assertEqual(page.get_attribute("#task-est-other", "placeholder"), "時間を入力")  # 4つめはそのまま分を入れる枠（D-127）
+        self.assertTrue(page.is_visible("#task-est-other"))
         self.assertEqual(page.get_attribute("#task-form .plan-chips [data-plan=none]", "aria-pressed"), "true")
         page.fill("#task-title", "資料")
         page.click("#task-form .due-chips .chip[data-due=tomorrow]")
@@ -1547,26 +1549,25 @@ class PwaTest(unittest.TestCase):
         page.click("#task-edit .est-chips [data-est='30']")
         page.click("#task-edit .est-chips [data-est='30']")  # もう一度押すと「なし」
         self.assertEqual(page.eval_on_selector_all("#task-edit .est-chips [aria-pressed=true]", "els => els.length"), 0)
-        page.click("#task-edit .est-other-btn")  # ほかの時間：分を入れる
-        self.assertTrue(page.is_visible("#edit-est-other"))
-        page.fill("#edit-est-other", "90")
-        self.assertEqual(page.text_content("#task-edit .est-other-btn"), "1時間30分")
-        page.click("#task-edit .est-chips [data-est='30']")  # 決まった時間を押すと、ほかの時間の欄は閉じる
-        self.assertTrue(page.is_hidden("#edit-est-other"))
+        page.fill("#edit-est-other", "90")  # 枠にそのまま分を入れる（別の行は開かない。D-127）
+        self.assertIn("is-set", page.get_attribute("#task-edit .est-input", "class"))
+        self.assertEqual(page.eval_on_selector_all("#task-edit .est-chips [aria-pressed=true]", "els => els.length"), 0)
+        page.click("#task-edit .est-chips [data-est='30']")  # 決まった時間を押すと、入れた分は消える
+        self.assertEqual(page.input_value("#edit-est-other"), "")
+        self.assertNotIn("is-set", page.get_attribute("#task-edit .est-input", "class"))
         page.click("#task-edit-save")
         t = json.loads(page.evaluate("localStorage.getItem('db.tasks')"))[0]
         self.assertEqual([t["estimate"], t["plan"]], [30, "2026-11-12"])
-        # 編集し直すと、90分は「ほかの時間」に入って出る
+        # 編集し直すと、90分は「時間を入力」の枠に入って出る
         page.click("#task-list .task-main")
         page.click("#task-act-edit")
-        page.click("#task-edit .est-other-btn")
         page.fill("#edit-est-other", "90")
         page.click("#task-edit-save")
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.tasks')"))[0]["estimate"], 90)
         page.click("#task-list .task-main")
         page.click("#task-act-edit")
-        self.assertEqual(page.text_content("#task-edit .est-other-btn"), "1時間30分")
         self.assertEqual(page.input_value("#edit-est-other"), "90")
+        self.assertIn("is-set", page.get_attribute("#task-edit .est-input", "class"))
         page.click("#task-edit .est-chips [data-est='30']")  # 30分に戻す
         page.click("#task-edit-save")
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.tasks')"))[0]["estimate"], 30)
@@ -2549,12 +2550,14 @@ class PwaTest(unittest.TestCase):
         self.assertGreaterEqual(len(page.query_selector_all("#day-ring path.gap")), before)
 
     def test_ring_drag_resize_move_overlap_and_save(self):
-        """輪の上で動かす（D-124）：選ぶと両端につまみ。つまみで伸び縮み、弧を持って時間帯ごと移す（5分きざみ）。動かしている間は時刻を出す。
-        ほかの予定と重なると警告（保存はできる）。「保存」でカレンダー（輪に置いた時間はこの端末）に書く。「やめる」で戻す"""
+        """輪の上で動かす（D-124・D-127）：選ぶと両端につまみ。つまみで伸び縮み、弧を持って時間帯ごと移す（5分きざみ）。動かしている間は時刻を出す。
+        離すとすぐカレンダー（輪に置いた時間はこの端末）に保存する。ほかの予定と重なると知らせる。「元に戻す」で選んだときの時刻に戻す"""
         page = self.clock_page(9, 0, "#schedule", day=30, size=(393, 852))
         page.evaluate(self.SUMMARY_EVENTS, [[30, 10, 0, 11, 0, "定例会議"], [30, 14, 0, 15, 0, "面談"]])
         page.evaluate("""() => { const orig = Calendar.eventsOn; Calendar.eventsOn = (d) => orig(d).map((e) => ({ ...e, ref: { ...e.ref, id: 'id-' + e.title, calendarId: 'c', editable: true } }));
-          window.__changes = []; Calendar.change = async (action, data) => { window.__changes.push([action, data]); };
+          window.__changes = []; window.__moved = {};
+          Calendar.change = async (action, data) => { window.__changes.push([action, data]); window.__moved[data.id] = [data.start, data.end]; };
+          const withRef = Calendar.eventsOn; Calendar.eventsOn = (d) => withRef(d).map((e) => window.__moved[e.ref.id] ? { ...e, at: new Date(window.__moved[e.ref.id][0]), ref: { ...e.ref, start: window.__moved[e.ref.id][0], end: window.__moved[e.ref.id][1] } } : e);
           document.body.classList.add('calendar-on'); }""")
         page.click("#schedule-mode-day")
         page.evaluate("window.scrollTo(0, document.getElementById('day-ring').getBoundingClientRect().top + scrollY - 40)")
@@ -2564,7 +2567,8 @@ class PwaTest(unittest.TestCase):
               return [r.left + r.width / 2 + k * Math.cos(a), r.top + r.height / 2 + k * Math.sin(a)]; }""", [h, m, rr])
         page.mouse.click(*at(10, 30))
         self.assertEqual(page.text_content("#day-edit-title"), "定例会議")
-        self.assertTrue(page.is_disabled("#day-edit-save"))
+        self.assertEqual(page.eval_on_selector_all("#day-edit button", "els => els.map((e) => e.textContent)"), ["閉じる", "元に戻す", "直す"])  # 保存のボタンはない（D-127）
+        self.assertTrue(page.is_disabled("#day-edit-undo"))
         self.assertEqual(page.eval_on_selector_all("#day-ring .ring-handle", "els => els.length"), 2)
         r = page.eval_on_selector("#day-ring .ring-handle-hit", "e => { const b = e.getBoundingClientRect(); return b.width; }")
         self.assertGreaterEqual(r, 44)  # 指で押せる大きさ
@@ -2575,23 +2579,31 @@ class PwaTest(unittest.TestCase):
         page.mouse.move(*at(12, 0), steps=3)
         self.assertEqual(page.text_content("#day-ring .ring-center"), "10:00〜12:00")  # 動かしている間の時刻
         page.mouse.up()
+        page.wait_for_function("window.__changes.length === 1 && !document.querySelector('#day-edit-note').textContent.includes('保存しています')", timeout=3_000)  # 離すとすぐ保存
         self.assertEqual(page.text_content("#day-edit-time"), "10:00〜12:00（2時間）")
-        self.assertFalse(page.is_disabled("#day-edit-save"))
+        self.assertEqual(page.text_content("#day-edit-title"), "定例会議")  # 選んだまま、続けて動かせる
+        self.assertFalse(page.is_disabled("#day-edit-undo"))
         # 弧を持って 13:30 から始まるように動かす → 面談と重なる
         page.mouse.move(*at(11, 0))
         page.mouse.down()
         page.mouse.move(*at(12, 0), steps=3)
         page.mouse.move(*at(14, 30), steps=3)
         page.mouse.up()
+        page.wait_for_function("window.__changes.length === 2 && !document.querySelector('#day-edit-note').textContent.includes('保存しています')", timeout=3_000)
         self.assertEqual(page.text_content("#day-edit-time"), "13:30〜15:30（2時間）")
         self.assertIn("「面談」と重なっています", page.text_content("#day-edit-warn"))
         self.assertIn("overlap", page.get_attribute("#day-ring .ring-seg.selected", "class"))
-        page.click("#day-edit-save")
-        page.wait_for_function("window.__changes.length === 1", timeout=3_000)
-        action, data = page.evaluate("window.__changes[0]")
+        action, data = page.evaluate("window.__changes[1]")
         self.assertEqual([action, data["id"], data["start"], data["end"]], ["update", "id-定例会議", self.ms(30, 13, 30), self.ms(30, 15, 30)])
         self.assertIn("「定例会議」を 13:30〜15:30 にしました", page.text_content("#routine-msg"))
-        # 輪に置いた時間：始まりのつまみで縮める →「やめる」で戻る、もう一度動かして保存でこの端末に
+        # 元に戻す：選んだときの 10:00〜11:00 に戻して保存する
+        page.click("#day-edit-undo")
+        page.wait_for_function("window.__changes.length === 3 && !document.querySelector('#day-edit-note').textContent.includes('保存しています')", timeout=3_000)
+        data = page.evaluate("window.__changes[2][1]")
+        self.assertEqual([data["start"], data["end"]], [self.ms(30, 10, 0), self.ms(30, 11, 0)])
+        self.assertEqual(page.text_content("#day-edit-time"), "10:00〜11:00（1時間）")
+        self.assertTrue(page.is_disabled("#day-edit-undo"))
+        # 輪に置いた時間：始まりのつまみで縮めると、離したときにこの端末に保存。「閉じる」は選ぶのをやめるだけ
         page.evaluate("Blocks.put({ id: 'x', date: '2026-11-30', start: '19:00', end: '20:00', kind: 'free', title: '自由時間' }); Schedule.refresh()")
         page.mouse.click(*at(19, 30))
         page.mouse.move(*at(19, 0))
@@ -2599,17 +2611,15 @@ class PwaTest(unittest.TestCase):
         page.mouse.move(*at(19, 20), steps=3)
         page.mouse.up()
         self.assertEqual(page.text_content("#day-edit-time"), "19:20〜20:00（40分）")
-        page.click("#day-edit-cancel")
-        self.assertTrue(page.is_hidden("#day-edit"))
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.blocks')"))[0]["start"], "19:00")
-        page.mouse.click(*at(19, 30))
-        page.mouse.move(*at(19, 0))
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.blocks')"))[0]["start"], "19:20")
+        page.mouse.move(*at(19, 10))  # 続けて同じものを動かせる（始まりのつまみを 40分前へ）
         page.mouse.down()
         page.mouse.move(*at(18, 30), steps=3)
         page.mouse.up()
-        page.click("#day-edit-save")
+        page.click("#day-edit-cancel")
+        self.assertTrue(page.is_hidden("#day-edit"))
         b = json.loads(page.evaluate("localStorage.getItem('db.blocks')"))[0]
-        self.assertEqual([b["start"], b["end"]], ["18:30", "20:00"])
+        self.assertEqual([b["start"], b["end"]], ["18:40", "20:00"])
 
     def test_ring_moves_routine_for_that_day_only(self):
         """毎日の時刻も輪の上で動かす（D-126）：その日だけの変更に書く（平日・休日の時刻は変えない）。食事・入浴は動かすだけ、
@@ -2635,7 +2645,6 @@ class PwaTest(unittest.TestCase):
         self.assertIn("この日だけ", page.text_content("#day-edit-note"))
         drag((12, 15), (12, 45))
         self.assertEqual(page.text_content("#day-edit-time"), "12:30〜13:00（30分）")
-        page.click("#day-edit-save")
         self.assertEqual(overrides(), {"2026-11-30": {"lunch": "12:30"}})
         self.assertIn("11/30(月)の昼食を 12:30 にしました（この日だけ）", page.text_content("#routine-msg"))
         self.assertEqual(page.evaluate("Routine.load().weekday"), base)  # 平日の時刻は変えない
@@ -2646,25 +2655,21 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.eval_on_selector_all("#day-ring .ring-handle", "els => els.length"), 2)
         drag((18, 30), (19, 0))
         self.assertEqual(page.text_content("#day-edit-time"), "09:00〜19:00（10時間）")
-        page.click("#day-edit-save")
         self.assertEqual(overrides()["2026-11-30"], {"lunch": "12:30", "work_end": "19:00"})
         # 夜の睡眠（23:30〜24:00 で切れている）：始まりのつまみだけ。就寝を 23:00 に
         page.mouse.click(*at(23, 45))
         self.assertEqual(page.text_content("#day-edit-title"), "睡眠")
         self.assertEqual(page.eval_on_selector_all("#day-ring .ring-handle", "els => els.map((e) => e.dataset.drag)"), ["start"])
         drag((23, 30), (23, 0))
-        page.click("#day-edit-save")
         self.assertEqual(overrides()["2026-11-30"]["sleep"], "23:00")
         # 朝の睡眠（0時で切れている）：終わり＝この日の起床を 06:30 に
         page.mouse.click(*at(3, 0))
         self.assertEqual(page.eval_on_selector_all("#day-ring .ring-handle", "els => els.map((e) => e.dataset.drag)"), ["end"])
         drag((7, 0), (6, 30))
-        page.click("#day-edit-save")
         self.assertEqual(overrides()["2026-11-30"]["wake"], "06:30")
         # 昼食を平日の時刻（12:00）に戻すと、その日だけの変更は消える
         page.mouse.click(*at(12, 45))
         drag((12, 45), (12, 15))
-        page.click("#day-edit-save")
         self.assertNotIn("lunch", overrides()["2026-11-30"])
 
     def test_ring_slot_task_free_other_and_colors(self):

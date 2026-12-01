@@ -507,34 +507,28 @@ const Tasks = (() => {
   function extraFields(scope, date) {
     let est = null;
     let plan = null;
-    // 見込み時間（D-125）：15分・30分・1時間・ほかの時間（分を入れる）。選んでいるものをもう一度押すと「なし」
+    // 見込み時間（D-125・D-127）：15分・30分・1時間と、そのまま分を入れられる「時間を入力」の枠。選んでいるものをもう一度押すと「なし」
     const FIXED = [15, 30, 60];
-    const other = document.querySelector(`${scope} .est-other-btn`);
-    const otherRow = document.querySelector(`${scope} .est-other-row`);
-    const otherInput = otherRow.querySelector('input');
-    let otherOpen = false;
-    const setEst = (v, open = v !== null && !FIXED.includes(v)) => {
-      est = v;
-      otherOpen = open;
-      for (const c of document.querySelectorAll(`${scope} .est-chips .chip[data-est]:not(.est-other-btn)`)) c.setAttribute('aria-pressed', String(Number(c.dataset.est) === v && !open));
-      other.setAttribute('aria-pressed', String(open));
-      other.textContent = open && v ? estimateText(v) : 'ほかの時間';
-      otherRow.hidden = !open;
-      if (open && v) otherInput.value = String(v);
-      if (!open) otherInput.value = '';
+    const box = document.querySelector(`${scope} .est-input`);
+    const otherInput = box.querySelector('input');
+    const fixedChips = document.querySelectorAll(`${scope} .est-chips .chip[data-est]`);
+    const paint = () => {
+      const typed = otherInput.value !== '';
+      for (const c of fixedChips) c.setAttribute('aria-pressed', String(!typed && Number(c.dataset.est) === est));
+      box.classList.toggle('is-set', typed && est !== null);
     };
-    for (const c of document.querySelectorAll(`${scope} .est-chips .chip[data-est]:not(.est-other-btn)`)) {
-      c.addEventListener('click', () => { const n = Number(c.dataset.est); setEst(est === n && !otherOpen ? null : n, false); });
+    const setEst = (v) => {
+      est = v;
+      otherInput.value = v !== null && !FIXED.includes(v) ? String(v) : '';
+      paint();
+    };
+    for (const c of fixedChips) {
+      c.addEventListener('click', () => { const n = Number(c.dataset.est); setEst(est === n && otherInput.value === '' ? null : n); });
     }
-    other.addEventListener('click', () => {
-      if (otherOpen) { setEst(null, false); return; }
-      setEst(null, true);
-      otherInput.focus();
-    });
     otherInput.addEventListener('input', () => {
       const n = Math.round(Number(otherInput.value));
-      est = Number.isFinite(n) && n >= 1 && n <= 24 * 60 ? n : null;
-      other.textContent = est ? estimateText(est) : 'ほかの時間';
+      est = otherInput.value !== '' && Number.isFinite(n) && n >= 1 && n <= 24 * 60 ? n : null;
+      paint();
     });
     const planKind = (v, now = new Date()) => (!v ? 'none' : v === todayKey(now) ? 'today' : v === dateStr(addDays(logicalDay(now), 1)) ? 'tomorrow' : '');
     const setPlan = (v) => {

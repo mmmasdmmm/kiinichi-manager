@@ -354,8 +354,10 @@ const Schedule = (() => {
   }
   // ---------- 輪の上で動かす（D-124） ----------
   const SNAP = 5; // 分
-  // 選んでいる予定 { key, date, kind, title, start, end, orig: { start, end }, ref, block, rt, routine, tap, movable, canMove, handles, bounds }
+  // 選んでいる予定 { key, date, kind, title, start, end, orig: { start, end }, first: { start, end }, ref, block, rt, routine, tap, movable, canMove, handles, bounds }
+  // orig は保存してある時刻、first は選んだときの時刻（「元に戻す」で戻す先）。離したらすぐ保存する（D-127）
   let sel = null;
+  let saving = false;
   let selSeg = null; // その弧の要素（描き直すたびに取り直す）
   let dragged = false;
   const keyOf = (b) => (b.kind === 'event' ? `e:${b.ref ? b.ref.id || '' : ''}:${b.title}:${b.ref ? b.ref.start : b.start}` : b.block ? `b:${b.block.id}` : b.rt ? `r:${b.rt.key}` : null);
@@ -372,7 +374,7 @@ const Schedule = (() => {
     if (!loose && (dist < RING.r0 - 8 || dist > RING.r1 + 12)) return null;
     return ((Math.atan2(y, x) + Math.PI / 2 + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * 1440;
   }
-  function select(b, date, tap) {
+  function select(b, date, tap, first = null) {
     const d0 = startOfDay(date).getTime(), whole = [d0, d0 + 1440 * 60000];
     const movable = b.kind === 'event' ? Boolean(b.ref && b.ref.editable) : true;
     let handles = ['start', 'end'], canMove = true, bounds = { start: whole, end: whole };
@@ -381,7 +383,7 @@ const Schedule = (() => {
       canMove = b.rt.end ? !b.cut.start && !b.cut.end : !b.cut.start;
       bounds = { start: b.cut.start ? whole : edgeRange(b.rt.start, d0), end: b.rt.end && !b.cut.end ? edgeRange(b.rt.end, d0) : whole };
     }
-    sel = { key: keyOf(b), date: dateStr(date), kind: b.kind, title: b.title, start: b.start, end: b.end, orig: { start: b.start, end: b.end }, ref: b.ref || null, block: b.block || null,
+    sel = { key: keyOf(b), date: dateStr(date), kind: b.kind, title: b.title, start: b.start, end: b.end, orig: { start: b.start, end: b.end }, first: first || { start: b.start, end: b.end }, ref: b.ref || null, block: b.block || null,
       rt: b.rt || null, routine: b.routine || null, tap, movable, canMove, handles, bounds };
     render(new Date(), true);
   }
@@ -412,18 +414,19 @@ const Schedule = (() => {
     $('day-edit-title').textContent = sel.title;
     $('day-edit-time').textContent = `${span(sel.start, sel.end)}（${durText(sel.end - sel.start)}）`;
     const over = overlaps(blocks);
-    $('day-edit-warn').textContent = over.length ? `「${over.join('」「')}」と重なっています` : '';
+    if (!sel.err) $('day-edit-warn').textContent = over.length ? `「${over.join('」「')}」と重なっています` : '';
     selSeg.classList.toggle('overlap', over.length > 0);
-    const changed = sel.start !== sel.orig.start || sel.end !== sel.orig.end;
-    $('day-edit-save').hidden = !sel.movable;
-    $('day-edit-save').disabled = !changed;
+    const moved = sel.orig.start !== sel.first.start || sel.orig.end !== sel.first.end; // 選んでから動かして保存した
+    $('day-edit-undo').hidden = !sel.movable;
+    $('day-edit-undo').disabled = !moved || saving;
     const how = [sel.handles.length === 2 ? '両端の丸で伸び縮み' : sel.handles.length ? '丸で伸び縮み' : '', sel.canMove ? '弧を持って動かせます' : ''].filter(Boolean).join('、');
-    $('day-edit-note').textContent = !sel.movable ? 'この予定は動かせません（繰り返し・招待された予定）' : sel.rt ? `${changed ? '' : `${how}。`}この日だけの時刻になります` : changed ? '' : how;
+    $('day-edit-note').textContent = !sel.movable ? 'この予定は動かせません（繰り返し・招待された予定）'
+      : saving ? '保存しています…' : `${how}。離すとすぐ保存します${sel.rt ? '（この日だけの時刻）' : ''}`;
     // 睡眠・仕事は、その時間に予定などを入れる入口にもなる（今までは押すとすぐ入れる画面だった）。食事・入浴は「その日だけ変える」画面
     $('day-edit-open').textContent = sel.rt && !sel.routine ? 'ここに入れる' : '直す';
   }
   function startDrag(root, e, d0, blocks) {
-    if (!sel || !sel.movable || sel.date !== dateStr(new Date(d0))) return;
+    if (!sel || !sel.movable || saving || sel.date !== dateStr(new Date(d0))) return;
     const target = e.target.closest ? e.target.closest('[data-drag], .ring-seg.selected') : null;
     if (!target) return;
     const mode = target.dataset.drag || 'move';
@@ -464,16 +467,21 @@ const Schedule = (() => {
       root.removeEventListener('pointermove', move);
       root.removeEventListener('pointerup', up);
       root.removeEventListener('pointercancel', up);
-      render(new Date(), true);
+      if (sel && (sel.start !== sel.orig.start || sel.end !== sel.orig.end)) saveSel(); // 離したらすぐ保存（D-127）
+      else render(new Date(), true);
     };
     root.addEventListener('pointermove', move);
     root.addEventListener('pointerup', up);
     root.addEventListener('pointercancel', up);
   }
+  // 今の sel の時刻を保存する。保存できたら、描き直した輪の同じものを選び直す（続けて動かせる・元に戻せる）。できなければ保存前の時刻に戻す
   async function saveSel() {
-    if (!sel) return;
+    if (!sel || saving) return;
     const s = sel;
-    $('day-edit-save').disabled = true;
+    saving = true;
+    s.err = '';
+    renderSelBar(dayBlocks(parseDay(s.date)));
+    let ok = false;
     try {
       if (s.kind === 'event') {
         await Calendar.change('update', { title: s.ref.title, allDay: false, start: s.start, end: s.end, id: s.ref.id, calendarId: s.ref.calendarId });
@@ -488,15 +496,33 @@ const Schedule = (() => {
       } else if (!Blocks.put({ ...s.block, start: hm(new Date(s.start)), end: hm(new Date(s.end)) })) throw new Error(SAVE_FAILED);
       $('routine-msg').textContent = s.rt ? `${labelShort(parseDay(s.date))}の${s.title}を ${s.rt.end ? span(s.start, s.end) : hm(new Date(s.start))} にしました（この日だけ）`
         : `「${s.title}」を ${span(s.start, s.end)} にしました`;
+      ok = true;
+    } catch (err) {
+      s.err = err.message;
+      s.start = s.orig.start; s.end = s.orig.end;
+    }
+    saving = false;
+    if (sel !== s) return; // 保存している間にほかを選んだ
+    if (ok) { // 描き直した輪の同じものを選び直す（予定は始まりの時刻が名前の一部なので、id で探す）
+      const date = parseDay(s.date);
+      const same = (b) => (s.kind === 'event' ? b.kind === 'event' && b.ref && b.ref.id === s.ref.id
+        : s.block ? b.block && b.block.id === s.block.id : b.rt && b.rt.key === s.rt.key);
+      const again = dayBlocks(date).find(same);
       sel = null;
+      if (again) select(again, date, s.tap, s.first);
       if (s.rt) window.dispatchEvent(new Event('routinechange')); // ホームの記録ボタン・声掛けの予約も、変えた時刻に合わせる（予定の画面もこれで描き直す）
       else render(new Date(), true);
-    } catch (err) {
-      $('day-edit-warn').textContent = err.message;
-      $('day-edit-save').disabled = false;
+    } else {
+      render(new Date(), true);
+      $('day-edit-warn').textContent = s.err;
     }
   }
-  $('day-edit-save').addEventListener('click', saveSel);
+  // 元に戻す：選んだときの時刻に戻して保存する
+  $('day-edit-undo').addEventListener('click', () => {
+    if (!sel || saving) return;
+    sel.start = sel.first.start; sel.end = sel.first.end;
+    saveSel();
+  });
   $('day-edit-cancel').addEventListener('click', clearSel);
   $('day-edit-open').addEventListener('click', () => { // 名前や日付も直す：今までの画面へ
     const s = sel;
@@ -537,6 +563,7 @@ const Schedule = (() => {
         root.append(t);
       }
     }
+    const shortNames = [], longNames = new Set();
     for (const b of [...blocks].sort((a, c) => order[a.kind] - order[c.kind])) {
       const k = keyOf(b);
       const moving = sel && k === sel.key && sel.date === dateStr(date); // 選んで動かしている予定は、保存前の新しい時刻で描く（D-124）
@@ -545,11 +572,13 @@ const Schedule = (() => {
       if (k) seg.dataset.key = k;
       if (sel && k === sel.key) { seg.classList.add('selected'); selSeg = seg; }
       root.append(seg);
-      // 名前：上に重なるもの（睡眠・仕事の上の予定や食事）を除いた、いちばん長い所の真ん中に書く。1時間未満なら書かない
-      const covers = blocks.filter((o) => order[o.kind] > order[b.kind] && o.end > b.start && o.start < b.end).sort((x, y) => x.start - y.start);
-      let best = [b.start, b.start], from = b.start;
-      for (const o of [...covers, { start: b.end, end: b.end }]) {
-        if (o.start - from > best[1] - best[0]) best = [from, Math.min(o.start, b.end)];
+      // 名前：上に重なるもの（睡眠・仕事の上の予定や食事）を除いた、いちばん長い所の真ん中に書く。
+      // 1時間以上は輪の中に、それより短い所（食事・入浴・短い予定）は輪の内側に小さな線を添えて書く（D-127）
+      const bs = moving ? sel.start : b.start, be = moving ? sel.end : b.end;
+      const covers = blocks.filter((o) => order[o.kind] > order[b.kind] && o.end > bs && o.start < be && keyOf(o) !== (sel && sel.key)).sort((x, y) => x.start - y.start);
+      let best = [bs, bs], from = bs;
+      for (const o of [...covers, { start: be, end: be }]) {
+        if (o.start - from > best[1] - best[0]) best = [from, Math.min(o.start, be)];
         from = Math.max(from, o.end);
       }
       const l0 = (best[0] - d0) / 60000, l1 = (best[1] - d0) / 60000;
@@ -558,7 +587,26 @@ const Schedule = (() => {
         const text = svg('text', { x, y, class: 'ring-name', 'font-size': 10, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
         text.textContent = b.title.length > 5 ? b.title.slice(0, 5) + '…' : b.title;
         root.append(text);
+        longNames.add(b.title);
+      } else if (l1 - l0 >= SNAP) shortNames.push({ m: (l0 + l1) / 2, title: b.title });
+    }
+    // 短いものの名前（D-127）：輪の内側に、時刻の向きに合わせて置く。近くの名前と重なるときは、さらに内側の列にずらす
+    const placed = [];
+    for (const n of shortNames.filter((x) => !longNames.has(x.title)).sort((x, y) => x.m - y.m)) { // 睡眠の夜の短い所など、名前がもう輪にあるものは書かない
+      const label = n.title.length > 4 ? n.title.slice(0, 4) + '…' : n.title;
+      const w = label.length * 10 + 4, h = 13;
+      const [ux, uy] = pt(n.m, 1).map((v) => v - RING.c); // 時刻の向き。文字の箱が輪の内側の縁に触れない所まで内へ
+      let r = RING.r0 - 7 - (Math.abs(ux) * w + Math.abs(uy) * h) / 2, x, y;
+      for (let tries = 0; tries < 3; tries++, r -= h) {
+        [x, y] = pt(n.m, r);
+        if (!placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - y) < h)) break;
       }
+      placed.push({ x, y, w });
+      const [tx0, ty0] = pt(n.m, RING.r0 - 1), [tx1, ty1] = pt(n.m, RING.r0 - 5);
+      root.append(svg('line', { x1: tx0, y1: ty0, x2: tx1, y2: ty1, class: 'ring-name-tick' }));
+      const text = svg('text', { x, y, class: 'ring-name ring-name-in', 'font-size': 10, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+      text.textContent = label;
+      root.append(text);
     }
     for (let h = 0; h < 24; h++) { // 目盛りと、3時間ごとの数字
       const [x0, y0] = pt(h * 60, RING.r1 + 2), [x1, y1] = pt(h * 60, RING.r1 + (h % 3 ? 5 : 8));

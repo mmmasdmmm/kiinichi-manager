@@ -245,9 +245,9 @@
           <p id="day-edit-warn" class="status ng day-edit-warn" role="status"></p>
           <p id="day-edit-note" class="note"></p>
           <div class="form-actions">
-            <button id="day-edit-cancel" type="button" class="cut-btn quiet">やめる</button>
+            <button id="day-edit-cancel" type="button" class="cut-btn quiet">閉じる</button>
+            <button id="day-edit-undo" type="button" class="cut-btn quiet" disabled>元に戻す</button>
             <button id="day-edit-open" type="button" class="cut-btn quiet">直す</button>
-            <button id="day-edit-save" type="button" class="cut-btn primary" disabled>保存</button>
           </div>
         </div>
         <ul id="day-legend" class="day-legend" aria-hidden="true"></ul>
@@ -307,9 +307,8 @@
             <button type="button" class="cut-btn quiet chip" data-est="15" aria-pressed="false">15分</button>
             <button type="button" class="cut-btn quiet chip" data-est="30" aria-pressed="false">30分</button>
             <button type="button" class="cut-btn quiet chip" data-est="60" aria-pressed="false">1時間</button>
-            <button type="button" class="cut-btn quiet chip est-other-btn" data-est="other" aria-pressed="false">ほかの時間</button>
+            <label class="cut-btn quiet chip est-input"><input id="task-est-other" class="est-other" type="number" inputmode="numeric" min="1" max="1440" placeholder="時間を入力" aria-label="見込み時間（分を入力）"><span class="est-unit" aria-hidden="true">分</span></label>
           </div>
-          <div class="est-other-row" hidden><input id="task-est-other" class="est-other" type="number" inputmode="numeric" min="5" max="600" step="5" aria-label="見込み時間（分）"><span>分</span></div>
           <span class="form-label" id="task-plan-label">やる日</span>
           <div class="due-chips plan-chips" role="group" aria-labelledby="task-plan-label">
             <button type="button" class="cut-btn quiet chip" data-plan="today" aria-pressed="false">今日</button>
@@ -687,9 +686,8 @@
         <button type="button" class="cut-btn quiet chip" data-est="15" aria-pressed="false">15分</button>
         <button type="button" class="cut-btn quiet chip" data-est="30" aria-pressed="false">30分</button>
         <button type="button" class="cut-btn quiet chip" data-est="60" aria-pressed="false">1時間</button>
-        <button type="button" class="cut-btn quiet chip est-other-btn" data-est="other" aria-pressed="false">ほかの時間</button>
+        <label class="cut-btn quiet chip est-input"><input id="edit-est-other" class="est-other" type="number" inputmode="numeric" min="1" max="1440" placeholder="時間を入力" aria-label="見込み時間（分を入力）"><span class="est-unit" aria-hidden="true">分</span></label>
       </div>
-      <div class="est-other-row" hidden><input id="edit-est-other" class="est-other" type="number" inputmode="numeric" min="5" max="600" step="5" aria-label="見込み時間（分）"><span>分</span></div>
       <span class="form-label" id="edit-plan-label">やる日</span>
       <div class="due-chips plan-chips" role="group" aria-labelledby="edit-plan-label">
         <button type="button" class="cut-btn quiet chip" data-plan="today" aria-pressed="false">今日</button>

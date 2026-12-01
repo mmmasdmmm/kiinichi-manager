@@ -1029,10 +1029,19 @@ input:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 1
 .day-edit-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); font-weight: 700; }
 .day-edit-time { font-variant-numeric: tabular-nums; }
 .day-edit-warn:empty { display: none; }
-/* 見込み時間の「ほかの時間」（D-125）：押すと分を入れる欄が出る */
-.est-other-row { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
-.est-other-row[hidden] { display: none; }
-.est-other-row .est-other { width: 7em; }
+/* 見込み時間の「時間を入力」（D-127）：ボタンと同じ形の枠が、そのまま分を入れる欄になる（別の行は開かない） */
+.cut-btn.chip.est-input { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-3); cursor: text; }
+.est-input .est-other {
+  width: 5em; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent;
+  color: inherit; text-align: center; -moz-appearance: textfield; appearance: textfield;
+}
+.est-input .est-other::-webkit-inner-spin-button, .est-input .est-other::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.est-input .est-other::placeholder { color: var(--color-text-secondary); opacity: 1; font-size: var(--fs-subhead); font-weight: 600; } /* ほかのボタンと同じ文字の大きさ（入れる文字は 16px のまま。V2-04） */
+.est-input .est-other:focus, .est-input .est-other:focus-visible { box-shadow: none; outline: none; }
+.est-input:focus-within { --btn-line: var(--color-accent); }
+.est-input .est-other:placeholder-shown + .est-unit { display: none; }
+.cut-btn.chip.est-input.is-set { --btn-line: var(--color-text); --btn-fill: var(--color-surface-2); color: var(--color-text); font-weight: 700; }
+.est-input.is-set .est-other { width: 2.5em; font-weight: 700; }
 .day-edit .form-actions { margin-top: var(--space-2); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
 .day-edit .form-actions .cut-btn { margin: 0; padding: 0 var(--space-1); white-space: nowrap; }
 .gap-bg { fill: var(--ring-gap-bg); }
@@ -1044,6 +1053,8 @@ input:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 1
 .ring-seg.c5, .swatch.c5 { fill: var(--ring-c5); --sw: var(--ring-c5); } .ring-seg.c6, .swatch.c6 { fill: var(--ring-c6); --sw: var(--ring-c6); }
 .ring-seg.c7, .swatch.c7 { fill: var(--ring-c7); --sw: var(--ring-c7); } .ring-seg.c8, .swatch.c8 { fill: var(--ring-c8); --sw: var(--ring-c8); }
 .ring-name { fill: var(--color-text); font-weight: 700; pointer-events: none; }
+.ring-name-in { font-weight: 600; } /* 短いものの名前は輪の内側（D-127） */
+.ring-name-tick { stroke: var(--color-text-secondary); stroke-width: 1; pointer-events: none; }
 .ring-hour { fill: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 .ring-tick { stroke: var(--color-gold-line); stroke-width: 1; }
 .ring-now { stroke: var(--color-accent); stroke-width: 2; }
