@@ -23,6 +23,9 @@ const Tasks = (() => {
     t.priority = PRIORITIES.includes(t.priority) ? t.priority : null;
     t.estimate = Number.isInteger(t.estimate) && t.estimate > 0 && t.estimate <= 24 * 60 ? t.estimate : null;
     t.plan = typeof t.plan === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.plan) ? t.plan : null;
+    // くり返し（D-123）：曜日の番号（0＝日〜6＝土）と、同じくり返しの印（最初の1件の id）
+    t.repeat = Array.isArray(t.repeat) ? [...new Set(t.repeat.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort() : [];
+    t.routineId = t.repeat.length && typeof t.routineId === 'string' ? t.routineId : t.repeat.length ? t.id : null;
     t.subtasks = Array.isArray(t.subtasks)
       ? t.subtasks.filter((s) => s && typeof s.title === 'string' && s.id).map((s) => ({ id: s.id, title: s.title, done: !!s.done, doneAt: s.doneAt || null }))
       : [];
@@ -66,12 +69,46 @@ const Tasks = (() => {
   }
   // その日にやるタスク（未完了。やる日、なければ期限の日）（D-105）
   function onDay(key) { return load().filter((t) => !t.done && (t.plan || t.due) === key); }
-  // 完了日から7日たったものを除く。完了日のない完了済み（古いデータ）は今日完了したことにする
+  // ---------- くり返し（D-123） ----------
+  // 曜日を選んだタスクは、その曜日になったら今日のやる日に出す。くり返しごとに、いちばん新しい1件（latest）だけを見る：
+  //   終わっていなければ、やる日を今日に移す（前の分を今日に。2件は並べない）／前の日に終わっていれば、同じ中身で新しい1件を作る
+  const DAYS = ['日', '月', '火', '水', '木', '金', '土'];
+  function repeatText(days) { return days.length === 7 ? '毎日' : days.length ? `毎週 ${days.map((n) => DAYS[n]).join('・')}` : ''; }
+  // その日（含む）から、くり返しの曜日に当たる最初の日
+  function nextDay(days, from) {
+    for (let i = 0; i < 7; i++) { const d = addDays(from, i); if (days.includes(d.getDay())) return dateStr(d); }
+    return null;
+  }
+  function latestOf(list) {
+    const latest = new Map();
+    for (const t of list) if (t.routineId && (!latest.has(t.routineId) || t.createdAt > latest.get(t.routineId).createdAt)) latest.set(t.routineId, t);
+    return latest;
+  }
+  function roll(list, now = new Date()) {
+    const today = logicalDay(now);
+    const key = dateStr(today);
+    let changed = false;
+    for (const t of latestOf(list).values()) {
+      if (!t.repeat.length || !t.repeat.includes(today.getDay())) continue;
+      if (!t.done) {
+        if (!t.plan || t.plan < key) { t.plan = key; t.updatedAt = now.getTime(); changed = true; } // 前の分を今日に移す
+      } else if (t.doneAt && todayKey(new Date(t.doneAt)) < key) {
+        const at = now.getTime();
+        list.push({ id: newId(), title: t.title, due: null, priority: t.priority, estimate: t.estimate, plan: key, repeat: [...t.repeat], routineId: t.routineId,
+          toReport: t.toReport, subtasks: t.subtasks.map((x) => ({ id: newId(), title: x.title, done: false, doneAt: null })), done: false, doneAt: null, createdAt: at, updatedAt: at });
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  // 完了日から7日たったものを除く。完了日のない完了済み（古いデータ）は今日完了したことにする。くり返しのいちばん新しい1件は残す（次を作るもとになるため）
   function tidy(list, now = new Date()) {
     const limit = dateStr(addDays(logicalDay(now), -KEEP_DONE_DAYS)); // この日までに完了したものを消す
-    let changed = false;
+    let changed = roll(list, now);
+    const latest = new Set(latestOf(list).values());
     const kept = list.filter((t) => {
-      if (!t.done) return true;
+      if (!t.done || (latest.has(t) && t.repeat.length)) return true;
       if (!t.doneAt) { t.doneAt = now.getTime(); changed = true; }
       return todayKey(new Date(t.doneAt)) > limit;
     });
@@ -127,11 +164,11 @@ const Tasks = (() => {
     body.append(title);
     const info = dueInfo(task.due, now);
     const plan = planText(task, now);
-    // 見込み時間は見出しに出さず、ミニタスクを開いたときに出す（D-107）。「完了したら日報へ」も出さない（D-120）
-    if ((info || plan) && !task.done) {
+    // 見込み時間は見出しに出さず、ミニタスクを開いたときに出す（D-107）。「完了したら日報へ」も出さない（D-120）。くり返しの曜日は出す（D-123）
+    if ((info || plan || task.repeat.length) && !task.done) {
       const due = document.createElement('span');
       due.className = 'task-due' + (info && info.overdue ? ' overdue' : '');
-      due.textContent = [info && info.text, plan].filter(Boolean).join(' ・ ');
+      due.textContent = [info && info.text, plan, repeatText(task.repeat)].filter(Boolean).join(' ・ ');
       body.append(due);
     }
     if (task.done && task.doneAt) {
@@ -387,6 +424,8 @@ const Tasks = (() => {
     const index = list.findIndex((x) => x.id === id);
     if (index < 0) return;
     const [removed] = list.splice(index, 1);
+    // くり返しのタスクを消したら、くり返しもやめる（前の回の完了済みから、また作られないように。D-123）
+    if (removed.routineId) for (const t of list) if (t.routineId === removed.routineId) { t.repeat = []; t.routineId = null; }
     if (!save(list)) return;
     render();
     toast.show(`「${removed.title}」を削除しました`, () => {
@@ -419,10 +458,13 @@ const Tasks = (() => {
     });
     return added;
   }
-  function add(title, due, toReport = false, priority = null, subtasks = [], estimate = null, plan = null) {
+  function add(title, due, toReport = false, priority = null, subtasks = [], estimate = null, plan = null, repeat = []) {
     const list = load();
     const at = Date.now();
-    list.push({ id: newId(), title, due: due || null, priority: PRIORITIES.includes(priority) ? priority : null, subtasks, estimate, plan, done: false, doneAt: null, createdAt: at, updatedAt: at, toReport });
+    const id = newId();
+    // くり返しがあれば、やる日は曜日に当たる最初の日（今日を含む）。同じくり返しの印は自分の id（D-123）
+    if (repeat.length) plan = nextDay(repeat, logicalDay(new Date(at)));
+    list.push({ id, title, due: due || null, priority: PRIORITIES.includes(priority) ? priority : null, subtasks, estimate, plan, repeat, routineId: repeat.length ? id : null, done: false, doneAt: null, createdAt: at, updatedAt: at, toReport });
     if (!Store.write(KEY, list)) return false;
     render();
     return true;
@@ -486,6 +528,26 @@ const Tasks = (() => {
 
   // ---------- 追加フォーム（ミニタスクも作るときに入れられる。D-092） ----------
   const newExtra = extraFields('#task-form', null);
+  // くり返しの曜日（D-123）。いくつでも選べる。並びは日〜土（予定・毎日の時刻と同じ）
+  function repeatChips(scope) {
+    let days = [];
+    const draw = () => {
+      for (const b of document.querySelectorAll(`${scope} .repeat-chips [data-day]`)) b.setAttribute('aria-pressed', String(days.includes(Number(b.dataset.day))));
+      const plan = document.querySelector(`${scope} .plan-chips`);
+      if (plan) { plan.hidden = days.length > 0; plan.previousElementSibling.hidden = days.length > 0; } // くり返しのときは、やる日は曜日で決まる
+      const date = document.querySelector(`${scope} input[id$=plan-date]`);
+      if (date) { date.hidden = days.length > 0; date.previousElementSibling.hidden = days.length > 0; }
+    };
+    for (const b of document.querySelectorAll(`${scope} .repeat-chips [data-day]`)) {
+      b.addEventListener('click', () => {
+        const n = Number(b.dataset.day);
+        days = days.includes(n) ? days.filter((x) => x !== n) : [...days, n].sort();
+        draw();
+      });
+    }
+    return { set(v) { days = [...(v || [])]; draw(); }, get: () => [...days] };
+  }
+  const newRepeat = repeatChips('#task-form');
   const newSubs = subEditor('task-subs', 'task-sub-add', 'task-sub-count');
   let chosenDue = null; // 'YYYY-MM-DD' または null
   let chosenPriority = null; // 'high' | 'mid' | 'low' | null
@@ -517,6 +579,7 @@ const Tasks = (() => {
     setToReport(true);
     newSubs.set([]);
     newExtra.set(null, null);
+    newRepeat.set([]);
     $('task-title').focus();
     $('task-form').scrollIntoView({ block: 'nearest' }); // 見えていれば動かさない
   }
@@ -551,7 +614,7 @@ const Tasks = (() => {
       return;
     }
     const extra = newExtra.get();
-    if (!add(title.slice(0, 100), chosenDue, toReport, chosenPriority, newSubs.get(), extra.estimate, extra.plan)) { // 入力を残したまま知らせる
+    if (!add(title.slice(0, 100), chosenDue, toReport, chosenPriority, newSubs.get(), extra.estimate, extra.plan, newRepeat.get())) { // 入力を残したまま知らせる
       $('task-form-status').textContent = SAVE_FAILED;
       return;
     }
@@ -593,6 +656,7 @@ const Tasks = (() => {
   let editReport = false;
   const editSubs = subEditor('edit-subs', 'edit-sub-add', 'edit-sub-count');
   const editExtra = extraFields('#task-edit', 'edit-plan-date');
+  const editRepeat = repeatChips('#task-edit');
   const editChips = () => document.querySelectorAll('#task-edit .due-chips .chip[data-due]');
   function setEditDueChip(kind) { for (const c of editChips()) c.setAttribute('aria-pressed', String(c.dataset.due === kind)); }
   function dueKind(due, now = new Date()) {
@@ -619,6 +683,7 @@ const Tasks = (() => {
     $('task-edit-status').textContent = '';
     editSubs.set(t.subtasks);
     editExtra.set(t.estimate, t.plan);
+    editRepeat.set(t.repeat);
     $('task-edit').showModal();
   }
   for (const chip of editChips()) {
@@ -641,9 +706,14 @@ const Tasks = (() => {
     if (!title) { $('task-edit-status').textContent = 'やることを入力してください'; return; }
     const subs = editSubs.get();
     const extra = editExtra.get();
+    const repeat = editRepeat.get();
     const ok = update(editId, (t) => {
       t.estimate = extra.estimate;
       t.plan = extra.plan;
+      // くり返し（D-123）：曜日を足したら、やる日は曜日に当たる最初の日（今日を含む）。外したらくり返しをやめる
+      if (repeat.length && !t.repeat.length) t.plan = nextDay(repeat, logicalDay(new Date()));
+      t.repeat = repeat;
+      t.routineId = repeat.length ? t.routineId || t.id : null;
       t.title = title.slice(0, 100);
       t.due = editDue;
       t.priority = editPriority;
@@ -654,6 +724,12 @@ const Tasks = (() => {
     $('task-edit').close();
   });
 
+  // くり返しは、ほかの画面（ホーム・予定）を見ているときも、裏から戻ったら今日の分を出しておく（D-123）
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    const list = load();
+    if (roll(list)) Store.write(KEY, list);
+  });
   // 画面を開いたとき・日付が変わりうるときに描き直す（期限の表示が日付に依存するため）
   onShow('tasks', render);
   render();

@@ -1350,6 +1350,64 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(facts[facts.index("見込みと実際") + 1], "見込みより4割少ない（1件）")
         self.assertEqual(page.evaluate("Tasks.estimateText(90)"), "1時間30分")
 
+    def test_task_repeat_by_weekdays(self):
+        """くり返し（D-123）：曜日をいくつでも選べる。選んだ曜日になると今日のやる日に出る。終わっていなければ前の分を今日に移す（2件にしない）。
+        終わっていれば同じ中身で新しい1件。消すとくり返しもやめる"""
+        page = self.tasks_page(day=10)  # 2026-11-10（火）
+        tasks = lambda p: json.loads(p.evaluate("localStorage.getItem('db.tasks')"))
+        page.click(ADD_NONE)
+        page.fill("#task-title", "洗濯")
+        page.click("#task-form .task-more summary")
+        for d in ("1", "3", "5"):  # 月・水・金
+            page.click(f"#task-form .repeat-chips [data-day='{d}']")
+        self.assertTrue(page.is_hidden("#task-form .plan-chips"))  # やる日は曜日で決まる
+        page.click("#task-submit")
+        t = tasks(page)[0]
+        self.assertEqual([t["repeat"], t["plan"], t["routineId"]], [[1, 3, 5], "2026-11-11", t["id"]])  # 次の水曜
+        self.assertEqual(page.text_content("#task-list .task-due"), "明日やる ・ 毎週 月・水・金")
+        # 水曜：今日のやる日。終わらせずに金曜 → 前の分が金曜に移る（2件にしない）
+        init = lambda lst: "localStorage.setItem('db.tasks', %s)" % json.dumps(json.dumps(lst))
+        page = self.tasks_page(day=13, tasks=tasks(page))  # 金曜
+        self.assertEqual([(x["plan"], x["done"]) for x in tasks(page)], [("2026-11-13", False)])
+        # 金曜に終わらせる → 土曜は何もしない → 月曜に新しい1件
+        page.click("#task-list .task-done-btn")
+        page.wait_for_function("JSON.parse(localStorage.getItem('db.tasks'))[0].done === true", timeout=3_000)
+        page = self.tasks_page(day=14, tasks=tasks(page))
+        self.assertEqual(len(tasks(page)), 1)
+        page = self.tasks_page(day=16, tasks=tasks(page))  # 月曜
+        lst = tasks(page)
+        self.assertEqual(len(lst), 2)
+        new = [x for x in lst if not x["done"]][0]
+        self.assertEqual([new["title"], new["plan"], new["repeat"], new["routineId"]], ["洗濯", "2026-11-16", [1, 3, 5], lst[0]["routineId"]])
+        # 1週間たっても、くり返しのいちばん新しい1件は残る（終わっていても）
+        page.click("#task-list .task-done-btn")
+        page.wait_for_function("JSON.parse(localStorage.getItem('db.tasks')).every((x) => x.done)", timeout=3_000)
+        page = self.tasks_page(day=26, tasks=tasks(page))  # 10日後の木曜：古い完了は消え、最新は残り、木曜なので作らない
+        self.assertEqual([(x["plan"], x["done"]) for x in tasks(page)], [("2026-11-16", True)])
+        page = self.tasks_page(day=27, tasks=tasks(page))  # 金曜：新しい1件。前の完了は最新でなくなり、7日を過ぎているので消える
+        self.assertEqual(sorted((x["plan"], x["done"]) for x in tasks(page)), [("2026-11-27", False)])
+        # 終わらせたあと、新しい回が来る前に消す → くり返しもやめる（残った完了済みからも作らない）
+        lst = tasks(page) + [{"id": "old", "title": "洗濯", "due": None, "done": True, "doneAt": int(datetime(2026, 11, 26, 9, 0).timestamp() * 1000),
+                              "createdAt": 0, "repeat": [1, 3, 5], "routineId": tasks(page)[0]["routineId"]}]
+        page = self.tasks_page(day=27, tasks=lst)
+        page.click("#task-list .task-main")
+        page.click("#task-act-delete")
+        page.click("#confirm-ok")
+        page.wait_for_function("JSON.parse(localStorage.getItem('db.tasks')).length === 1", timeout=3_000)
+        self.assertEqual(tasks(page)[0]["repeat"], [])
+        page = self.tasks_page(day=30, tasks=tasks(page))  # 月曜でも作らない
+        self.assertEqual(len(tasks(page)), 1)
+        # 編集でくり返しを足す
+        page.evaluate("location.hash = '#tasks'")
+        page = self.tasks_page(day=10, tasks=[{"id": "b", "title": "ゴミ出し", "due": None, "done": False, "createdAt": 1}])
+        page.click("#task-list .task-main")
+        page.click("#task-act-edit")
+        page.click("#task-edit .task-more summary")
+        page.click("#task-edit .repeat-chips [data-day='2']")  # 火曜（今日）
+        page.click("#task-edit-save")
+        t = tasks(page)[0]
+        self.assertEqual([t["repeat"], t["plan"], t["routineId"]], [[2], "2026-11-10", "b"])
+
     def test_subtasks_open_check_add_and_limit(self):
         """ミニタスク：行の下に「済み/全部」の帯と ▾。開くと親の下に並び、最後に「＋ ミニタスクを追加」。10個まで（D-070）。"""
         subs = [{"id": f"s{i}", "title": f"小{i}", "done": i < 2, "doneAt": None} for i in range(5)]

@@ -163,7 +163,7 @@ test('タスクの見込み時間（分）とやる日は、優先度の後ろ�
   const g = loadGas();
   const t = (id, extra = {}) => ({ id, title: 'x', due: '', state: '未完了', doneAt: '', createdAt: '', updatedAt: '', priority: 'なし', ...extra });
   g.post(base({ tasks: [t('a', { estimate: 60, plan: '2026-12-01' }), t('b')] }));
-  assert.deepEqual(JSON.parse(JSON.stringify(g.sheets['タスク'].cells()[0].slice(8))), ['優先度', '見込み（分）', 'やる日']);
+  assert.deepEqual(JSON.parse(JSON.stringify(g.sheets['タスク'].cells()[0].slice(8))), ['優先度', '見込み（分）', 'やる日', 'くり返し']);
   assert.deepEqual(JSON.parse(JSON.stringify(g.rows('タスク').map((x) => [x[0], x[9], x[10]]))), [['a', '60', '2026-12-01'], ['b', '', '']]);
 });
 
@@ -183,4 +183,10 @@ test('タスクから始めたタイマーの記録は「タイマーの記録�
   assert.deepEqual(JSON.parse(JSON.stringify(g.rows('タイマーの記録'))), [['2026-11-30', '14:00', '14:25', '25', '最後まで', 'a', '資料']]);
   g.post(base({}));
   assert.equal(g.rows('タイマーの記録').length, 1);
+});
+
+test('タスクのくり返しの曜日は、やる日の後ろの列（D-123）', () => {
+  const g = loadGas();
+  g.post(base({ tasks: [{ id: 'a', title: '洗濯', due: '', state: '未完了', doneAt: '', createdAt: '', updatedAt: '', priority: 'なし', repeat: '月・水・金' }] }));
+  assert.equal(g.rows('タスク')[0][11], '月・水・金');
 });

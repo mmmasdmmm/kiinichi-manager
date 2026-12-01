@@ -15,7 +15,7 @@
 
 | キー | 形 | 説明 |
 | --- | --- | --- |
-| `db.tasks` | `[ { id, title, due, priority, subtasks, done, doneAt, createdAt, updatedAt, toReport } ]` | タスク。`priority` は `high`／`mid`／`low`／`null`（なし）。`subtasks` はミニタスク `[ { id, title, done, doneAt } ]`（1段だけ、10個まで。D-070）。どちらもない古いデータは「なし」「ミニタスクなし」として読む。`toReport` は完了したら日報に入れるか（D-059。ないものは false）。`due` は日付か `null`。`updatedAt` は最後に変えた時点（同期で「どちらが新しいか」を決める）。`estimate`（見込み時間の分。15・30・60・120・240 か null）・`plan`（やる日 `YYYY-MM-DD` か null＝期限の日。D-105） |
+| `db.tasks` | `[ { id, title, due, priority, subtasks, done, doneAt, createdAt, updatedAt, toReport } ]` | タスク。`priority` は `high`／`mid`／`low`／`null`（なし）。`subtasks` はミニタスク `[ { id, title, done, doneAt } ]`（1段だけ、10個まで。D-070）。どちらもない古いデータは「なし」「ミニタスクなし」として読む。`toReport` は完了したら日報に入れるか（D-059。ないものは false）。`due` は日付か `null`。`updatedAt` は最後に変えた時点（同期で「どちらが新しいか」を決める）。`estimate`（見込み時間の分。15・30・60・120・240 か null）・`plan`（やる日 `YYYY-MM-DD` か null＝期限の日。D-105）。`repeat`（くり返しの曜日 `[1, 3, 5]`。0＝日〜6＝土。なしは `[]`）・`routineId`（同じくり返しの印。最初の1件の id。D-123） |
 | `db.reports` | `{ 日付: { mood, done, left, tomorrow, savedAt } }` | 日報。1日1件。`mood` は `good`／`normal`／`tired`／`null` |
 | `db.records` | `{ 日付: { 種類: 値 } }` | 毎日の記録。値はふつう `{ time, at }`（`time` は押した時刻、`at` はその時点）、休憩は `[ { time, at }, … ]`（押した回数だけ）、「今日はなし」は `{ skipped: true, at }`（D-046）。時刻を手で入れたものは `manual: true` が付き、`time`・`at` は入れた時刻（1項目につき1日1回。休憩は時刻の順に並べる。D-079）。種類は下の表 |
 | `db.blocks` | `[ { id, date, start, end, kind, title, taskId, color, createdAt, updatedAt } ]` | 1日の輪に置いた時間（D-112）。`date` は暦日 `YYYY-MM-DD`、`start`・`end` は `HH:MM`（同じ日の中）、`kind` は `task`（タスクをやる時間。`taskId`）・`free`（自由時間）・`other`（そのほか。`color` は `c1`〜`c8`）。60日より前は消す。Google カレンダーには入れない。スプレッドシートの「輪に置いた時間」に控え |
