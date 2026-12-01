@@ -198,11 +198,14 @@
           <button id="schedule-mode-day" type="button" class="cut-btn quiet chip" aria-pressed="true">1日</button>
           <button id="schedule-mode-month" type="button" class="cut-btn quiet chip" aria-pressed="false">月</button>
         </div>
-        <button id="event-add-open" type="button" class="cut-btn quiet chip" aria-label="予定を足す">＋ 追加</button>
+        <!-- 「毎日の時刻」と「予定を足す」は、切り替えと同じ行の小さなアイコン（D-121） -->
+        <button id="routine-open" type="button" class="icon-chip routine-open" aria-expanded="false" aria-controls="routine-panel" aria-label="毎日の時刻">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>
+        </button>
+        <button id="event-add-open" type="button" class="icon-chip" aria-label="予定を足す">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
       </div>
-
-      <!-- 毎日の時刻（D-060 ⑭。D-048 の設定を設定画面から移した）。ふだんは閉じていて、ボタンで開く -->
-      <button id="routine-open" type="button" class="cut-btn quiet chip routine-open" aria-expanded="false" aria-controls="routine-panel">毎日の時刻<span aria-hidden="true"> ▾</span></button>
       <p id="routine-msg" class="status ok" role="status"></p>
       <section id="routine-panel" class="card routine-panel" aria-labelledby="routine-panel-title" hidden>
         <h2 id="routine-panel-title">毎日の時刻</h2>

@@ -858,7 +858,6 @@ body:not(.calendar-on) #event-add { display: none; }
 .weekly-reply-ack { margin-bottom: var(--space-2); }
 
 /* 毎日の時刻（予定の画面。D-060 ⑭） */
-.routine-open { margin-top: var(--space-2); }
 #routine-msg:empty { display: none; }
 .routine-panel { margin-top: var(--space-2); }
 .routine-row-item { cursor: pointer; }
@@ -960,7 +959,13 @@ body.no-screen-lines .dialogue-mini:not(.weekly-say) { display: none; } /* 週�
 /* 予定の「追加」（CR-F10）：見るのが主の画面なので金の全幅ボタンにせず、切り替えの右に小さく */
 .schedule-bar { display: flex; align-items: stretch; gap: var(--space-2); margin-top: var(--space-3); }
 .schedule-bar .schedule-modes { flex: 1; margin: 0; }
-.schedule-bar #event-add-open { flex: none; width: auto; margin: 0; padding: 0 var(--space-4); }
+/* 小さなアイコンのボタン（D-121）：押せる大きさは保ち、線だけの控えめな四角 */
+.icon-chip {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); min-height: var(--tap);
+  margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--color-surface-1); color: var(--color-text-secondary);
+}
+.icon-chip svg { width: var(--space-5); height: var(--space-5); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon-chip[aria-expanded="true"] { color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-text); }
 body:not(.calendar-on) #event-add-open { display: none; }
 .event-add:has(#event-form[hidden]):has(#event-status:empty) { display: none; }
 
