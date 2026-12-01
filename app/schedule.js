@@ -326,18 +326,22 @@ const Schedule = (() => {
   function dayBlocks(date) {
     const d0 = startOfDay(date).getTime(), d1 = addDays(startOfDay(date), 1).getTime();
     const out = [];
-    const push = (b) => { const start = Math.max(b.start, d0), end = Math.min(b.end, d1); if (end > start) out.push({ ...b, start, end }); };
+    // cut：その日の0時・24時で切った端（毎日の時刻の端を動かせるかどうか。D-126）
+    const push = (b) => { const start = Math.max(b.start, d0), end = Math.min(b.end, d1); if (end > start) out.push({ ...b, start, end, cut: { start: b.start < d0, end: b.end > d1 } }); };
+    const key = dateStr(date);
     for (const day of [addDays(startOfDay(date), -1), startOfDay(date)]) { // 前の日の就寝〜この日の起床、この日の就寝〜次の日の起床
       const sleep = routineAt(day, Routine.timesFor(day).sleep);
       const wake = routineAt(addDays(day, 1), Routine.timesFor(addDays(day, 1)).wake);
-      if (sleep !== null && wake !== null && wake > sleep) push({ kind: 'sleep', title: '睡眠', start: sleep, end: wake });
+      // rt：毎日の時刻のどの項目か（端ごと。その日だけの変更に書く。D-126）
+      const rt = { key: `sleep:${dateStr(day)}`, start: { day: dateStr(day), id: 'sleep' }, end: { day: dateStr(addDays(day, 1)), id: 'wake' } };
+      if (sleep !== null && wake !== null && wake > sleep) push({ kind: 'sleep', title: '睡眠', start: sleep, end: wake, rt });
     }
     const t = Routine.timesFor(startOfDay(date));
     const ws = routineAt(startOfDay(date), t.work_start), we = routineAt(startOfDay(date), t.work_end);
-    if (ws !== null && we !== null && we > ws) push({ kind: 'work', title: '仕事', start: ws, end: we });
+    if (ws !== null && we !== null && we > ws) push({ kind: 'work', title: '仕事', start: ws, end: we, rt: { key: 'work', start: { day: key, id: 'work_start' }, end: { day: key, id: 'work_end' } } });
     for (const [id, title] of [['breakfast', '朝食'], ['lunch', '昼食'], ['dinner', '夕食'], ['bath', '入浴']]) {
       const at = routineAt(startOfDay(date), t[id]);
-      if (at !== null) push({ kind: id === 'bath' ? 'bath' : 'meal', title, start: at, end: at + LIFE_MIN * 60000, routine: { id, title, day: dateStr(date) } });
+      if (at !== null) push({ kind: id === 'bath' ? 'bath' : 'meal', title, start: at, end: at + LIFE_MIN * 60000, routine: { id, title, day: key }, rt: { key: id, start: { day: key, id } } });
     }
     for (const b of Blocks.on(date)) push({ kind: b.kind, title: b.title, ...Blocks.range(b), block: b }); // 輪に置いた時間（D-112）
     for (const e of SampleData.eventsOn(date)) {
@@ -350,10 +354,16 @@ const Schedule = (() => {
   }
   // ---------- 輪の上で動かす（D-124） ----------
   const SNAP = 5; // 分
-  let sel = null;    // 選んでいる予定 { key, date, kind, title, start, end, orig: { start, end }, ref, block, movable }
+  // 選んでいる予定 { key, date, kind, title, start, end, orig: { start, end }, ref, block, rt, routine, tap, movable, canMove, handles, bounds }
+  let sel = null;
   let selSeg = null; // その弧の要素（描き直すたびに取り直す）
   let dragged = false;
-  const keyOf = (b) => (b.kind === 'event' ? `e:${b.ref ? b.ref.id || '' : ''}:${b.title}:${b.ref ? b.ref.start : b.start}` : b.block ? `b:${b.block.id}` : null);
+  const keyOf = (b) => (b.kind === 'event' ? `e:${b.ref ? b.ref.id || '' : ''}:${b.title}:${b.ref ? b.ref.start : b.start}` : b.block ? `b:${b.block.id}` : b.rt ? `r:${b.rt.key}` : null);
+  // 毎日の時刻の端が取れる範囲：その日（朝4時〜次の日の朝4時の手前）の中。深夜0〜4時は次の暦日の時点になるので、それを越えると別の日の時刻になってしまう
+  function edgeRange(edge, d0) {
+    const lo = parseDay(edge.day).getTime() + DAY_STARTS_AT * 3600000;
+    return [Math.max(d0, lo), Math.min(d0 + 1440 * 60000, lo + 1440 * 60000 - SNAP * 60000)];
+  }
   // 輪の上の位置 → その日の何分か。輪から遠い所は null
   function minuteAt(root, e, loose = false) {
     const r = root.getBoundingClientRect();
@@ -362,15 +372,24 @@ const Schedule = (() => {
     if (!loose && (dist < RING.r0 - 8 || dist > RING.r1 + 12)) return null;
     return ((Math.atan2(y, x) + Math.PI / 2 + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * 1440;
   }
-  function select(b, date) {
+  function select(b, date, tap) {
+    const d0 = startOfDay(date).getTime(), whole = [d0, d0 + 1440 * 60000];
     const movable = b.kind === 'event' ? Boolean(b.ref && b.ref.editable) : true;
-    sel = { key: keyOf(b), date: dateStr(date), kind: b.kind, title: b.title, start: b.start, end: b.end, orig: { start: b.start, end: b.end }, ref: b.ref || null, block: b.block || null, movable };
+    let handles = ['start', 'end'], canMove = true, bounds = { start: whole, end: whole };
+    if (b.rt) { // 毎日の時刻（D-126）：食事・入浴は動かすだけ。睡眠・仕事は0時・24時で切れていない端だけ伸び縮み、両端が見えていれば動かせる
+      handles = b.rt.end ? handles.filter((n) => !b.cut[n]) : [];
+      canMove = b.rt.end ? !b.cut.start && !b.cut.end : !b.cut.start;
+      bounds = { start: b.cut.start ? whole : edgeRange(b.rt.start, d0), end: b.rt.end && !b.cut.end ? edgeRange(b.rt.end, d0) : whole };
+    }
+    sel = { key: keyOf(b), date: dateStr(date), kind: b.kind, title: b.title, start: b.start, end: b.end, orig: { start: b.start, end: b.end }, ref: b.ref || null, block: b.block || null,
+      rt: b.rt || null, routine: b.routine || null, tap, movable, canMove, handles, bounds };
     render(new Date(), true);
   }
   function clearSel() { sel = null; $('day-edit').hidden = true; render(new Date(), true); }
   function drawHandles(root, d0) {
     if (!sel.movable) return;
-    for (const [name, at] of [['start', sel.start], ['end', sel.end]]) {
+    for (const name of sel.handles) {
+      const at = sel[name];
       const m = (at - d0) / 60000;
       const [x, y] = pt(m, (RING.r0 + RING.r1) / 2);
       const g = svg('g', { class: 'ring-handle', 'data-drag': name });
@@ -379,8 +398,9 @@ const Schedule = (() => {
       root.append(g);
     }
   }
-  // 重なり：ほかの予定と輪に置いた時間（毎日の時刻は数えない）
+  // 重なり：ほかの予定と輪に置いた時間（毎日の時刻は数えない。毎日の時刻を動かすときは出さない）
   function overlaps(blocks) {
+    if (sel.rt) return [];
     return blocks.filter((b) => (b.kind === 'event' || b.block) && keyOf(b) !== sel.key && b.start < sel.end && sel.start < b.end).map((b) => b.title);
   }
   const span = (a, b) => `${hm(new Date(a))}〜${hm(new Date(b))}`;
@@ -397,13 +417,17 @@ const Schedule = (() => {
     const changed = sel.start !== sel.orig.start || sel.end !== sel.orig.end;
     $('day-edit-save').hidden = !sel.movable;
     $('day-edit-save').disabled = !changed;
-    $('day-edit-note').textContent = sel.movable ? (changed ? '' : '両端の丸で伸び縮み、弧を持って動かせます') : 'この予定は動かせません（繰り返し・招待された予定）';
+    const how = [sel.handles.length === 2 ? '両端の丸で伸び縮み' : sel.handles.length ? '丸で伸び縮み' : '', sel.canMove ? '弧を持って動かせます' : ''].filter(Boolean).join('、');
+    $('day-edit-note').textContent = !sel.movable ? 'この予定は動かせません（繰り返し・招待された予定）' : sel.rt ? `${changed ? '' : `${how}。`}この日だけの時刻になります` : changed ? '' : how;
+    // 睡眠・仕事は、その時間に予定などを入れる入口にもなる（今までは押すとすぐ入れる画面だった）。食事・入浴は「その日だけ変える」画面
+    $('day-edit-open').textContent = sel.rt && !sel.routine ? 'ここに入れる' : '直す';
   }
   function startDrag(root, e, d0, blocks) {
     if (!sel || !sel.movable || sel.date !== dateStr(new Date(d0))) return;
     const target = e.target.closest ? e.target.closest('[data-drag], .ring-seg.selected') : null;
     if (!target) return;
     const mode = target.dataset.drag || 'move';
+    if (mode === 'move' && !sel.canMove) return;
     const startMin = minuteAt(root, e, true);
     const base = { start: sel.start, end: sel.end };
     e.preventDefault();
@@ -416,11 +440,13 @@ const Schedule = (() => {
       let delta = m - startMin;
       if (delta > 720) delta -= 1440; else if (delta < -720) delta += 1440;
       const dms = snap(delta) * 60000;
-      if (mode === 'start') sel.start = Math.min(Math.max(day0, base.start + dms), sel.end - SNAP * 60000);
-      else if (mode === 'end') sel.end = Math.max(Math.min(day1, base.end + dms), sel.start + SNAP * 60000);
+      const B = sel.bounds;
+      const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+      if (mode === 'start') sel.start = clamp(base.start + dms, B.start[0], Math.min(B.start[1], sel.end - SNAP * 60000));
+      else if (mode === 'end') sel.end = clamp(base.end + dms, Math.max(B.end[0], sel.start + SNAP * 60000), B.end[1]);
       else {
         const len = base.end - base.start;
-        const s = Math.min(Math.max(day0, base.start + dms), day1 - len);
+        const s = clamp(base.start + dms, Math.max(B.start[0], B.end[0] - len, day0), Math.min(B.start[1], B.end[1] - len, day1 - len));
         sel.start = s; sel.end = s + len;
       }
       dragged = true;
@@ -451,10 +477,20 @@ const Schedule = (() => {
     try {
       if (s.kind === 'event') {
         await Calendar.change('update', { title: s.ref.title, allDay: false, start: s.start, end: s.end, id: s.ref.id, calendarId: s.ref.calendarId });
+      } else if (s.rt) { // 毎日の時刻：その日だけの変更に書く（平日・休日の時刻と同じなら上書きを消す。D-126）
+        for (const name of ['start', 'end']) {
+          const edge = s.rt[name];
+          if (!edge || s[name] === s.orig[name]) continue;
+          const day = parseDay(edge.day);
+          const v = hm(new Date(s[name]));
+          if (!Routine.setOverride(day, edge.id, v === Routine.baseTimesFor(day)[edge.id] ? undefined : v)) throw new Error(SAVE_FAILED);
+        }
       } else if (!Blocks.put({ ...s.block, start: hm(new Date(s.start)), end: hm(new Date(s.end)) })) throw new Error(SAVE_FAILED);
-      $('routine-msg').textContent = `「${s.title}」を ${span(s.start, s.end)} にしました`;
+      $('routine-msg').textContent = s.rt ? `${labelShort(parseDay(s.date))}の${s.title}を ${s.rt.end ? span(s.start, s.end) : hm(new Date(s.start))} にしました（この日だけ）`
+        : `「${s.title}」を ${span(s.start, s.end)} にしました`;
       sel = null;
-      render(new Date(), true);
+      if (s.rt) window.dispatchEvent(new Event('routinechange')); // ホームの記録ボタン・声掛けの予約も、変えた時刻に合わせる（予定の画面もこれで描き直す）
+      else render(new Date(), true);
     } catch (err) {
       $('day-edit-warn').textContent = err.message;
       $('day-edit-save').disabled = false;
@@ -465,7 +501,9 @@ const Schedule = (() => {
   $('day-edit-open').addEventListener('click', () => { // 名前や日付も直す：今までの画面へ
     const s = sel;
     clearSel();
-    if (s.kind === 'event') { if (s.ref && s.ref.editable) openForm(s.ref); } else Slot.open(parseDay(s.date), s.block);
+    if (s.kind === 'event') { if (s.ref && s.ref.editable) openForm(s.ref); } else if (s.routine) RoutineDay.open(s.routine);
+    else if (s.rt) openSlotAt(parseDay(s.date), s.tap, dayBlocks(parseDay(s.date))); // 睡眠・仕事の時間に入れる
+    else Slot.open(parseDay(s.date), s.block);
   });
 
   function renderDay(now) {
@@ -548,21 +586,18 @@ const Schedule = (() => {
     // 選んだ予定（D-124）：両端に大きなつまみ。つまみで伸び縮み、弧を持って時間帯ごと動かす
     if (sel && sel.date === dateStr(date) && selSeg) drawHandles(root, d0);
     root.classList.toggle('editing', Boolean(sel && sel.movable && sel.date === dateStr(date)));
-    // 押した所：予定・輪に置いた時間は選ぶ（D-124）、食事・入浴は「その日だけ変える」、空いている所は何を入れるかを選ぶ
+    // 押した所：予定・輪に置いた時間・毎日の時刻は選ぶ（D-124・D-126）、空いている所は何を入れるかを選ぶ
     root.addEventListener('click', (e) => {
       if (dragged) { dragged = false; return; } // ドラッグのあとの押した扱いは無視
       const min = minuteAt(root, e);
       if (min === null) return;
       const at = d0 + min * 60000;
-      const hit = [...blocks].sort((a, c) => order[c.kind] - order[a.kind]).find((b) => b.start <= at && at < b.end && b.kind !== 'sleep' && b.kind !== 'work');
-      if (hit && (hit.kind === 'event' || hit.block)) { select(hit, date); return; }
+      // 予定・輪に置いた時間・毎日の時刻（D-126）は選ぶ。いちばん上に描かれているもの
+      const hit = [...blocks].sort((a, c) => order[c.kind] - order[a.kind]).find((b) => b.start <= at && at < b.end);
+      if (hit && sel && keyOf(hit) === sel.key) { sel.tap = min; return; } // 同じものをもう一度：押した時刻だけ覚え直す（「ここに入れる」の時刻）
+      if (hit) { select(hit, date, min); return; }
       if (sel) { clearSel(); return; } // 選んでいるときに空いている所を押したら、選ぶのをやめるだけ
-      if (hit && hit.routine) { RoutineDay.open(hit.routine); return; }
-      // 空いている所：何を入れるかを選ぶ（D-112）。押した時刻（30分単位）から1時間、次に何かある時刻の手前まで
-      const startMin = Math.floor(min / 30) * 30;
-      const nextBusy = blocks.filter((b) => b.kind !== 'sleep' && b.kind !== 'work' && b.start > d0 + startMin * 60000).map((b) => (b.start - d0) / 60000).sort((a, c) => a - c)[0];
-      const endMin = Math.min(startMin + 60, nextBusy || Infinity, 1439);
-      Slot.open(date, null, startMin, endMin);
+      openSlotAt(date, min, blocks);
     });
     root.addEventListener('pointerdown', (e) => startDrag(root, e, d0, blocks));
     $('day-ring').replaceChildren(root);
@@ -584,6 +619,14 @@ const Schedule = (() => {
     ul.append(...dayRows(date, now, nextEvent(now)));
     sec.append(ul);
     $('schedule-days').replaceChildren(sec);
+  }
+  // 空いている所（と睡眠・仕事の時間）：何を入れるかを選ぶ（D-112）。押した時刻（30分単位）から1時間、次に何かある時刻の手前まで
+  function openSlotAt(date, min, blocks) {
+    const d0 = date.getTime();
+    const startMin = Math.floor(min / 30) * 30;
+    const nextBusy = blocks.filter((b) => b.kind !== 'sleep' && b.kind !== 'work' && b.start > d0 + startMin * 60000).map((b) => (b.start - d0) / 60000).sort((a, c) => a - c)[0];
+    const endMin = Math.min(startMin + 60, nextBusy || Infinity, 1439);
+    Slot.open(date, null, startMin, endMin);
   }
   // その日を「1日」で見せる（週次サマリーなどから。テストでも使う）
   function showDay(key) { dayShown = parseDay(key); setMode('day'); }
