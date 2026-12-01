@@ -430,7 +430,7 @@ const Schedule = (() => {
         for (const c of g.querySelectorAll('circle')) { c.setAttribute('cx', x); c.setAttribute('cy', y); }
       }
       const center = root.querySelector('.ring-center');
-      if (center) center.textContent = `${hm(new Date(sel.start))}〜${hm(new Date(sel.end))}`;
+      if (center) { center.textContent = `${hm(new Date(sel.start))}〜${hm(new Date(sel.end))}`; center.setAttribute('font-size', 26); } // 長いので小さく
       renderSelBar(blocks);
     };
     const up = () => {
@@ -500,9 +500,10 @@ const Schedule = (() => {
       }
     }
     for (const b of [...blocks].sort((a, c) => order[a.kind] - order[c.kind])) {
-      const m0 = (b.start - d0) / 60000, m1 = (b.end - d0) / 60000;
-      const seg = svg('path', { d: arc(m0, m1), class: `ring-seg ${b.kind} ${colorOf(b)}` });
       const k = keyOf(b);
+      const moving = sel && k === sel.key && sel.date === dateStr(date); // 選んで動かしている予定は、保存前の新しい時刻で描く（D-124）
+      const m0 = ((moving ? sel.start : b.start) - d0) / 60000, m1 = ((moving ? sel.end : b.end) - d0) / 60000;
+      const seg = svg('path', { d: arc(m0, m1), class: `ring-seg ${b.kind} ${colorOf(b)}` });
       if (k) seg.dataset.key = k;
       if (sel && k === sel.key) { seg.classList.add('selected'); selSeg = seg; }
       root.append(seg);

@@ -1029,7 +1029,8 @@ input:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 1
 .day-edit-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); font-weight: 700; }
 .day-edit-time { font-variant-numeric: tabular-nums; }
 .day-edit-warn:empty { display: none; }
-.day-edit .form-actions { margin-top: var(--space-2); }
+.day-edit .form-actions { margin-top: var(--space-2); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+.day-edit .form-actions .cut-btn { margin: 0; padding: 0 var(--space-2); }
 .gap-bg { fill: var(--ring-gap-bg); }
 .gap-line { stroke: var(--ring-gap-line); stroke-width: 2; }
 .gap-name { fill: var(--color-text-secondary); font-weight: 400; }
