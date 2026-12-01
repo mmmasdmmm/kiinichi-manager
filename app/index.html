@@ -307,37 +307,35 @@
             <button type="button" class="cut-btn quiet chip" data-est="15" aria-pressed="false">15分</button>
             <button type="button" class="cut-btn quiet chip" data-est="30" aria-pressed="false">30分</button>
             <button type="button" class="cut-btn quiet chip" data-est="60" aria-pressed="false">1時間</button>
-            <button type="button" class="cut-btn quiet chip" data-est="120" aria-pressed="false">2時間</button>
-            <button type="button" class="cut-btn quiet chip" data-est="240" aria-pressed="false">4時間</button>
-            <button type="button" class="cut-btn quiet chip" data-est="" aria-pressed="true">なし</button>
+            <button type="button" class="cut-btn quiet chip est-other-btn" data-est="other" aria-pressed="false">ほかの時間</button>
           </div>
+          <div class="est-other-row" hidden><input id="task-est-other" class="est-other" type="number" inputmode="numeric" min="5" max="600" step="5" aria-label="見込み時間（分）"><span>分</span></div>
           <span class="form-label" id="task-plan-label">やる日</span>
           <div class="due-chips plan-chips" role="group" aria-labelledby="task-plan-label">
             <button type="button" class="cut-btn quiet chip" data-plan="today" aria-pressed="false">今日</button>
             <button type="button" class="cut-btn quiet chip" data-plan="tomorrow" aria-pressed="false">明日</button>
             <button type="button" class="cut-btn quiet chip" data-plan="none" aria-pressed="true">期限の日</button>
           </div>
-          <!-- 「完了したら日報に入れる」は「詳しく」の中（D-120） -->
-          <details class="more task-more"><summary>くり返し・日報</summary>
-            <span class="form-label" id="task-repeat-label">くり返し（曜日。いくつでも）</span>
-            <div class="due-chips repeat-chips routine-days" role="group" aria-labelledby="task-repeat-label">
-                <button type="button" class="cut-btn quiet chip" data-day="0" aria-pressed="false">日</button>
-                <button type="button" class="cut-btn quiet chip" data-day="1" aria-pressed="false">月</button>
-                <button type="button" class="cut-btn quiet chip" data-day="2" aria-pressed="false">火</button>
-                <button type="button" class="cut-btn quiet chip" data-day="3" aria-pressed="false">水</button>
-                <button type="button" class="cut-btn quiet chip" data-day="4" aria-pressed="false">木</button>
-                <button type="button" class="cut-btn quiet chip" data-day="5" aria-pressed="false">金</button>
-                <button type="button" class="cut-btn quiet chip" data-day="6" aria-pressed="false">土</button>
-            </div>
-            <p class="note repeat-note">選んだ曜日になると、このタスクが今日のやる日に出ます。終わっていなければ、前の分がそのまま今日に移ります。</p>
+          <span class="form-label" id="task-repeat-label">くり返し</span>
+          <div class="due-chips repeat-chips routine-days" role="group" aria-labelledby="task-repeat-label">
+            <button type="button" class="cut-btn quiet chip" data-day="0" aria-pressed="false">日</button>
+            <button type="button" class="cut-btn quiet chip" data-day="1" aria-pressed="false">月</button>
+            <button type="button" class="cut-btn quiet chip" data-day="2" aria-pressed="false">火</button>
+            <button type="button" class="cut-btn quiet chip" data-day="3" aria-pressed="false">水</button>
+            <button type="button" class="cut-btn quiet chip" data-day="4" aria-pressed="false">木</button>
+            <button type="button" class="cut-btn quiet chip" data-day="5" aria-pressed="false">金</button>
+            <button type="button" class="cut-btn quiet chip" data-day="6" aria-pressed="false">土</button>
+          </div>
+          <span class="form-label">ミニタスク <span id="task-sub-count" class="n">0/10</span></span>
+          <ul id="task-subs" class="edit-subs"></ul>
+          <button id="task-sub-add" type="button" class="cut-btn quiet">＋ ミニタスクを追加</button>
+          <!-- 「完了したら日報に入れる」は小さな「詳しく」の中（D-120・D-125） -->
+          <details class="more task-more"><summary>詳しく</summary>
             <div class="pref-row task-report-row">
               <span id="task-report-label">完了したら日報に入れる</span>
               <button id="task-report" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="task-report-label">オン</button>
             </div>
           </details>
-          <span class="form-label">ミニタスク <span id="task-sub-count" class="n">0/10</span></span>
-          <ul id="task-subs" class="edit-subs"></ul>
-          <button id="task-sub-add" type="button" class="cut-btn quiet">＋ ミニタスクを追加</button>
           <div class="form-actions">
             <button id="task-cancel" type="button" class="cut-btn quiet">やめる</button>
             <button id="task-submit" type="submit" class="cut-btn primary">追加</button>
@@ -689,10 +687,9 @@
         <button type="button" class="cut-btn quiet chip" data-est="15" aria-pressed="false">15分</button>
         <button type="button" class="cut-btn quiet chip" data-est="30" aria-pressed="false">30分</button>
         <button type="button" class="cut-btn quiet chip" data-est="60" aria-pressed="false">1時間</button>
-        <button type="button" class="cut-btn quiet chip" data-est="120" aria-pressed="false">2時間</button>
-        <button type="button" class="cut-btn quiet chip" data-est="240" aria-pressed="false">4時間</button>
-        <button type="button" class="cut-btn quiet chip" data-est="" aria-pressed="true">なし</button>
+        <button type="button" class="cut-btn quiet chip est-other-btn" data-est="other" aria-pressed="false">ほかの時間</button>
       </div>
+      <div class="est-other-row" hidden><input id="edit-est-other" class="est-other" type="number" inputmode="numeric" min="5" max="600" step="5" aria-label="見込み時間（分）"><span>分</span></div>
       <span class="form-label" id="edit-plan-label">やる日</span>
       <div class="due-chips plan-chips" role="group" aria-labelledby="edit-plan-label">
         <button type="button" class="cut-btn quiet chip" data-plan="today" aria-pressed="false">今日</button>
@@ -701,26 +698,26 @@
       </div>
       <label for="edit-plan-date">やる日を選ぶ</label>
       <input id="edit-plan-date" type="date">
-      <details class="more task-more"><summary>くり返し・日報</summary>
-        <span class="form-label" id="edit-repeat-label">くり返し（曜日。いくつでも）</span>
-        <div class="due-chips repeat-chips routine-days" role="group" aria-labelledby="edit-repeat-label">
-            <button type="button" class="cut-btn quiet chip" data-day="0" aria-pressed="false">日</button>
-            <button type="button" class="cut-btn quiet chip" data-day="1" aria-pressed="false">月</button>
-            <button type="button" class="cut-btn quiet chip" data-day="2" aria-pressed="false">火</button>
-            <button type="button" class="cut-btn quiet chip" data-day="3" aria-pressed="false">水</button>
-            <button type="button" class="cut-btn quiet chip" data-day="4" aria-pressed="false">木</button>
-            <button type="button" class="cut-btn quiet chip" data-day="5" aria-pressed="false">金</button>
-            <button type="button" class="cut-btn quiet chip" data-day="6" aria-pressed="false">土</button>
-        </div>
-        <p class="note repeat-note">選んだ曜日になると、このタスクが今日のやる日に出ます。終わっていなければ、前の分がそのまま今日に移ります。</p>
+      <span class="form-label" id="edit-repeat-label">くり返し</span>
+      <div class="due-chips repeat-chips routine-days" role="group" aria-labelledby="edit-repeat-label">
+        <button type="button" class="cut-btn quiet chip" data-day="0" aria-pressed="false">日</button>
+        <button type="button" class="cut-btn quiet chip" data-day="1" aria-pressed="false">月</button>
+        <button type="button" class="cut-btn quiet chip" data-day="2" aria-pressed="false">火</button>
+        <button type="button" class="cut-btn quiet chip" data-day="3" aria-pressed="false">水</button>
+        <button type="button" class="cut-btn quiet chip" data-day="4" aria-pressed="false">木</button>
+        <button type="button" class="cut-btn quiet chip" data-day="5" aria-pressed="false">金</button>
+        <button type="button" class="cut-btn quiet chip" data-day="6" aria-pressed="false">土</button>
+      </div>
+      <span class="form-label">ミニタスク <span id="edit-sub-count" class="n">0/10</span></span>
+      <ul id="edit-subs" class="edit-subs"></ul>
+      <button id="edit-sub-add" type="button" class="cut-btn quiet">＋ ミニタスクを追加</button>
+      <!-- 「完了したら日報に入れる」は小さな「詳しく」の中（D-120・D-125） -->
+      <details class="more task-more"><summary>詳しく</summary>
         <div class="pref-row task-report-row">
           <span id="edit-report-label">完了したら日報に入れる</span>
           <button id="edit-report" type="button" class="cut-btn quiet chip" role="switch" aria-checked="false" aria-labelledby="edit-report-label">オフ</button>
         </div>
       </details>
-      <span class="form-label">ミニタスク <span id="edit-sub-count" class="n">0/10</span></span>
-      <ul id="edit-subs" class="edit-subs"></ul>
-      <button id="edit-sub-add" type="button" class="cut-btn quiet">＋ ミニタスクを追加</button>
       <div class="form-actions">
         <button id="task-edit-cancel" type="button" class="cut-btn quiet">やめる</button>
         <button id="task-edit-save" type="submit" class="cut-btn primary">保存</button>

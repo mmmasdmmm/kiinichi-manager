@@ -1357,7 +1357,7 @@ class PwaTest(unittest.TestCase):
         tasks = lambda p: json.loads(p.evaluate("localStorage.getItem('db.tasks')"))
         page.click(ADD_NONE)
         page.fill("#task-title", "洗濯")
-        page.click("#task-form .task-more summary")
+        self.assertEqual(page.text_content("#task-repeat-label"), "くり返し")  # 曜日はフォームにそのまま（D-125）
         for d in ("1", "3", "5"):  # 月・水・金
             page.click(f"#task-form .repeat-chips [data-day='{d}']")
         self.assertTrue(page.is_hidden("#task-form .plan-chips"))  # やる日は曜日で決まる
@@ -1402,7 +1402,6 @@ class PwaTest(unittest.TestCase):
         page = self.tasks_page(day=10, tasks=[{"id": "b", "title": "ゴミ出し", "due": None, "done": False, "createdAt": 1}])
         page.click("#task-list .task-main")
         page.click("#task-act-edit")
-        page.click("#task-edit .task-more summary")
         page.click("#task-edit .repeat-chips [data-day='2']")  # 火曜（今日）
         page.click("#task-edit-save")
         t = tasks(page)[0]
@@ -1525,7 +1524,8 @@ class PwaTest(unittest.TestCase):
         """見込み時間とやる日（D-105）：追加フォームでは「今日・明日・期限の日」、編集では日付も選べる。行に「◯にやる」「見込み」を出す"""
         page = self.tasks_page()  # 2026-11-09（月）
         page.click(ADD_NONE)
-        self.assertEqual(page.get_attribute("#task-form .est-chips [data-est='']", "aria-pressed"), "true")
+        self.assertEqual(page.eval_on_selector_all("#task-form .est-chips [aria-pressed=true]", "els => els.length"), 0)  # はじめは「なし」（D-125）
+        self.assertEqual(page.eval_on_selector_all("#task-form .est-chips button", "els => els.map((e) => e.textContent)"), ["15分", "30分", "1時間", "ほかの時間"])
         self.assertEqual(page.get_attribute("#task-form .plan-chips [data-plan=none]", "aria-pressed"), "true")
         page.fill("#task-title", "資料")
         page.click("#task-form .due-chips .chip[data-due=tomorrow]")
@@ -1545,9 +1545,31 @@ class PwaTest(unittest.TestCase):
         page.fill("#edit-plan-date", "2026-11-12")
         page.dispatch_event("#edit-plan-date", "change")
         page.click("#task-edit .est-chips [data-est='30']")
+        page.click("#task-edit .est-chips [data-est='30']")  # もう一度押すと「なし」
+        self.assertEqual(page.eval_on_selector_all("#task-edit .est-chips [aria-pressed=true]", "els => els.length"), 0)
+        page.click("#task-edit .est-other-btn")  # ほかの時間：分を入れる
+        self.assertTrue(page.is_visible("#edit-est-other"))
+        page.fill("#edit-est-other", "90")
+        self.assertEqual(page.text_content("#task-edit .est-other-btn"), "1時間30分")
+        page.click("#task-edit .est-chips [data-est='30']")  # 決まった時間を押すと、ほかの時間の欄は閉じる
+        self.assertTrue(page.is_hidden("#edit-est-other"))
         page.click("#task-edit-save")
         t = json.loads(page.evaluate("localStorage.getItem('db.tasks')"))[0]
         self.assertEqual([t["estimate"], t["plan"]], [30, "2026-11-12"])
+        # 編集し直すと、90分は「ほかの時間」に入って出る
+        page.click("#task-list .task-main")
+        page.click("#task-act-edit")
+        page.click("#task-edit .est-other-btn")
+        page.fill("#edit-est-other", "90")
+        page.click("#task-edit-save")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.tasks')"))[0]["estimate"], 90)
+        page.click("#task-list .task-main")
+        page.click("#task-act-edit")
+        self.assertEqual(page.text_content("#task-edit .est-other-btn"), "1時間30分")
+        self.assertEqual(page.input_value("#edit-est-other"), "90")
+        page.click("#task-edit .est-chips [data-est='30']")  # 30分に戻す
+        page.click("#task-edit-save")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.tasks')"))[0]["estimate"], 30)
         self.assertEqual(page.text_content("#task-list .task-due"), "明日まで ・ 11/12(木)にやる")
         # 見込み時間はミニタスクを開いたときに出す（D-107）
         page.evaluate("""() => { const l = JSON.parse(localStorage.getItem('db.tasks')); l[0].subtasks = [{ id: 's', title: '下書き', done: false }]; localStorage.setItem('db.tasks', JSON.stringify(l)); Tasks.render(); }""")

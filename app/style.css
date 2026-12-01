@@ -1029,6 +1029,10 @@ input:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 1
 .day-edit-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); font-weight: 700; }
 .day-edit-time { font-variant-numeric: tabular-nums; }
 .day-edit-warn:empty { display: none; }
+/* 見込み時間の「ほかの時間」（D-125）：押すと分を入れる欄が出る */
+.est-other-row { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.est-other-row[hidden] { display: none; }
+.est-other-row .est-other { width: 7em; }
 .day-edit .form-actions { margin-top: var(--space-2); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
 .day-edit .form-actions .cut-btn { margin: 0; padding: 0 var(--space-2); }
 .gap-bg { fill: var(--ring-gap-bg); }

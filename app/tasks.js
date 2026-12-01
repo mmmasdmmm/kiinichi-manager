@@ -507,7 +507,35 @@ const Tasks = (() => {
   function extraFields(scope, date) {
     let est = null;
     let plan = null;
-    const setEst = (v) => { est = v; for (const c of document.querySelectorAll(`${scope} .est-chips .chip`)) c.setAttribute('aria-pressed', String((Number(c.dataset.est) || null) === v)); };
+    // 見込み時間（D-125）：15分・30分・1時間・ほかの時間（分を入れる）。選んでいるものをもう一度押すと「なし」
+    const FIXED = [15, 30, 60];
+    const other = document.querySelector(`${scope} .est-other-btn`);
+    const otherRow = document.querySelector(`${scope} .est-other-row`);
+    const otherInput = otherRow.querySelector('input');
+    let otherOpen = false;
+    const setEst = (v, open = v !== null && !FIXED.includes(v)) => {
+      est = v;
+      otherOpen = open;
+      for (const c of document.querySelectorAll(`${scope} .est-chips .chip[data-est]:not(.est-other-btn)`)) c.setAttribute('aria-pressed', String(Number(c.dataset.est) === v && !open));
+      other.setAttribute('aria-pressed', String(open));
+      other.textContent = open && v ? estimateText(v) : 'ほかの時間';
+      otherRow.hidden = !open;
+      if (open && v) otherInput.value = String(v);
+      if (!open) otherInput.value = '';
+    };
+    for (const c of document.querySelectorAll(`${scope} .est-chips .chip[data-est]:not(.est-other-btn)`)) {
+      c.addEventListener('click', () => { const n = Number(c.dataset.est); setEst(est === n && !otherOpen ? null : n, false); });
+    }
+    other.addEventListener('click', () => {
+      if (otherOpen) { setEst(null, false); return; }
+      setEst(null, true);
+      otherInput.focus();
+    });
+    otherInput.addEventListener('input', () => {
+      const n = Math.round(Number(otherInput.value));
+      est = Number.isFinite(n) && n >= 1 && n <= 24 * 60 ? n : null;
+      other.textContent = est ? estimateText(est) : 'ほかの時間';
+    });
     const planKind = (v, now = new Date()) => (!v ? 'none' : v === todayKey(now) ? 'today' : v === dateStr(addDays(logicalDay(now), 1)) ? 'tomorrow' : '');
     const setPlan = (v) => {
       plan = v;
@@ -515,7 +543,6 @@ const Tasks = (() => {
       const k = planKind(v);
       for (const c of document.querySelectorAll(`${scope} .plan-chips .chip`)) c.setAttribute('aria-pressed', String(c.dataset.plan === k));
     };
-    for (const c of document.querySelectorAll(`${scope} .est-chips .chip`)) c.addEventListener('click', () => setEst(Number(c.dataset.est) || null));
     for (const c of document.querySelectorAll(`${scope} .plan-chips .chip`)) {
       c.addEventListener('click', () => {
         const now = new Date();
