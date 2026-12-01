@@ -239,6 +239,17 @@
           <button id="day-today" type="button" class="cut-btn quiet chip">今日</button>
         </div>
         <div id="day-ring" class="day-ring"></div>
+        <!-- 選んだ予定（D-124）：今の時刻、重なりの知らせ、保存・やめる・直す -->
+        <div id="day-edit" class="day-edit" hidden>
+          <p class="day-edit-head"><span id="day-edit-title" class="day-edit-title"></span><span id="day-edit-time" class="day-edit-time"></span></p>
+          <p id="day-edit-warn" class="status ng day-edit-warn" role="status"></p>
+          <p id="day-edit-note" class="note"></p>
+          <div class="form-actions">
+            <button id="day-edit-cancel" type="button" class="cut-btn quiet">やめる</button>
+            <button id="day-edit-open" type="button" class="cut-btn quiet">直す</button>
+            <button id="day-edit-save" type="button" class="cut-btn primary" disabled>保存</button>
+          </div>
+        </div>
         <ul id="day-legend" class="day-legend" aria-hidden="true"></ul>
         <div id="schedule-days"></div>
       </div>

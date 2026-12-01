@@ -1018,6 +1018,18 @@ input:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 1
 .day-ring { width: 100%; max-width: var(--size-day-ring); margin: var(--space-2) auto 0; }
 .day-ring-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .ring-seg.empty { fill: var(--ring-free); }
+/* 選んだ予定と、つまみ（D-124）。選んでいる間は輪の上でページが動かないようにする */
+.day-ring-svg.editing { touch-action: none; }
+.ring-seg.selected { stroke: var(--color-text); stroke-width: 2; }
+.ring-seg.selected.overlap { stroke: var(--color-danger); }
+.ring-handle-hit { fill: transparent; }
+.ring-handle-dot { fill: var(--color-text); stroke: var(--color-ink); stroke-width: 2; }
+.day-edit { margin-top: var(--space-2); padding: var(--space-3); background: var(--color-surface-1); box-shadow: inset 2px 0 0 var(--color-text); }
+.day-edit p { margin: 0; }
+.day-edit-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); font-weight: 700; }
+.day-edit-time { font-variant-numeric: tabular-nums; }
+.day-edit-warn:empty { display: none; }
+.day-edit .form-actions { margin-top: var(--space-2); }
 .gap-bg { fill: var(--ring-gap-bg); }
 .gap-line { stroke: var(--ring-gap-line); stroke-width: 2; }
 .gap-name { fill: var(--color-text-secondary); font-weight: 400; }

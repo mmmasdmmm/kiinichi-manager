@@ -2473,7 +2473,10 @@ class PwaTest(unittest.TestCase):
           const a = ((h * 60 + m) / 1440) * 2 * Math.PI - Math.PI / 2, rr = 114 / 320 * r.width;
           const x = r.left + r.width / 2 + rr * Math.cos(a), y = r.top + r.height / 2 + rr * Math.sin(a);
           svg.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: true })); }""", [hh, mm])
-        tap(10, 45)  # 予定の弧 → 直す
+        tap(10, 45)  # 予定の弧 → 選ぶ（D-124）。「直す」で今までの画面
+        self.assertTrue(page.is_visible("#day-edit"))
+        self.assertEqual(page.text_content("#day-edit-time"), "10:00〜11:30（1時間30分）")
+        page.click("#day-edit-open")
         self.assertTrue(page.is_visible("#event-form"))
         self.assertEqual(page.text_content("#event-form-title"), "予定を直す")
         page.click("#event-cancel")
@@ -2516,6 +2519,69 @@ class PwaTest(unittest.TestCase):
         page.evaluate("Blocks.put({ date: '2026-11-30', start: '20:00', end: '22:00', kind: 'free', title: '自由時間' }); Schedule.refresh()")
         self.assertNotEqual(page.eval_on_selector_all("#day-ring path.gap", "els => els.map((e) => e.getAttribute('d')).join()"), "")
         self.assertGreaterEqual(len(page.query_selector_all("#day-ring path.gap")), before)
+
+    def test_ring_drag_resize_move_overlap_and_save(self):
+        """輪の上で動かす（D-124）：選ぶと両端につまみ。つまみで伸び縮み、弧を持って時間帯ごと移す（5分きざみ）。動かしている間は時刻を出す。
+        ほかの予定と重なると警告（保存はできる）。「保存」でカレンダー（輪に置いた時間はこの端末）に書く。「やめる」で戻す"""
+        page = self.clock_page(9, 0, "#schedule", day=30, size=(393, 852))
+        page.evaluate(self.SUMMARY_EVENTS, [[30, 10, 0, 11, 0, "定例会議"], [30, 14, 0, 15, 0, "面談"]])
+        page.evaluate("""() => { const orig = Calendar.eventsOn; Calendar.eventsOn = (d) => orig(d).map((e) => ({ ...e, ref: { ...e.ref, id: 'id-' + e.title, calendarId: 'c', editable: true } }));
+          window.__changes = []; Calendar.change = async (action, data) => { window.__changes.push([action, data]); };
+          document.body.classList.add('calendar-on'); }""")
+        page.click("#schedule-mode-day")
+        page.evaluate("window.scrollTo(0, document.getElementById('day-ring').getBoundingClientRect().top + scrollY - 40)")
+        def at(h, m, rr=114):
+            return page.evaluate("""([h, m, rr]) => { const r = document.querySelector('#day-ring svg').getBoundingClientRect();
+              const a = ((h * 60 + m) / 1440) * 2 * Math.PI - Math.PI / 2, k = rr / 320 * r.width;
+              return [r.left + r.width / 2 + k * Math.cos(a), r.top + r.height / 2 + k * Math.sin(a)]; }""", [h, m, rr])
+        page.mouse.click(*at(10, 30))
+        self.assertEqual(page.text_content("#day-edit-title"), "定例会議")
+        self.assertTrue(page.is_disabled("#day-edit-save"))
+        self.assertEqual(page.eval_on_selector_all("#day-ring .ring-handle", "els => els.length"), 2)
+        r = page.eval_on_selector("#day-ring .ring-handle-hit", "e => { const b = e.getBoundingClientRect(); return b.width; }")
+        self.assertGreaterEqual(r, 44)  # 指で押せる大きさ
+        # 終わりのつまみを 11:00 → 12:00 へ
+        page.mouse.move(*at(11, 0))
+        page.mouse.down()
+        page.mouse.move(*at(11, 30), steps=3)
+        page.mouse.move(*at(12, 0), steps=3)
+        self.assertEqual(page.text_content("#day-ring .ring-center"), "10:00〜12:00")  # 動かしている間の時刻
+        page.mouse.up()
+        self.assertEqual(page.text_content("#day-edit-time"), "10:00〜12:00（2時間）")
+        self.assertFalse(page.is_disabled("#day-edit-save"))
+        # 弧を持って 13:30 から始まるように動かす → 面談と重なる
+        page.mouse.move(*at(11, 0))
+        page.mouse.down()
+        page.mouse.move(*at(12, 0), steps=3)
+        page.mouse.move(*at(14, 30), steps=3)
+        page.mouse.up()
+        self.assertEqual(page.text_content("#day-edit-time"), "13:30〜15:30（2時間）")
+        self.assertIn("「面談」と重なっています", page.text_content("#day-edit-warn"))
+        self.assertIn("overlap", page.get_attribute("#day-ring .ring-seg.selected", "class"))
+        page.click("#day-edit-save")
+        page.wait_for_function("window.__changes.length === 1", timeout=3_000)
+        action, data = page.evaluate("window.__changes[0]")
+        self.assertEqual([action, data["id"], data["start"], data["end"]], ["update", "id-定例会議", self.ms(30, 13, 30), self.ms(30, 15, 30)])
+        self.assertIn("「定例会議」を 13:30〜15:30 にしました", page.text_content("#routine-msg"))
+        # 輪に置いた時間：始まりのつまみで縮める →「やめる」で戻る、もう一度動かして保存でこの端末に
+        page.evaluate("Blocks.put({ id: 'x', date: '2026-11-30', start: '19:00', end: '20:00', kind: 'free', title: '自由時間' }); Schedule.refresh()")
+        page.mouse.click(*at(19, 30))
+        page.mouse.move(*at(19, 0))
+        page.mouse.down()
+        page.mouse.move(*at(19, 20), steps=3)
+        page.mouse.up()
+        self.assertEqual(page.text_content("#day-edit-time"), "19:20〜20:00（40分）")
+        page.click("#day-edit-cancel")
+        self.assertTrue(page.is_hidden("#day-edit"))
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.blocks')"))[0]["start"], "19:00")
+        page.mouse.click(*at(19, 30))
+        page.mouse.move(*at(19, 0))
+        page.mouse.down()
+        page.mouse.move(*at(18, 30), steps=3)
+        page.mouse.up()
+        page.click("#day-edit-save")
+        b = json.loads(page.evaluate("localStorage.getItem('db.blocks')"))[0]
+        self.assertEqual([b["start"], b["end"]], ["18:30", "20:00"])
 
     def test_ring_slot_task_free_other_and_colors(self):
         """輪の空きに入れる（D-112）：タスク（選ぶ・新しく作る。やる日をその日に、見込み時間が空なら長さにそろえる）・自由時間・そのほか（名前と色）。
