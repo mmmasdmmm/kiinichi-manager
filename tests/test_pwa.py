@@ -2275,7 +2275,8 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_hidden("#schedule-month-view"))
         self.assertEqual(page.eval_on_selector_all("#view-schedule .schedule-modes:not(.portrait-modes):not(.tone-modes) button", "els => els.map((e) => e.textContent)")[:2], ["1日", "月"])
         self.assertEqual(page.query_selector_all("#schedule-mode-list"), [])
-        self.assertEqual(page.text_content("#day-title"), "今日 11/9(月)")
+        self.assertEqual(page.text_content("#day-title"), "11/9(月)")  # 「今日」はボタンの見た目で示す（D-133）
+        self.assertEqual([page.get_attribute("#day-today", "aria-pressed"), page.get_attribute("#day-today", "aria-current")], ["true", "date"])
         today = self.schedule_rows(page, "2026-11-09")
         self.assertEqual(len(today), 8)
         self.assertEqual(today[0], ["07:00", "起床", True, False, None])
@@ -2292,6 +2293,7 @@ class PwaTest(unittest.TestCase):
         page.click("#day-today")
         page.click("#day-next")
         self.assertEqual(page.text_content("#day-title"), "11/10(火)")
+        self.assertEqual([page.get_attribute("#day-today", "aria-pressed"), page.get_attribute("#day-today", "aria-current")], ["false", None])
         page.click("#day-prev")
         page.click("#day-prev")
         self.assertEqual(page.text_content("#day-title"), "11/8(日)")
@@ -2506,7 +2508,7 @@ class PwaTest(unittest.TestCase):
         page.click("#schedule-mode-day")
         self.assertEqual(page.evaluate("localStorage.getItem('schedule.view')"), "day")
         self.assertTrue(page.is_visible("#schedule-day-view"))
-        self.assertEqual(page.text_content("#day-title"), "今日 11/30(月)")
+        self.assertEqual(page.text_content("#day-title"), "11/30(月)")
         label = page.get_attribute("#day-ring svg", "aria-label")
         for part in ("睡眠 00:00〜07:00", "睡眠 23:30〜00:00", "仕事 09:00〜18:30", "朝食 07:30〜08:00", "入浴 22:30〜23:00", "定例会議 10:00〜11:30"):
             self.assertIn(part, label)
@@ -2515,6 +2517,13 @@ class PwaTest(unittest.TestCase):
         names = page.eval_on_selector_all("#day-ring .ring-name", "els => els.map((e) => e.textContent)")
         self.assertIn("定例会議", names)
         self.assertIn("仕事", names)
+        # 名前はすべて横書きの札（D-133）：名前ごとに区間の色の札。内側の列と線（D-127）はない。中央に件数は出さない
+        chips = page.eval_on_selector_all("#day-ring rect.ring-chip", "els => els.map((e) => [...e.classList].find((c) => /^c\\d$/.test(c)))")
+        self.assertEqual(len(chips), len([n for n in names if n != "空き"]))
+        self.assertTrue(all(chips), chips)
+        self.assertEqual(page.query_selector_all("#day-ring .ring-name-in, #day-ring .ring-name-tick"), [])
+        self.assertEqual(page.text_content("#day-ring .ring-sub"), "")
+        self.assertEqual(names.count("睡眠"), 1)  # 朝と夜の睡眠は広いほうにだけ
         # 押す：輪の上の時刻の位置（0時が上、時計回り）
         tap = lambda hh, mm: page.evaluate("""([h, m]) => { const svg = document.querySelector('#day-ring svg'); const r = svg.getBoundingClientRect();
           const a = ((h * 60 + m) / 1440) * 2 * Math.PI - Math.PI / 2, rr = 114 / 320 * r.width;
@@ -2542,10 +2551,10 @@ class PwaTest(unittest.TestCase):
         # 次の日へ
         page.click("#day-next")
         self.assertEqual(page.text_content("#day-title"), "12/1(火)")
-        self.assertEqual(page.text_content("#day-ring .ring-center"), "12/1")
+        self.assertEqual(page.text_content("#day-ring .ring-center"), "")  # 今日以外の日は中央に何も書かない（D-133）
         self.assertEqual(page.eval_on_selector_all("#day-ring .ring-now", "els => els.length"), 0)
         page.click("#day-today")
-        self.assertEqual(page.text_content("#day-title"), "今日 11/30(月)")
+        self.assertEqual(page.text_content("#day-title"), "11/30(月)")
         for size in ((393, 852), (375, 667)):
             page.set_viewport_size({"width": size[0], "height": size[1]})
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), size[0])
@@ -2593,6 +2602,15 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.eval_on_selector_all("#day-ring .ring-handle", "els => els.length"), 2)
         r = page.eval_on_selector("#day-ring .ring-handle-hit", "e => { const b = e.getBoundingClientRect(); return b.width; }")
         self.assertGreaterEqual(r, 44)  # 指で押せる大きさ
+        # つまみ W2（D-133）：六角形の札と溝。弧の両端に白い線。選んだ予定の札と、つまみの近くの札は出さない
+        self.assertEqual(page.eval_on_selector_all("#day-ring .ring-handle polygon.ring-handle-dot", "els => els.length"), 2)
+        self.assertEqual(page.eval_on_selector_all("#day-ring line.ring-edge", "els => els.length"), 2)
+        self.assertNotIn("定例会議", page.eval_on_selector_all("#day-ring .ring-name", "els => els.map((e) => e.textContent)"))
+        near = page.evaluate("""() => { const hs = [...document.querySelectorAll('#day-ring .ring-handle-hit')].map((c) => c.getBoundingClientRect());
+          const svg = document.querySelector('#day-ring svg').getBoundingClientRect(), k = 320 / svg.width;
+          return [...document.querySelectorAll('#day-ring rect.ring-chip')].some((r) => { const b = r.getBoundingClientRect();
+            return hs.some((h) => Math.hypot((b.x + b.width / 2) - (h.x + h.width / 2), (b.y + b.height / 2) - (h.y + h.height / 2)) * k < 26); }); }""")
+        self.assertFalse(near)
         # 終わりのつまみを 11:00 → 12:00 へ
         page.mouse.move(*at(11, 0))
         page.mouse.down()
@@ -2613,7 +2631,7 @@ class PwaTest(unittest.TestCase):
         self.assertIn("overlap", page.get_attribute("#day-ring .ring-seg.selected", "class"))
         action, data = page.evaluate("window.__changes[1]")
         self.assertEqual([action, data["id"], data["start"], data["end"]], ["update", "id-定例会議", self.ms(30, 13, 30), self.ms(30, 15, 30)])
-        self.assertIn("「定例会議」を 13:30〜15:30 にしました", page.text_content("#routine-msg"))
+        self.assertIn("「定例会議」を 10:00〜12:00 → 13:30〜15:30 にしました", page.text_content("#routine-msg"))  # 前の時刻も出す（D-133）
         # 空いている所を押すと選ぶのをやめるだけ。もう一度押すと、今度は予定の画面が開く
         page.mouse.click(*at(20, 0))
         self.assertEqual(page.query_selector_all("#day-ring .ring-handle"), [])
@@ -2668,7 +2686,7 @@ class PwaTest(unittest.TestCase):
         drag((12, 15), (12, 45))
         self.assertEqual(center(), ["12:30〜13:00", "昼食（30分）"])
         self.assertEqual(overrides(), {"2026-11-30": {"lunch": "12:30"}})
-        self.assertEqual("11/30(月)の昼食を 12:30〜13:00 にしました", page.text_content("#routine-msg"))  # 「（この日だけ）」は付けない（D-131）
+        self.assertEqual("11/30(月)の昼食を 12:00〜12:30 → 12:30〜13:00 にしました", page.text_content("#routine-msg"))  # 「（この日だけ）」は付けない（D-131）
         self.assertEqual(page.evaluate("Routine.load().weekday"), base)  # 平日の時刻は変えない
         self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-30')).lunch"), "12:30")  # 声掛け・ホームの記録ボタンはこの時刻を使う
         self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-12-01')).lunch"), "12:00")
@@ -2680,7 +2698,7 @@ class PwaTest(unittest.TestCase):
         # 輪の外（日付の見出し）を押すと、選ぶのをやめる。動かした時刻は保存したまま（D-131）
         page.click("#day-title")
         self.assertEqual(handles(), [])
-        self.assertEqual(center()[1], "予定0件")
+        self.assertEqual(center()[1], "")
         self.assertEqual(overrides(), {"2026-11-30": {"lunch": "12:30", "lunch_min": 60}})
         # 輪の真ん中を押しても、選ぶのをやめるだけ（画面は開かない）
         hold(12, 45)

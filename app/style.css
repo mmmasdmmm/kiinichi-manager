@@ -72,14 +72,22 @@
   /* 1日の輪（D-108）：差し色を薄くして面積の決まりを守る。何もない時間はごく薄い地 */
   --ring-free: rgba(244, 241, 232, 0.06);
   /* 輪の色の見本（D-111）。毎日のルーティンは青緑の濃淡（c1〜c4）、自分で入れたものは金の系統（c5〜c7）、c8 は空色 */
-  --ring-c1: rgba(38, 108, 138, 0.85);
-  --ring-c2: rgba(66, 160, 132, 0.55);
-  --ring-c3: rgba(140, 215, 188, 0.62);
-  --ring-c4: rgba(196, 226, 214, 0.30);
-  --ring-c5: rgba(232, 196, 92, 0.70);
-  --ring-c6: rgba(232, 196, 92, 0.42);
-  --ring-c7: rgba(242, 161, 74, 0.55);
-  --ring-c8: rgba(98, 184, 224, 0.50);
+  /* 1日の輪の8色（D-133：不透明の色。系統は D-111 のまま）と、名前の札の色（白い文字と 5:1 以上） */
+  --ring-c1: #307093; --ring-c1-chip: #2b5b76;
+  --ring-c2: #369375; --ring-c2-chip: #2c725a;
+  --ring-c3: #75cca7; --ring-c3-chip: #2f7258;
+  --ring-c4: #61a5ad; --ring-c4-chip: #396d72;
+  --ring-c5: #deba50; --ring-c5-chip: #7d6201;
+  --ring-c6: #96984b; --ring-c6-chip: #696a30;
+  --ring-c7: #d98941; --ring-c7-chip: #945921;
+  --ring-c8: #61afda; --ring-c8-chip: #326d8d;
+  /* つまみ W2（D-133）：白→生成りの札、金の縁と溝、深緑の影。弧の端の白い線 */
+  --ring-handle-top: #fffdf6;
+  --ring-handle-bottom: #e2dac6;
+  --ring-handle-line: #c9a646;
+  --ring-handle-groove: #9c7a22;
+  --ring-handle-shadow: #04140e;
+  --ring-edge: #f4f1e8;
   --size-day-ring: 320px;
   --ring-gap-bg: rgba(244, 241, 232, 0.04);   /* 空き時間（D-122）：ごく薄い地に、白い細い斜線 */
   --ring-gap-line: rgba(244, 241, 232, 0.28);
@@ -1026,7 +1034,12 @@ input:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 1
 .ring-seg.selected { stroke: var(--color-text); stroke-width: 2; }
 .ring-seg.selected.overlap { stroke: var(--color-danger); }
 .ring-handle-hit { fill: transparent; }
-.ring-handle-dot { fill: var(--color-text); stroke: var(--color-ink); stroke-width: 2; }
+.ring-handle-dot { fill: url(#ring-handle-grad); stroke: var(--ring-handle-line); stroke-width: 1; filter: url(#ring-handle-shadow); }
+.ring-handle-groove { stroke: var(--ring-handle-groove); stroke-width: 1.2; stroke-linecap: round; pointer-events: none; }
+.ring-handle-top { stop-color: var(--ring-handle-top); }
+.ring-handle-bottom { stop-color: var(--ring-handle-bottom); }
+.ring-handle-fe { flood-color: var(--ring-handle-shadow); flood-opacity: 0.6; }
+.ring-edge { stroke: var(--ring-edge); stroke-width: 2; pointer-events: none; }
 /* 見込み時間の「時間を入力」（D-127）：ボタンと同じ形の枠が、そのまま分を入れる欄になる（別の行は開かない） */
 .cut-btn.chip.est-input { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-3); cursor: text; }
 .est-input .est-other {
@@ -1048,9 +1061,11 @@ input:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 1
 .ring-seg.c3, .swatch.c3 { fill: var(--ring-c3); --sw: var(--ring-c3); } .ring-seg.c4, .swatch.c4 { fill: var(--ring-c4); --sw: var(--ring-c4); }
 .ring-seg.c5, .swatch.c5 { fill: var(--ring-c5); --sw: var(--ring-c5); } .ring-seg.c6, .swatch.c6 { fill: var(--ring-c6); --sw: var(--ring-c6); }
 .ring-seg.c7, .swatch.c7 { fill: var(--ring-c7); --sw: var(--ring-c7); } .ring-seg.c8, .swatch.c8 { fill: var(--ring-c8); --sw: var(--ring-c8); }
-.ring-name { fill: var(--color-text); font-weight: 700; pointer-events: none; }
-.ring-name-in { font-weight: 600; } /* 短いものの名前は輪の内側（D-127） */
-.ring-name-tick { stroke: var(--color-text-secondary); stroke-width: 1; pointer-events: none; }
+/* 名前は横書きの角丸の札（D-133）。札は区間と同じ色みの深い色、文字は白 */
+.ring-name { fill: var(--color-text); font-weight: 600; pointer-events: none; }
+.ring-chip { pointer-events: none; }
+.ring-chip.c1 { fill: var(--ring-c1-chip); } .ring-chip.c2 { fill: var(--ring-c2-chip); } .ring-chip.c3 { fill: var(--ring-c3-chip); } .ring-chip.c4 { fill: var(--ring-c4-chip); }
+.ring-chip.c5 { fill: var(--ring-c5-chip); } .ring-chip.c6 { fill: var(--ring-c6-chip); } .ring-chip.c7 { fill: var(--ring-c7-chip); } .ring-chip.c8 { fill: var(--ring-c8-chip); }
 .ring-hour { fill: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 .ring-tick { stroke: var(--color-gold-line); stroke-width: 1; }
 .ring-now { stroke: var(--color-accent); stroke-width: 2; }
@@ -1158,3 +1173,4 @@ p.form-hint { margin: var(--space-1) 0 0; }
 .call-modes.seg { flex: 0 0 auto; width: 64%; margin-top: 0; }
 .call-modes.seg .cut-btn { min-width: 0; padding: 0; font-size: var(--fs-footnote); }
 #task-form .status:empty { display: none; } /* 空の知らせで面の下が空かないように */
+

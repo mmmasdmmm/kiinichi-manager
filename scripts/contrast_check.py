@@ -123,9 +123,24 @@ def evaluate(colors):
     return rows
 
 
+# 1日の輪の名前の札（D-133）：8色すべての札の上の白い文字が 5:1 以上
+RING_CHIP_NEED = 5.0
+
+
+def ring_chips(root_body, colors):
+    rows, failed = [], []
+    for n, value in re.findall(r"--ring-(c\d)-chip\s*:\s*([^;]+);", root_body):
+        r = ratio(resolve(colors, "text"), parse(value))
+        rows.append(f"| text | ring-{n}-chip | {RING_CHIP_NEED} | {r:.2f}" + ("" if r >= RING_CHIP_NEED else " ✗") + " |")
+        if r < RING_CHIP_NEED:
+            failed.append(f"text / ring-{n}-chip = {r:.2f}（基準 {RING_CHIP_NEED}）")
+    return rows, failed
+
+
 def main():
     css = CSS.read_text(encoding="utf-8")
-    day = read_colors(block(css, r":root") or "")
+    root_body = block(css, r":root") or ""
+    day = read_colors(root_body)
     night_body = block(css, r'body\[data-period="night"\]')
     themes = [("昼", day)]
     if night_body:
@@ -145,6 +160,12 @@ def main():
             if not ok:
                 failed.append(f"{n}: {fg} / {bg} = {r:.2f}（基準 {need}）")
         print(f"| {fg} | {bg} | {need} | " + " | ".join(cells) + " |")
+    chip_rows, chip_failed = ring_chips(root_body, day)
+    if len(chip_rows) != 8:
+        chip_failed.append(f"輪の札の色が 8 色ありません（{len(chip_rows)} 色）")
+    print("\n| 文字 | 輪の札 | 基準 | 明暗差 |\n| --- | --- | --- | --- |")
+    print("\n".join(chip_rows))
+    failed += chip_failed
     if failed:
         print("\n基準未満:\n" + "\n".join(failed), file=sys.stderr)
         return 1
