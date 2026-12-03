@@ -250,7 +250,7 @@ body[data-state="ready"] #main { display: block; }
 /* 写真から選んだ立ち絵（D-066、D-067）。ホームの画面いっぱいに、部品の後ろ（z-index: -1：地より手前、部品より奥）に敷く。
    位置と大きさは portrait.js が img に付ける（画面の幅・高さに対する %） */
 .portrait[data-art="photo"] { background: none; }
-body.has-photo #view-home .stage::before, body.has-photo #view-home .stage-mark { display: none; } /* 吊り線・縦書きの英字は写真と重なるので出さない */
+/* 吊り線・縦書きの英字は、写真があるときも出す（D-131 ④。D-067 ⑦を置き換え） */
 .portrait-layer { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 /* 写真があるときの紋章（D-131）：写真の後ろに、写真なしのときの紋章と同じ所・同じ大きさで固定して出す（写真を動かしても動かない）。
    位置と大きさは portrait.js が #portrait の場所に合わせる */

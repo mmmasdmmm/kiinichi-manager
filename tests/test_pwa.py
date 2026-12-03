@@ -3720,7 +3720,8 @@ class PwaTest(unittest.TestCase):
             self.assertTrue(em[3])  # 写真より奥（先に描く）
             self.assertIn("left: 60%", self.photo_style(page))
             self.assertEqual(page.evaluate("document.body.style.getPropertyValue('--ui-clear')"), "0.4")
-            self.assertTrue(page.is_hidden("#view-home .stage-mark"))
+            self.assertTrue(page.is_visible("#view-home .stage-mark"))  # 縦書きの英字・吊り線も写真があるときに出す（D-131 ④）
+            self.assertNotEqual(page.evaluate("getComputedStyle(document.querySelector('#view-home .stage'), '::before').display"), "none")
             # 記録のボタン（「…」も）の地も透ける。縁は輪として残る（D-068）
             for sel in ("#record-acts .act", "#records-more"):
                 fill = page.evaluate("(s) => getComputedStyle(document.querySelector(s), '::before').backgroundColor", sel)
