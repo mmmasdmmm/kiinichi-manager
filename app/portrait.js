@@ -142,9 +142,10 @@ const Portrait = (() => {
     document.body.classList.toggle('has-photo', Boolean(c));
     layer.hidden = !c;
     if (!c) { img.removeAttribute('src'); applyClear(0); return; }
-    $('portrait').dataset.art = 'photo'; // 紋章を消す（合わせている途中も）
+    $('portrait').dataset.art = 'photo'; // 枠の紋章は消し、写真の後ろの紋章（#portrait-emblem）に出す（合わせている途中も。D-131）
     if (img.getAttribute('src') !== url) img.src = url;
     place(img, c);
+    placeEmblem();
     applyClear(c.ui);
   }
   async function renderHome() {
@@ -168,14 +169,22 @@ const Portrait = (() => {
   // 画面の向き・大きさが変わったら置き直す（位置は画面に対する % なので、同じ見えかたになる）。
   // iPhone は、横向きのまま通知から開いたときや裏から戻ったときに、向きが変わっても合図が来ない・来ても大きさがまだ古いことがある
   // （横向きの比で計算したまま縦に戻り、立ち絵が細くなった。2026-11-21 の実機報告）。合図のたびに、次の描画と少しあとの2回置き直す
+  // 写真の後ろの紋章（D-131）：写真なしのときの紋章の枠（#portrait）と同じ所に置く。ホームが隠れている間（大きさ 0）は置き直さない
+  function placeEmblem() {
+    const r = $('portrait').getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const st = $('portrait-emblem').style;
+    st.left = `${r.left}px`; st.top = `${r.top}px`; st.width = `${r.width}px`; st.height = `${r.height}px`;
+  }
   function relayout() {
-    if (shown) place($('portrait-photo'), shown);
+    if (shown) { place($('portrait-photo'), shown); placeEmblem(); }
     if (draft) renderSpots(); // 合わせている途中なら印も
   }
   const relayoutSoon = () => { requestAnimationFrame(relayout); setTimeout(relayout, 300); };
   window.addEventListener('resize', relayoutSoon);
   window.addEventListener('orientationchange', relayoutSoon);
   window.addEventListener('pageshow', relayoutSoon);
+  window.addEventListener('hashchange', relayoutSoon); // ほかの画面からホームへ戻ったとき（隠れている間は紋章の場所を測れない）
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') relayoutSoon(); });
   if (window.visualViewport) window.visualViewport.addEventListener('resize', relayoutSoon);
 

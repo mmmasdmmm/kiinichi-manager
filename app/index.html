@@ -102,8 +102,8 @@
       <!-- 取り消しの表示。夕方の提案の選択肢が出ているあいだは、セリフの面の中（選択肢の下）に移す（D-060 ⑫, C12-03） -->
       <div id="toast" class="toast" role="status" hidden></div>
 
-      <!-- 写真から選んだ立ち絵（D-066、D-067）。画面いっぱいに、部品の後ろに敷く（z-index で奥に描くので、読む順を変えないよう最後に置く）。置き方は portrait.js -->
-      <div id="portrait-layer" class="portrait-layer" aria-hidden="true" hidden><img id="portrait-photo" class="portrait-img" alt=""></div>
+      <!-- 写真から選んだ立ち絵（D-066、D-067）。画面いっぱいに、部品の後ろに敷く。紋章は写真のさらに後ろに、写真なしのときと同じ所に固定で出す（D-131）（z-index で奥に描くので、読む順を変えないよう最後に置く）。置き方は portrait.js -->
+      <div id="portrait-layer" class="portrait-layer" aria-hidden="true" hidden><div id="portrait-emblem" class="portrait-emblem"></div><img id="portrait-photo" class="portrait-img" alt=""></div>
 
       <!-- 立ち絵の位置と大きさ・部品の透け具合を、ホームの画面そのものの上で合わせる（D-067）。設定の「立ち絵」から開く -->
       <div id="portrait-editor" class="portrait-editor" hidden>

@@ -35,12 +35,6 @@ const Schedule = (() => {
     title.className = 'schedule-title';
     title.textContent = ev.title;
     li.append(time, title);
-    if (ev.kind === 'routine' && ev.overridden) { // その日だけ変えた生活の時刻（D-060 ⑭）
-      const tag = document.createElement('small');
-      tag.className = 'tag routine-tag';
-      tag.textContent = 'この日だけ';
-      title.append(tag);
-    }
     if (ev.kind === 'routine' && ev.day) routineRow(li, ev);
     if (past) { // 色だけで伝えない（V3-07）
       const done = document.createElement('span');
@@ -90,11 +84,7 @@ const Schedule = (() => {
     const title = document.createElement('span');
     title.className = 'schedule-title';
     title.textContent = s.title;
-    const tag = document.createElement('small');
-    tag.className = 'tag routine-tag';
-    tag.textContent = 'この日だけ';
-    title.append(tag);
-    li.append(time, title);
+    li.append(time, title); // 「この日だけ」の札は出さない（D-131）
     routineRow(li, { ...s, skipped: true });
     return li;
   }
@@ -191,12 +181,6 @@ const Schedule = (() => {
     main.className = 'routine-summary-main';
     main.textContent = `毎日の時刻 ${routines.length}件`;
     title.append(main);
-    if (routines.some((r) => r.overridden) || skipped.length) {
-      const tag = document.createElement('small');
-      tag.className = 'tag routine-tag';
-      tag.textContent = 'この日だけ';
-      title.append(tag);
-    }
     const nx = routines.find((r) => sameEvent(r, next));
     const sub = [routines.length ? `${hm(routines[0].at)}〜${hm(routines[routines.length - 1].at)}` : '', nx ? `次 ${nx.title} ${hm(nx.at)}` : ''].filter(Boolean).join(' ・ ');
     if (sub) {
@@ -490,7 +474,7 @@ const Schedule = (() => {
           && !Routine.setLength(parseDay(s.rt.end.day), s.rt.end.id, len === LIFE_MIN ? undefined : len)) throw new Error(SAVE_FAILED);
       } else if (!Blocks.put({ ...s.block, start: hm(new Date(s.start)), end: hm(new Date(s.end)) })) throw new Error(SAVE_FAILED);
       $('routine-msg').className = 'status ok';
-      $('routine-msg').textContent = s.rt ? `${labelShort(parseDay(s.date))}の${s.title}を ${s.rt.end ? span(s.start, s.end) : hm(new Date(s.start))} にしました（この日だけ）`
+      $('routine-msg').textContent = s.rt ? `${labelShort(parseDay(s.date))}の${s.title}を ${s.rt.end ? span(s.start, s.end) : hm(new Date(s.start))} にしました`
         : `「${s.title}」を ${span(s.start, s.end)} にしました`;
       ok = true;
     } catch (err) {
@@ -506,7 +490,7 @@ const Schedule = (() => {
         : s.block ? b.block && b.block.id === s.block.id : b.rt && b.rt.key === s.rt.key);
       const again = dayBlocks(date).find(same);
       sel = null;
-      if (again) select(again, date);
+      if (again && !s.drop) select(again, date); // 保存の途中で輪の外を押していたら、選び直さない（D-131）
       if (s.rt) window.dispatchEvent(new Event('routinechange')); // ホームの記録ボタン・声掛けの予約も、変えた時刻に合わせる（予定の画面もこれで描き直す）
       else render(new Date(), true);
     } else render(new Date(), true);
@@ -518,6 +502,12 @@ const Schedule = (() => {
     else if (b.block) Slot.open(date, b.block);
   }
   const LONG_PRESS = 450; // ms。長押しで選ぶ（伸び縮み・移動のつまみを出す）
+  // 輪の外を押したら選ぶのをやめる（D-131）。動かした時刻は離したときに保存済みなので、つまみを消して確定の見た目にする。
+  // 押したもの（ボタンなど）の動きを先に済ませるよう、押した所より後（document の click）で外す
+  document.addEventListener('click', (e) => {
+    if (!sel || (e.target instanceof Element && e.target.closest('#day-ring'))) return;
+    if (saving) sel.drop = true; else clearSel();
+  });
 
   function renderDay(now) {
     selSeg = null;
@@ -626,7 +616,7 @@ const Schedule = (() => {
     root.addEventListener('click', (e) => {
       if (dragged) { dragged = false; return; } // ドラッグ・長押しのあとの押した扱いは無視
       const min = minuteAt(root, e);
-      if (min === null) return;
+      if (min === null) { if (sel) clearSel(); return; } // 輪の真ん中など、輪から離れた所を押しても選ぶのをやめる（D-131）
       const hit = hitAt(min);
       if (sel) { clearSel(); if (!hit) return; } // 選んでいるときに空いている所を押したら、選ぶのをやめるだけ
       if (hit) openItem(hit, date, min, blocks); else openSlotAt(date, min, blocks);

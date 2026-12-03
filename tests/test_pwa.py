@@ -2644,7 +2644,7 @@ class PwaTest(unittest.TestCase):
         drag((12, 15), (12, 45))
         self.assertEqual(center(), ["12:30〜13:00", "昼食（30分）"])
         self.assertEqual(overrides(), {"2026-11-30": {"lunch": "12:30"}})
-        self.assertIn("11/30(月)の昼食を 12:30〜13:00 にしました（この日だけ）", page.text_content("#routine-msg"))
+        self.assertEqual("11/30(月)の昼食を 12:30〜13:00 にしました", page.text_content("#routine-msg"))  # 「（この日だけ）」は付けない（D-131）
         self.assertEqual(page.evaluate("Routine.load().weekday"), base)  # 平日の時刻は変えない
         self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-30')).lunch"), "12:30")  # 声掛け・ホームの記録ボタンはこの時刻を使う
         self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-12-01')).lunch"), "12:00")
@@ -2653,6 +2653,17 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(center(), ["12:30〜13:30", "昼食（1時間）"])
         self.assertEqual(overrides(), {"2026-11-30": {"lunch": "12:30", "lunch_min": 60}})
         self.assertEqual(page.evaluate("Routine.lengthFor(parseDay('2026-12-01'), 'lunch')"), None)
+        # 輪の外（日付の見出し）を押すと、選ぶのをやめる。動かした時刻は保存したまま（D-131）
+        page.click("#day-title")
+        self.assertEqual(handles(), [])
+        self.assertEqual(center()[1], "予定0件")
+        self.assertEqual(overrides(), {"2026-11-30": {"lunch": "12:30", "lunch_min": 60}})
+        # 輪の真ん中を押しても、選ぶのをやめるだけ（画面は開かない）
+        hold(12, 45)
+        self.assertEqual(handles(), ["start", "end"])
+        page.mouse.click(*at(0, 0, 0))
+        self.assertEqual(handles(), [])
+        self.assertTrue(page.is_hidden("#routine-day"))
         # 仕事：終わりのつまみで 18:30 → 19:00
         hold(16, 0)
         self.assertEqual(handles(), ["start", "end"])
@@ -3699,6 +3710,14 @@ class PwaTest(unittest.TestCase):
             self.assertTrue(page.is_visible("#portrait-photo"))
             self.assertEqual(page.get_attribute("#portrait", "role"), "img")
             self.assertIn("scale(1.5)", self.photo_style(page))
+            # 紋章は写真の後ろに、写真なしのときの紋章の枠と同じ所に固定で出す（D-131）
+            page.wait_for_timeout(400)
+            em = page.evaluate("""() => { const e = document.getElementById('portrait-emblem'), p = document.getElementById('portrait').getBoundingClientRect(), r = e.getBoundingClientRect();
+              return [getComputedStyle(e).backgroundImage.includes('canopy-emblem'), [r.left, r.top, r.width, r.height].map(Math.round), [p.left, p.top, p.width, p.height].map(Math.round),
+                e.compareDocumentPosition(document.getElementById('portrait-photo')) & Node.DOCUMENT_POSITION_FOLLOWING]; }""")
+            self.assertTrue(em[0])
+            self.assertEqual(em[1], em[2])
+            self.assertTrue(em[3])  # 写真より奥（先に描く）
             self.assertIn("left: 60%", self.photo_style(page))
             self.assertEqual(page.evaluate("document.body.style.getPropertyValue('--ui-clear')"), "0.4")
             self.assertTrue(page.is_hidden("#view-home .stage-mark"))
@@ -4643,7 +4662,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routineOverrides')")), {"2026-11-09": {"wake": "08:30"}})
         self.assertIn("11/9(月)の起床を08:30にしました", page.text_content("#routine-msg"))
         rows = [r[:2] for r in self.schedule_rows(page, "2026-11-09")]
-        self.assertIn(["08:30", "起床この日だけ"], rows)
+        self.assertIn(["08:30", "起床"], rows)  # 「この日だけ」の札は出さない（D-131）
         self.assertEqual([r[:2] for r in self.schedule_rows(page, "2026-11-10")][0], ["07:00", "起床"])  # ほかの日はそのまま
         # ホーム：次の予定と記録ボタンの時間帯も、その日だけの時刻を使う
         page.evaluate("location.hash = '#home'")
@@ -4654,7 +4673,7 @@ class PwaTest(unittest.TestCase):
         page.click(self.routine_row(page, "2026-11-09", "朝食"))
         page.click("#routine-day-none")
         skipped = page.eval_on_selector_all("#schedule-days .schedule-day[data-date='2026-11-09'] .routine-skipped", "els => els.map(e => e.textContent)")
-        self.assertEqual(skipped, ["なし朝食この日だけ"])
+        self.assertEqual(skipped, ["なし朝食"])
         page.evaluate("location.hash = '#home'")
         self.assertNotIn("breakfast", self.docked(page))
         page.evaluate("location.hash = '#schedule'")

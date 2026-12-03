@@ -252,6 +252,9 @@ body[data-state="ready"] #main { display: block; }
 .portrait[data-art="photo"] { background: none; }
 body.has-photo #view-home .stage::before, body.has-photo #view-home .stage-mark { display: none; } /* 吊り線・縦書きの英字は写真と重なるので出さない */
 .portrait-layer { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+/* 写真があるときの紋章（D-131）：写真の後ろに、写真なしのときの紋章と同じ所・同じ大きさで固定して出す（写真を動かしても動かない）。
+   位置と大きさは portrait.js が #portrait の場所に合わせる */
+.portrait-emblem { position: absolute; background: url("img/canopy-emblem.svg") center 42% / auto min(78%, var(--size-emblem)) no-repeat; }
 /* キィニチに触る（D-083）：続けて押しても拡大しない・長押しで文字の選択や保存の一覧を出さない */
 #view-home { touch-action: manipulation; }
 #view-home .stage { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
