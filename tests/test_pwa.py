@@ -1360,7 +1360,12 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#task-repeat-label"), "くり返し")  # 曜日はフォームにそのまま（D-125）
         for d in ("1", "3", "5"):  # 月・水・金
             page.click(f"#task-form .repeat-chips [data-day='{d}']")
-        self.assertTrue(page.is_hidden("#task-form .plan-chips"))  # やる日は曜日で決まる
+        # やる日は曜日で決まる。帯は消さずに押せなくし、「曜日で決まります」と出す（D-132）
+        self.assertTrue(page.is_visible("#task-form .plan-chips"))
+        self.assertIn("is-off", page.get_attribute("#task-form .plan-chips", "class"))
+        self.assertTrue(page.is_disabled("#task-form .plan-chips [data-plan=today]"))
+        self.assertEqual(page.text_content("#task-form .plan-by-repeat"), "曜日で決まります")
+        self.assertTrue(page.is_visible("#task-form .plan-by-repeat"))
         page.click("#task-submit")
         t = tasks(page)[0]
         self.assertEqual([t["repeat"], t["plan"], t["routineId"]], [[1, 3, 5], "2026-11-11", t["id"]])  # 次の水曜
@@ -1526,8 +1531,24 @@ class PwaTest(unittest.TestCase):
         page.click(ADD_NONE)
         self.assertEqual(page.eval_on_selector_all("#task-form .est-chips [aria-pressed=true]", "els => els.length"), 0)  # はじめは「なし」（D-125）
         self.assertEqual(page.eval_on_selector_all("#task-form .est-chips button", "els => els.map((e) => e.textContent)"), ["15分", "30分", "1時間"])
-        self.assertEqual(page.get_attribute("#task-est-other", "placeholder"), "時間を入力")  # 4つめはそのまま分を入れる枠（D-127）
+        self.assertEqual(page.get_attribute("#task-est-other", "placeholder"), "入力…")  # 4つめはそのまま分を入れる枠（D-127。帯に収まるよう短く D-132）
         self.assertTrue(page.is_visible("#task-est-other"))
+        # 日にちの面（D-132）：やる日 → 期限 → くり返し の順の帯。日付は各帯の「日付…」で選ぶ（独立した欄はない）
+        self.assertEqual(page.eval_on_selector_all("#task-form .date-panel .seg", "els => els.map((e) => [...e.classList].find((c) => c.endsWith('-chips')))"), ["plan-chips", "due-chips", "repeat-chips"])
+        self.assertEqual(page.eval_on_selector_all("#task-form .plan-chips .chip", "els => els.map((e) => e.textContent)"), ["今日", "明日", "日付…", "決めない"])
+        self.assertEqual(page.eval_on_selector_all("#task-form .due-chips .chip", "els => els.map((e) => e.textContent)"), ["今日", "明日", "日付…", "なし"])
+        self.assertEqual(page.eval_on_selector_all("#task-form > label[for], #task-form .date-panel > label[for]", "els => els.map((e) => e.htmlFor)"), ["task-title"])
+        page.fill("#task-due", "2026-11-14")
+        page.dispatch_event("#task-due", "change")
+        self.assertEqual(page.text_content("#task-form .due-chips .seg-date"), "11/14(土)")
+        self.assertEqual(page.get_attribute("#task-form .due-chips [data-due=none]", "aria-pressed"), "false")
+        page.click("#task-form .due-chips [data-due=none]")
+        self.assertEqual(page.text_content("#task-form .due-chips .seg-date"), "日付…")
+        for band in ("plan-chips", "due-chips", "prio-chips", "est-chips", "repeat-chips"):  # 帯は折り返さない1本（CR-F09）
+            tops = page.eval_on_selector_all(f"#task-form .{band} > *", "els => [...new Set(els.map((e) => Math.round(e.getBoundingClientRect().top)))]")
+            self.assertEqual(len(tops), 1, band)
+        self.assertEqual(page.eval_on_selector("#task-sub-add", "e => getComputedStyle(e).borderTopStyle"), "dashed")  # ミニタスクを足すのは点線の欄
+        self.assertNotEqual(page.eval_on_selector("#task-form", "e => getComputedStyle(e).backgroundColor"), "rgba(0, 0, 0, 0)")  # フォームに地の面
         self.assertEqual(page.get_attribute("#task-form .plan-chips [data-plan=none]", "aria-pressed"), "true")
         page.fill("#task-title", "資料")
         page.click("#task-form .due-chips .chip[data-due=tomorrow]")
@@ -1546,6 +1567,9 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.input_value("#edit-plan-date"), "2026-11-09")
         page.fill("#edit-plan-date", "2026-11-12")
         page.dispatch_event("#edit-plan-date", "change")
+        self.assertEqual(page.text_content("#task-edit .plan-chips .seg-date"), "11/12(木)")  # 帯の「日付…」に選んだ日を出す（D-132）
+        self.assertIn("is-set", page.get_attribute("#task-edit .plan-chips .seg-date", "class"))
+        self.assertEqual(page.eval_on_selector_all("#task-edit .plan-chips [aria-pressed=true]", "els => els.length"), 0)
         page.click("#task-edit .est-chips [data-est='30']")
         page.click("#task-edit .est-chips [data-est='30']")  # もう一度押すと「なし」
         self.assertEqual(page.eval_on_selector_all("#task-edit .est-chips [aria-pressed=true]", "els => els.length"), 0)
@@ -1582,7 +1606,7 @@ class PwaTest(unittest.TestCase):
         rows = lambda d: [r[:2] for r in self.schedule_rows(page, d)]
         self.assertEqual(rows("2026-11-12")[0], ["終日", "資料タスク"])
         self.assertNotIn(["終日", "資料タスク"], rows("2026-11-10"))
-        # 「期限の日」に戻すと、やる日はなくなる
+        # 「決めない」に戻すと、やる日はなくなる（「期限の日」から名前を変えた。D-132）
         page.evaluate("location.hash = '#tasks'")
         page.click("#task-list .task-main")
         page.click("#task-act-edit")

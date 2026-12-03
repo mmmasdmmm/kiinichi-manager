@@ -1120,3 +1120,41 @@ input:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 1
   *, *::before, *::after { animation: none !important; transition: none !important; }
   button:active { transform: none; }
 }
+
+/* ---------- R7：選ぶものは帯、足すものは点線（D-132。CR-F09 をフォーム全体に） ---------- */
+/* 帯：同じ種類の選択を1本に並べる（区画の数は子の数）。選んだ区画だけ明るい面と白い縁（CR-F02） */
+.seg {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; margin-top: var(--space-1);
+  background: var(--color-surface-1);
+  clip-path: polygon(var(--cut-s) 0, 100% 0, 100% calc(100% - var(--cut-s)), calc(100% - var(--cut-s)) 100%, 0 100%, 0 var(--cut-s));
+}
+.seg .cut-btn { --btn-line: var(--color-surface-1); --btn-fill: var(--color-surface-1); width: 100%; min-width: 0; margin-top: 0; padding: 0 var(--space-1); clip-path: none; white-space: nowrap; }
+.seg .cut-btn::before { clip-path: none; }
+.seg .cut-btn[aria-pressed="true"], .seg .cut-btn.is-set { --btn-line: var(--color-text); --btn-fill: var(--color-surface-2); color: var(--color-text); font-weight: 700; }
+.seg.is-off .cut-btn { color: var(--color-text-tertiary); --btn-line: var(--color-surface-1); --btn-fill: var(--color-surface-1); font-weight: 500; }
+/* 「日付…」：区画そのものが日付の入力（透明の入力を重ねる。押すと日付を選ぶ画面） */
+.seg-date { position: relative; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }
+.seg-date input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; opacity: 0; }
+.seg-date:focus-within { --btn-line: var(--color-accent); }
+.seg .est-input { padding: 0 var(--space-1); }
+.seg .est-input .est-other { width: 100%; }
+/* 優先度の記号は一覧の札と同じ色（CR-G07）。文字は白のまま */
+.prio-chips [data-priority="high"] .prio-sym { color: var(--color-ember); }
+.prio-chips [data-priority="mid"] .prio-sym { color: var(--color-lime); }
+.prio-chips [data-priority="low"] .prio-sym { color: var(--color-sky); }
+/* 見出しの横のひとことの説明 */
+.form-hint { font-size: var(--fs-caption); font-weight: 400; color: var(--color-text-tertiary); }
+p.form-hint { margin: var(--space-1) 0 0; }
+.form-label b { font-weight: 700; }
+/* 日にちの面：やる日・期限・くり返しを1つにまとめる（暗い面と金の縦線） */
+.date-panel { margin-top: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-3); background: var(--color-card); box-shadow: inset 2px 0 0 var(--color-gold-line); }
+.panel-title { display: block; font-size: var(--fs-caption); color: var(--color-text-tertiary); }
+.date-panel .form-label:first-of-type { margin-top: var(--space-1); }
+/* 追加のフォーム：地の面と金の上線（一覧の途中に開いても境目が分かるように。C-06） */
+#task-form { padding: var(--space-3) var(--space-3) var(--space-4); background: var(--color-card); box-shadow: inset 0 1px 0 var(--color-gold-line); }
+/* ミニタスクを足す：点線の欄（優先度の「追加」の欄と同じ） */
+.sub-add-slot { width: 100%; justify-content: flex-start; margin-top: var(--space-1); }
+/* 設定の「毎日の時刻ごとの声掛け」も帯に */
+.call-modes.seg { flex: 0 0 auto; width: 64%; margin-top: 0; }
+.call-modes.seg .cut-btn { min-width: 0; padding: 0; font-size: var(--fs-footnote); }
+#task-form .status:empty { display: none; } /* 空の知らせで面の下が空かないように */

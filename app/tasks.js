@@ -502,8 +502,14 @@ const Tasks = (() => {
     };
   }
 
+  // 帯の「日付…」の区画（D-132）：見込み時間の「時間を入力」と同じく、区画そのものが日付の入力。今日・明日でない日を選んだら「12/5(土)」と出す
+  function paintDate(band, v, kind) {
+    const box = band.querySelector('.seg-date');
+    const custom = Boolean(v) && kind === '';
+    box.classList.toggle('is-set', custom);
+    box.querySelector('.seg-date-text').textContent = custom ? labelShort(parseDay(v)) : '日付…';
+  }
   // 見込み時間・やる日の欄（追加フォームと編集で共通。D-105）。scope は '#task-form' か '#task-edit'、date はやる日の入力欄の id
-  // （追加フォームは「今日・明日・期限の日」だけで、日付を選ぶ欄は編集にだけある。フォームが長くなって「追加」が隠れないように）
   function extraFields(scope, date) {
     let est = null;
     let plan = null;
@@ -535,9 +541,10 @@ const Tasks = (() => {
       plan = v;
       if (date) $(date).value = v || '';
       const k = planKind(v);
-      for (const c of document.querySelectorAll(`${scope} .plan-chips .chip`)) c.setAttribute('aria-pressed', String(c.dataset.plan === k));
+      for (const c of document.querySelectorAll(`${scope} .plan-chips .chip[data-plan]`)) c.setAttribute('aria-pressed', String(c.dataset.plan === k));
+      paintDate(document.querySelector(`${scope} .plan-chips`), v, k);
     };
-    for (const c of document.querySelectorAll(`${scope} .plan-chips .chip`)) {
+    for (const c of document.querySelectorAll(`${scope} .plan-chips .chip[data-plan]`)) {
       c.addEventListener('click', () => {
         const now = new Date();
         setPlan(c.dataset.plan === 'today' ? todayKey(now) : c.dataset.plan === 'tomorrow' ? dateStr(addDays(logicalDay(now), 1)) : null);
@@ -548,16 +555,18 @@ const Tasks = (() => {
   }
 
   // ---------- 追加フォーム（ミニタスクも作るときに入れられる。D-092） ----------
-  const newExtra = extraFields('#task-form', null);
+  const newExtra = extraFields('#task-form', 'task-plan-date');
   // くり返しの曜日（D-123）。いくつでも選べる。並びは日〜土（予定・毎日の時刻と同じ）
   function repeatChips(scope) {
     let days = [];
     const draw = () => {
       for (const b of document.querySelectorAll(`${scope} .repeat-chips [data-day]`)) b.setAttribute('aria-pressed', String(days.includes(Number(b.dataset.day))));
+      // くり返しのときは、やる日は曜日で決まる。やる日の帯は消さずに押せなくして、そう書く（D-132）
+      const on = days.length > 0;
       const plan = document.querySelector(`${scope} .plan-chips`);
-      if (plan) { plan.hidden = days.length > 0; plan.previousElementSibling.hidden = days.length > 0; } // くり返しのときは、やる日は曜日で決まる
-      const date = document.querySelector(`${scope} input[id$=plan-date]`);
-      if (date) { date.hidden = days.length > 0; date.previousElementSibling.hidden = days.length > 0; }
+      plan.classList.toggle('is-off', on);
+      for (const el of plan.querySelectorAll('button, input')) el.disabled = on;
+      document.querySelector(`${scope} .plan-by-repeat`).hidden = !on;
     };
     for (const b of document.querySelectorAll(`${scope} .repeat-chips [data-day]`)) {
       b.addEventListener('click', () => {
@@ -583,8 +592,12 @@ const Tasks = (() => {
     $('task-report').textContent = on ? 'オン' : 'オフ';
   }
   $('task-report').addEventListener('click', () => setToReport(!toReport));
-  function setChip(kind) {
-    for (const c of document.querySelectorAll('#task-form .due-chips .chip[data-due]')) c.setAttribute('aria-pressed', String(c.dataset.due === kind));
+  function setDue(v) { // 期限（今日・明日・日付…・なし）
+    chosenDue = v;
+    $('task-due').value = v || '';
+    const k = dueKind(v);
+    for (const c of document.querySelectorAll('#task-form .due-chips .chip[data-due]')) c.setAttribute('aria-pressed', String(c.dataset.due === k));
+    paintDate(document.querySelector('#task-form .due-chips'), v, k);
   }
   function openForm(priority, at) {
     formAt = at;
@@ -592,10 +605,8 @@ const Tasks = (() => {
     $('task-form').hidden = false;
     render(); // その優先度の欄にフォームを置く
     $('task-title').value = '';
-    $('task-due').value = '';
     $('task-form-status').textContent = '';
-    chosenDue = null;
-    setChip('none');
+    setDue(null);
     setPriorityChip('#task-form', priority);
     setToReport(true);
     newSubs.set([]);
@@ -618,15 +629,10 @@ const Tasks = (() => {
   for (const chip of document.querySelectorAll('#task-form .due-chips .chip[data-due]')) {
     chip.addEventListener('click', () => {
       const now = new Date();
-      chosenDue = chip.dataset.due === 'today' ? todayKey(now) : chip.dataset.due === 'tomorrow' ? dateStr(addDays(logicalDay(now), 1)) : null;
-      $('task-due').value = chosenDue || '';
-      setChip(chip.dataset.due);
+      setDue(chip.dataset.due === 'today' ? todayKey(now) : chip.dataset.due === 'tomorrow' ? dateStr(addDays(logicalDay(now), 1)) : null);
     });
   }
-  $('task-due').addEventListener('change', () => {
-    chosenDue = $('task-due').value || null;
-    setChip(chosenDue ? '' : 'none');
-  });
+  $('task-due').addEventListener('change', () => setDue($('task-due').value || null));
   $('task-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const title = $('task-title').value.trim();
@@ -679,7 +685,13 @@ const Tasks = (() => {
   const editExtra = extraFields('#task-edit', 'edit-plan-date');
   const editRepeat = repeatChips('#task-edit');
   const editChips = () => document.querySelectorAll('#task-edit .due-chips .chip[data-due]');
-  function setEditDueChip(kind) { for (const c of editChips()) c.setAttribute('aria-pressed', String(c.dataset.due === kind)); }
+  function setEditDue(v) {
+    editDue = v;
+    $('edit-due').value = v || '';
+    const k = dueKind(v);
+    for (const c of editChips()) c.setAttribute('aria-pressed', String(c.dataset.due === k));
+    paintDate(document.querySelector('#task-edit .due-chips'), v, k);
+  }
   function dueKind(due, now = new Date()) {
     if (!due) return 'none';
     if (due === todayKey(now)) return 'today';
@@ -694,11 +706,9 @@ const Tasks = (() => {
     const t = load().find((x) => x.id === id);
     if (!t) return;
     editId = id;
-    editDue = t.due || null;
     editPriority = t.priority;
     $('edit-title').value = t.title;
-    $('edit-due').value = editDue || '';
-    setEditDueChip(dueKind(editDue));
+    setEditDue(t.due || null);
     setPriorityChip('#task-edit', editPriority);
     setEditReport(!!t.toReport);
     $('task-edit-status').textContent = '';
@@ -710,12 +720,10 @@ const Tasks = (() => {
   for (const chip of editChips()) {
     chip.addEventListener('click', () => {
       const now = new Date();
-      editDue = chip.dataset.due === 'today' ? todayKey(now) : chip.dataset.due === 'tomorrow' ? dateStr(addDays(logicalDay(now), 1)) : null;
-      $('edit-due').value = editDue || '';
-      setEditDueChip(chip.dataset.due);
+      setEditDue(chip.dataset.due === 'today' ? todayKey(now) : chip.dataset.due === 'tomorrow' ? dateStr(addDays(logicalDay(now), 1)) : null);
     });
   }
-  $('edit-due').addEventListener('change', () => { editDue = $('edit-due').value || null; setEditDueChip(dueKind(editDue)); });
+  $('edit-due').addEventListener('change', () => setEditDue($('edit-due').value || null));
   for (const chip of document.querySelectorAll('#task-edit .prio-chips .chip')) {
     chip.addEventListener('click', () => { editPriority = chip.dataset.priority || null; setPriorityChip('#task-edit', editPriority); });
   }

@@ -755,7 +755,7 @@ function renderCalls() {
     name.id = 'call-name-' + id;
     name.textContent = label;
     const group = document.createElement('div');
-    group.className = 'call-modes';
+    group.className = 'call-modes seg'; // 帯（D-132）
     group.setAttribute('role', 'group');
     group.setAttribute('aria-labelledby', name.id);
     group.append(...CALL_LABELS.map(([mode, text]) => {
