@@ -124,7 +124,8 @@
   --fs-mark: 4.5rem;       /* 72 舞台の縦書き英字の上限 */
   --track-label: 0.18em;   /* 英字の小見出しの字間 */
   --size-fret-h: 8px; --size-fret-w: 20px; /* 段々の帯 */
-  --size-bead: 3px;        /* 数珠の幅 */
+  --size-bead: 4px;        /* 数珠の幅（D-135） */
+  --bead-off: rgba(244, 241, 232, 0.12); /* 数珠の消えた粒 */
   --size-diamond: 6px;     /* 名前の前の菱形 */
   --size-tab-mark: 20px;   /* 選択中タブの金の線 */
   --size-tab-icon: 28px;   /* 下のタブのアイコン（文字なし。D-078） */
@@ -372,12 +373,16 @@ body.from-notification .dialogue { --dlg-top: var(--color-accent); }
   background: linear-gradient(90deg, var(--color-strip-from), var(--color-strip-to));
   box-shadow: inset 0 1px 0 var(--color-gold-faint), inset 0 -1px 0 var(--color-gold-faint);
 }
-.next-strip::before { /* 差し色 4 つ。多色はこの画面ではここだけ */
-  content: ""; position: absolute; left: 0; top: var(--space-2); bottom: var(--space-2); width: var(--size-bead);
-  background: linear-gradient(180deg,
-    var(--color-lime) 0 22%, transparent 22% 26%, var(--color-sky) 26% 48%, transparent 48% 52%,
-    var(--color-ember) 52% 74%, transparent 74% 78%, var(--color-text) 78% 100%);
-}
+/* 数珠（D-135）：粒の数＝残り時間（下から点く。上から1粒ずつ暗くなる）、色＝次の予定の種類（1日の輪の色）。多色はこの画面ではここだけ */
+.beads { position: absolute; left: 0; top: var(--space-2); bottom: var(--space-2); width: var(--size-bead); display: flex; flex-direction: column; gap: var(--space-1); }
+.beads i { flex: 1; background: var(--bead-off); transition: background-color var(--dur-quick) var(--ease-out); }
+.next-strip { --bead-on: var(--color-text); }
+.next-strip[data-color="c1"] { --bead-on: var(--ring-c1); } .next-strip[data-color="c2"] { --bead-on: var(--ring-c2); }
+.next-strip[data-color="c3"] { --bead-on: var(--ring-c3); } .next-strip[data-color="c4"] { --bead-on: var(--ring-c4); }
+.next-strip[data-color="c5"] { --bead-on: var(--ring-c5); } .next-strip[data-color="c6"] { --bead-on: var(--ring-c6); }
+.next-strip[data-color="c7"] { --bead-on: var(--ring-c7); } .next-strip[data-color="c8"] { --bead-on: var(--ring-c8); }
+.next-strip[data-beads="4"] .beads i, .next-strip[data-beads="3"] .beads i:nth-child(n+2),
+.next-strip[data-beads="2"] .beads i:nth-child(n+3), .next-strip[data-beads="1"] .beads i:nth-child(4) { background: var(--bead-on); }
 .next-head { display: flex; justify-content: space-between; align-items: baseline; }
 .next-label { font-size: var(--fs-caption); color: var(--color-text-tertiary); }
 .label-en { font-size: var(--fs-caption2); font-weight: 700; letter-spacing: var(--track-label); color: var(--color-text-tertiary); } /* 英字の小見出し（CR-T02）。金は使わない（V3-08） */

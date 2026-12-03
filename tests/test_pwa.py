@@ -496,6 +496,23 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#next-rest"), "あと40分")
         self.assertEqual(page.query_selector(".next-day"), None)
 
+    def test_next_event_beads_show_rest_and_kind(self):
+        """次の予定の数珠（D-135）：粒の数＝残り時間（1時間以上で4粒、15分ごとに1粒ずつ減る）、色＝次の予定の種類（1日の輪の色）。幅 4px"""
+        page = self.clock_page(17, 50)  # 次は 18:30 仕事終わり（あと40分 → 3粒、仕事の色）
+        strip = lambda: page.eval_on_selector(".next-strip", "e => [e.dataset.beads, e.dataset.color]")
+        self.assertEqual(strip(), ["3", "c2"])
+        lit = page.eval_on_selector_all(".next-strip .beads i", "els => els.map((e) => getComputedStyle(e).backgroundColor)")
+        on = page.evaluate("getComputedStyle(document.body).getPropertyValue('--ring-c2').trim()")
+        self.assertEqual(on, "#369375")
+        self.assertEqual([c == "rgb(54, 147, 117)" for c in lit], [False, True, True, True])  # 上から暗くなる
+        self.assertEqual(page.eval_on_selector(".next-strip .beads", "e => e.getBoundingClientRect().width"), 4)
+        page.clock.run_for(30 * 60_000)  # 18:20 → あと10分で1粒
+        page.wait_for_function("document.querySelector('.next-strip').dataset.beads === '1'", timeout=3_000)
+        # 輪に置いた時間（タスク）も「次」に出す。色はタスクの色（通知はしない）
+        page.evaluate("Blocks.put({ id: 'x', date: '2026-11-09', start: '18:25', end: '19:00', kind: 'task', title: '企画書' }); window.dispatchEvent(new Event('calendarchange'))")
+        self.assertEqual(page.text_content(".next-title"), "企画書")
+        self.assertEqual(strip(), ["1", "c6"])
+
     # ---------- セリフの選び方（T05, D-019 Q4=出す） ----------
     def idle_lines(self, period):
         data = json.loads(FIXTURE_DIALOGUE.read_text(encoding="utf-8"))

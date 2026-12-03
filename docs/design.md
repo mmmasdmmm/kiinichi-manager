@@ -129,7 +129,8 @@
 | `--track-label` | 英字の小見出しの字間 | `0.18em` |
 | `--size-fret-h` |  | `8px` |
 | `--size-fret-w` | 段々の帯 | `20px` |
-| `--size-bead` | 数珠の幅 | `3px` |
+| `--size-bead` | 数珠の幅（D-135） | `4px` |
+| `--bead-off` | 数珠の消えた粒（D-135） | `rgba(244, 241, 232, 0.12)` |
 | `--size-diamond` | 名前の前の菱形 | `6px` |
 | `--size-tab-mark` | 選択中タブの金の線 | `20px` |
 | `--size-emblem` | 紋章の最大の高さ | `260px` |

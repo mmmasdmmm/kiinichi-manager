@@ -108,12 +108,28 @@ function renderClock(now = new Date()) {
 
 // ---------- 次の予定（今は仮データ） ----------
 // 今日の予定が尽きたら、明日の最初の予定を「明日」付きで出す（C7-03）
-function nextEvent(now = new Date()) {
-  const today = SampleData.todayEvents(now).find((e) => e.at > now);
+// blocks：輪に置いた時間（タスク・自由時間・そのほか。D-112）も入れる（ホームの「次の予定」。D-135。通知はしない）
+const ROUTINE_RING_KIND = { wake: 'sleep', sleep: 'sleep', work_start: 'work', work_end: 'work', breakfast: 'meal', lunch: 'meal', dinner: 'meal', bath: 'bath' };
+function upcoming(date, blocks) {
+  const list = SampleData.todayEvents(date);
+  if (blocks) list.push(...Blocks.on(date).map((b) => ({ at: new Date(Blocks.range(b).start), title: b.title, kind: b.kind, block: b })));
+  return list.sort((a, c) => a.at - c.at);
+}
+function nextEvent(now = new Date(), { blocks = false } = {}) {
+  const today = upcoming(now, blocks).find((e) => e.at > now);
   if (today) return { ...today, tomorrow: false };
   const tmr = new Date(now); tmr.setDate(tmr.getDate() + 1);
-  const first = SampleData.todayEvents(tmr)[0];
+  const first = upcoming(tmr, blocks)[0];
   return first ? { ...first, tomorrow: true } : null;
+}
+// 次の予定の数珠（D-135）：粒の数＝残り時間（あと1時間以上で4粒。15分ごとに上から1粒ずつ暗くなる）、色＝次の予定の種類（1日の輪と同じ色）
+function beadsFor(next, now) {
+  if (!next) return { n: 0, color: null };
+  const mins = (next.at - now) / 60000;
+  const n = next.tomorrow ? 4 : Math.min(4, Math.max(1, Math.ceil(mins / 15)));
+  const kind = next.kind === 'routine' ? ROUTINE_RING_KIND[next.id] || 'work' : next.kind;
+  const color = next.block && next.block.kind === 'other' ? (RING_COLORS[next.block.color] ? next.block.color : 'c6') : RingColors.of(kind);
+  return { n, color };
 }
 // 「あと N 時間 M 分」（1時間未満は「あと M 分」）（C7-02）
 function restText(ms) {
@@ -124,9 +140,12 @@ function restText(ms) {
 }
 let lastEventKey = '';
 function renderNextEvent(now = new Date()) {
-  const next = nextEvent(now);
+  const next = nextEvent(now, { blocks: true });
   const el = document.getElementById('next-event');
   setIfChanged(document.getElementById('next-rest'), next ? restText(next.at - now) : '');
+  const beads = beadsFor(next, now), strip = document.querySelector('.next-strip');
+  if (strip.dataset.beads !== String(beads.n)) strip.dataset.beads = String(beads.n); // 表示が変わるときだけ
+  if ((strip.dataset.color || null) !== beads.color) { if (beads.color) strip.dataset.color = beads.color; else delete strip.dataset.color; }
   const key = next ? `${next.tomorrow}|${next.at.getTime()}|${next.title}` : 'none';
   if (key === lastEventKey) return; // 表示が変わるときだけ作り直す（P3-04）
   lastEventKey = key;
