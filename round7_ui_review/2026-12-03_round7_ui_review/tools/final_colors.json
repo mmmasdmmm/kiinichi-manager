@@ -1,0 +1,98 @@
+{
+ "c1": {
+  "name": "睡眠",
+  "alpha": 0.85,
+  "seg": "#26667e",
+  "text": "#eaf2f6",
+  "mode": "light",
+  "contrast": 5.64,
+  "halo": "#103442",
+  "rgba": "rgba(38, 108, 138, 0.85)",
+  "chip": "#1a5166",
+  "chip_cr": 7.71
+ },
+ "c2": {
+  "name": "仕事",
+  "alpha": 0.55,
+  "seg": "#377864",
+  "text": "#eaf6f2",
+  "mode": "light",
+  "contrast": 4.7,
+  "halo": "#174034",
+  "rgba": "rgba(66, 160, 132, 0.55)",
+  "chip": "#296251",
+  "chip_cr": 6.28
+ },
+ "c3": {
+  "name": "食事",
+  "alpha": 0.62,
+  "seg": "#66a08b",
+  "text": "#123025",
+  "mode": "dark",
+  "contrast": 4.72,
+  "halo": "#b2d0c5",
+  "rgba": "rgba(140, 215, 188, 0.62)",
+  "chip": "#416e5e",
+  "chip_cr": 5.14
+ },
+ "c4": {
+  "name": "入浴",
+  "alpha": 0.3,
+  "seg": "#58766a",
+  "text": "#edf7f3",
+  "mode": "light",
+  "contrast": 4.56,
+  "halo": "#274036",
+  "rgba": "rgba(196, 226, 214, 0.3)",
+  "chip": "#486358",
+  "chip_cr": 5.81
+ },
+ "c5": {
+  "name": "予定",
+  "alpha": 0.7,
+  "seg": "#af9e52",
+  "text": "#302b12",
+  "mode": "dark",
+  "contrast": 5.29,
+  "halo": "#d7cea8",
+  "rgba": "rgba(232, 196, 92, 0.7)",
+  "chip": "#706530",
+  "chip_cr": 5.17
+ },
+ "c6": {
+  "name": "タスク",
+  "alpha": 0.36,
+  "seg": "#6e7448",
+  "text": "#f4f6ea",
+  "mode": "light",
+  "contrast": 4.52,
+  "halo": "#3a3f1f",
+  "rgba": "rgba(232, 196, 92, 0.36)",
+  "chip": "#5a6039",
+  "chip_cr": 5.87
+ },
+ "c7": {
+  "name": "自由時間",
+  "alpha": 0.6,
+  "seg": "#a27d44",
+  "text": "#21190d",
+  "mode": "dark",
+  "contrast": 4.59,
+  "halo": "#d6bf9c",
+  "rgba": "rgba(242, 161, 74, 0.6)",
+  "chip": "#7e5f30",
+  "chip_cr": 5.21
+ },
+ "c8": {
+  "name": "そのほか(空色)",
+  "alpha": 0.44,
+  "seg": "#427984",
+  "text": "#f1f7f9",
+  "mode": "light",
+  "contrast": 4.51,
+  "halo": "#1c4047",
+  "rgba": "rgba(98, 184, 224, 0.44)",
+  "chip": "#33656f",
+  "chip_cr": 5.75
+ }
+}
