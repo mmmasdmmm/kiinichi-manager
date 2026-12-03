@@ -1421,10 +1421,18 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.get_attribute("#task-list li[data-id=a] .sub-bar", "aria-expanded"), "false")
         self.assertEqual(page.query_selector_all("#task-list .sub-row"), [])  # ふだんはたたむ
         page.click("#task-list li[data-id=a] .sub-bar")
-        self.assertEqual(page.eval_on_selector_all("#task-list .sub-title", "els => els.map(e => e.textContent)"), [f"小{i}" for i in range(5)])
+        titles = lambda: page.eval_on_selector_all("#task-list .sub-title", "els => els.map(e => e.textContent)")
+        # 済みの子は「✓ 済み◯件」にたたむ。押すと見える（D-134）
+        self.assertEqual(titles(), ["小2", "小3", "小4"])
+        self.assertEqual(page.text_content("#task-list li[data-id=a] .sub-done-btn"), "✓ 済み2件")
+        page.click("#task-list li[data-id=a] .sub-done-btn")
+        self.assertEqual(titles(), ["小2", "小3", "小4", "小0", "小1"])
+        page.click("#task-list li[data-id=a] .sub-done-btn")
+        self.assertEqual(titles(), ["小2", "小3", "小4"])
         say = page.text_content("#tasks-say-line")
         page.click("#task-list .sub-row[data-sub=s2] .sub-check")
         self.assertEqual(page.text_content("#task-list li[data-id=a] .sub-count"), "3/5")
+        self.assertEqual(page.text_content("#task-list li[data-id=a] .sub-done-btn"), "✓ 済み3件")
         self.assertEqual(page.text_content("#tasks-say-line"), say)  # キィニチは何も言わない
         self.assertTrue(page.is_hidden("#task-toast"))
         stored = json.loads(page.evaluate("localStorage.getItem('db.tasks')"))[0]
@@ -1447,10 +1455,34 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#task-list li[data-id=a] .sub-count"), "5/10")
         self.assertEqual(page.query_selector_all("#task-list li[data-id=a] .sub-add"), [])  # 10個で欄ごと消える
         self.assertEqual(len(json.loads(page.evaluate("localStorage.getItem('db.tasks')"))[0]["subtasks"]), 10)
+        # 子の見た目（D-134）：一段弱い文字、完了の四角は 18px、「＋ 追加」は小さな文字、子の一覧は暗い面と金の縦線
+        css = lambda sel, prop: page.eval_on_selector(sel, f"e => getComputedStyle(e).{prop}")
+        self.assertEqual(css("#task-list .sub-title", "color"), css("#task-list .sub-bar", "color"))  # どちらも --color-text-secondary
+        self.assertNotEqual(css("#task-list .sub-title", "color"), css("#task-list .task-title", "color"))
+        self.assertEqual(page.eval_on_selector("#task-list .sub-row .task-check", "e => e.getBoundingClientRect().width"), 18)
+        self.assertIn("2px 0px 0px", css("#task-list .sub-list", "boxShadow"))
+        self.assertNotEqual(css("#task-list .sub-list", "backgroundColor"), "rgba(0, 0, 0, 0)")
+        # 進み具合の帯は短く、親の名前のすぐ下（帯の上端が行の下端より上）
+        self.assertEqual(page.eval_on_selector("#task-list .sub-track", "e => e.getBoundingClientRect().width"), 64)
+        self.assertTrue(page.evaluate("document.querySelector('#task-list li[data-id=a] .sub-bar').getBoundingClientRect().top < document.querySelector('#task-list li[data-id=a] .task-row').getBoundingClientRect().bottom"))
         # 押せる範囲は 44px 以上
         for sel in ("#task-list .sub-check", "#task-list .sub-bar", "#task-list .task-done-btn"):
             box = page.eval_on_selector(sel, "e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }")
             self.assertGreaterEqual(min(box) if sel != "#task-list .sub-bar" else box[1], 44, sel)
+
+    def test_subtasks_open_one_parent_at_a_time(self):
+        """ミニタスクを同時に開くのは1つ（D-134）。ほかの親を開くと、前に開いていた親はたたむ"""
+        sub = lambda i: [{"id": f"s{i}", "title": f"小{i}", "done": False, "doneAt": None}]
+        tasks = [{"id": k, "title": k, "due": None, "done": False, "createdAt": n, "subtasks": sub(n)} for n, k in enumerate("ab")]
+        page = self.tasks_page(tasks=tasks)
+        expanded = lambda: page.eval_on_selector_all("#task-list .sub-bar", "els => els.map(e => e.getAttribute('aria-expanded'))")
+        page.click("#task-list li[data-id=a] .sub-bar")
+        self.assertEqual(expanded(), ["true", "false"])
+        page.click("#task-list li[data-id=b] .sub-bar")
+        self.assertEqual(expanded(), ["false", "true"])
+        self.assertEqual(page.eval_on_selector_all("#task-list .sub-title", "els => els.map(e => e.textContent)"), ["小1"])
+        page.click("#task-list li[data-id=b] .sub-bar")
+        self.assertEqual(expanded(), ["false", "false"])
 
     def test_parent_complete_finishes_subtasks_and_undo_restores(self):
         """親を完了にすると残りのミニタスクも済み。取り消すと元に戻る。日報へはミニタスクの名前を入れない（D-070）。"""

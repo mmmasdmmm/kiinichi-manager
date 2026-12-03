@@ -69,6 +69,9 @@
   --size-dialog: 320px;    /* 確認ダイアログの最大幅 */
   --size-cal-cell: 76px;   /* 月表示の1マスの高さ（日付＋タグ2つ＋「+n」） */
   --size-mini-emblem: 40px; /* 各画面の一言の面に添える紋章（D-059） */
+  --size-sub-track: 64px;  /* ミニタスクの進み具合の帯の長さ（D-134） */
+  --size-sub-track-h: 3px; /* 同じ帯の太さ */
+  --size-check-s: 18px;    /* ミニタスクの完了の四角（見える大きさ。押せる範囲は 44px。D-134） */
   /* 1日の輪（D-108）：差し色を薄くして面積の決まりを守る。何もない時間はごく薄い地 */
   --ring-free: rgba(244, 241, 232, 0.06);
   /* 輪の色の見本（D-111）。毎日のルーティンは青緑の濃淡（c1〜c4）、自分で入れたものは金の系統（c5〜c7）、c8 は空色 */
@@ -1174,3 +1177,21 @@ p.form-hint { margin: var(--space-1) 0 0; }
 .call-modes.seg .cut-btn { min-width: 0; padding: 0; font-size: var(--fs-footnote); }
 #task-form .status:empty { display: none; } /* 空の知らせで面の下が空かないように */
 
+/* ---------- R7 の3つめ：ミニタスク（D-134。CR-G08 を改める） ---------- */
+/* 進み具合は親の名前のすぐ下に短く。押せる高さは 44px のまま、行の下の余白に重ねて寄せる */
+.sub-bar { justify-content: flex-start; margin-top: calc(var(--space-3) * -1); }
+.sub-track { flex: none; width: var(--size-sub-track); height: var(--size-sub-track-h); }
+.sub-caret { width: auto; }
+/* 子の一覧：暗い面と金の縦線。子は一段弱い文字、完了の四角は小さく */
+.sub-list { margin: 0 0 var(--space-2); padding: var(--space-1) 0 var(--space-1) var(--space-3); background: var(--color-card); box-shadow: inset 2px 0 0 var(--color-gold-line); }
+.sub-title { color: var(--color-text-secondary); }
+.sub-row .task-check { width: var(--size-check-s); height: var(--size-check-s); font-size: var(--fs-caption); }
+.sub-meta { padding: var(--space-1) 0 0; font-size: var(--fs-caption); color: var(--color-text-tertiary); }
+.sub-add-btn { font-size: var(--fs-footnote); color: var(--color-text-tertiary); }
+/* 済みの子をたたんだ1行「✓ 済み◯件」（押すと見える） */
+.sub-done-btn {
+  width: 100%; min-height: var(--tap); margin: 0; padding: 0; text-align: left;
+  background: transparent; color: var(--color-text-tertiary); border-radius: 0; font-weight: 400; font-size: var(--fs-footnote);
+}
+.sub-done-btn::after { content: "▾"; display: inline-block; margin-left: var(--space-2); transition: transform var(--dur-fast) var(--ease-out); } /* 開く・たたむ＝文字＋▾（CR-F13） */
+.sub-done-btn[aria-expanded="true"]::after { transform: rotate(180deg); }

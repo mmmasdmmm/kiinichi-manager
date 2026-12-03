@@ -143,7 +143,8 @@ const Tasks = (() => {
     btn.append(box);
     return btn;
   }
-  const subOpen = new Set(); // ミニタスクを開いている親（開き直すとたたむ）
+  let subOpen = null; // ミニタスクを開いている親。同時に開くのは1つ（D-134）
+  let subDoneShown = null; // 「✓ 済み◯件」を開いている親
   function row(task, now) {
     const li = document.createElement('li');
     li.className = 'task-item' + (task.done ? ' done' : '');
@@ -191,7 +192,7 @@ const Tasks = (() => {
   function subBlock(task) {
     const subs = task.subtasks;
     const n = subs.filter((x) => x.done).length;
-    const open = subOpen.has(task.id);
+    const open = subOpen === task.id;
     const bar = document.createElement('button');
     bar.type = 'button';
     bar.className = 'sub-bar';
@@ -201,7 +202,8 @@ const Tasks = (() => {
     bar.querySelector('.sub-fill').style.width = `${(100 * n) / subs.length}%`;
     bar.querySelector('.sub-count').textContent = `${n}/${subs.length}`;
     bar.addEventListener('click', () => {
-      if (open) { subOpen.delete(task.id); if (subFormAt === task.id) subFormAt = null; } else subOpen.add(task.id);
+      subOpen = open ? null : task.id; // 開くとほかの親はたたむ
+      subFormAt = null; subDoneShown = null;
       render();
     });
     if (!open) return [bar];
@@ -215,7 +217,9 @@ const Tasks = (() => {
       meta.textContent = time;
       ul.append(meta);
     }
-    for (const sub of subs) {
+    // 済みの子は「✓ 済み◯件」の1行にたたむ（押すと見える。D-134）
+    const doneN = subs.filter((x) => x.done).length, showDone = subDoneShown === task.id;
+    const subRow = (sub) => {
       const li = document.createElement('li');
       li.className = 'sub-row' + (sub.done ? ' done' : '');
       li.dataset.sub = sub.id;
@@ -225,7 +229,21 @@ const Tasks = (() => {
       const check = checkButton('sub-check', sub.done, sub.done ? `「${sub.title}」を未完了に戻す` : `「${sub.title}」を済みにする`);
       check.addEventListener('click', () => toggleSub(task.id, sub.id));
       li.append(name, check);
+      return li;
+    };
+    ul.append(...subs.filter((x) => !x.done).map(subRow));
+    if (doneN) {
+      const li = document.createElement('li');
+      li.className = 'sub-done';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sub-done-btn';
+      btn.setAttribute('aria-expanded', String(showDone));
+      btn.textContent = `✓ 済み${doneN}件`;
+      btn.addEventListener('click', () => { subDoneShown = showDone ? null : task.id; render(); });
+      li.append(btn);
       ul.append(li);
+      if (showDone) ul.append(...subs.filter((x) => x.done).map(subRow));
     }
     if (subs.length < SUB_MAX) ul.append(subAddRow(task.id));
     return [bar, ul];
@@ -243,7 +261,8 @@ const Tasks = (() => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'sub-add-btn';
-      btn.textContent = '＋ ミニタスクを追加';
+      btn.textContent = '＋ 追加';
+      btn.setAttribute('aria-label', 'ミニタスクを追加');
       btn.addEventListener('click', () => { subFormAt = id; render(); focusSubInput(id); });
       li.append(btn);
       return li;
