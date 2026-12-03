@@ -134,7 +134,7 @@
   python3 -m unittest discover -s tests
   node --test tests/worker.test.mjs tests/sw.test.mjs tests/gas.test.mjs
   python3 scripts/contrast_check.py
-・画面を変えるときは、先に改善前と改善後の画像（iPhone 15 と SE）を見せて確認を取る
+・画面を変えるときは、先に改善前と改善後の画像（iPhone 15 と SE）を見せて確認を取る。「OK」をもらうまでは作業ブランチにだけ入れ、main には出さない
 ・版を上げるときは APP_VERSION と CACHE_VERSION をそろえ、実機確認の手順を docs/roadmap.md に書く
 ・決めたことは docs/decisions.md に記録する。セリフを新しく作る・変えるときは仮案として私に確認する
 ・頼んでいない機能は足さない（提案だけ）。迷ったら止めて NEEDS_HUMAN.md に書き、私に聞く
