@@ -1815,6 +1815,7 @@ class PwaTest(unittest.TestCase):
         gold_in_edit = page.evaluate("""() => [...document.querySelectorAll('#task-edit *')]
           .filter((e) => e.getClientRects().length && getComputedStyle(e).backgroundColor === 'rgb(232, 196, 92)').map((e) => e.id)""")
         self.assertEqual(gold_in_edit, ["task-edit-save"])
+        page.wait_for_function("document.getElementById('task-edit').getAnimations().every((a) => a.playState === 'finished')", timeout=3_000)  # せり上がり（D-136）が終わってから測る
         r = page.evaluate("""() => { const b = document.getElementById('task-edit-save').getBoundingClientRect(); return [b.bottom, innerHeight]; }""")
         self.assertLessEqual(r[0], r[1])  # 「保存」はシートの下に貼り付いて見える
 
