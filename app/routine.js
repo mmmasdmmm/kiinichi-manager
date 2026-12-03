@@ -124,6 +124,14 @@ const Routine = {
     if (Object.keys(o).length) all[key] = o; else delete all[key];
     return Store.write(DB.routineOverrides, all);
   },
+  // 食事・入浴の長さ（分）をその日だけ変えたもの（D-129）。その日だけの変更に「lunch_min: 60」の形で持つ。変えていなければ null
+  lengthFor(day, id) {
+    const o = this.overrides()[dateStr(day)];
+    const v = o ? o[`${id}_min`] : undefined;
+    return Number.isInteger(v) && v >= 5 && v <= 720 ? v : null;
+  },
+  // 長さを変える（undefined で元に戻す）
+  setLength(day, id, minutes) { return this.setOverride(day, `${id}_min`, minutes); },
   // 60日より前の上書きを消す
   prune(now = new Date()) {
     const all = this.overrides();
@@ -249,7 +257,13 @@ Routine.prune();
     const open = $('routine-panel').hidden;
     $('routine-panel').hidden = !open;
     $('routine-open').setAttribute('aria-expanded', String(open));
-    if (open) { render(); $('routine-panel').scrollIntoView({ block: 'nearest' }); }
+    if (open) {
+      render();
+      // 開いた欄の頭が見えるように、ページそのものを動かす。scrollIntoView は iPhone のホーム画面アプリで
+      // 見えている範囲だけを動かすことがあり、下に固定したタブバーが画面の途中に浮いて見えた（2026-12-03 の報告）
+      const top = $('routine-panel').getBoundingClientRect().top;
+      if (top < 0 || top > window.innerHeight / 2) window.scrollTo(0, Math.max(0, window.scrollY + top - 16));
+    }
   });
   render();
 })();
