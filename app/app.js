@@ -85,9 +85,23 @@ if (window.visualViewport) window.visualViewport.addEventListener('resize', fixV
 // ---------- 画面の切り替え（下のタブ5個＋右上の設定。URLの #home などで管理。D-019 Q1） ----------
 const VIEWS = ['home', 'schedule', 'tasks', 'timer', 'report', 'settings', 'system', 'summary'];
 let shownView = null;
+// 画面の切り替えの動き（D-136）：タブの並びの向きから 16px 寄せて入る（200ms・減速）。タブにない画面は寄せずに薄く入る。
+// 入る画面の中身だけを動かす（タブバー・上の帯は動かさない）。続けて押したら前の動きは打ち切って新しい画面で始め直す。動きを減らす設定では動かさない（CSS）
+const TAB_ORDER = ['home', 'schedule', 'tasks', 'timer', 'report'];
+function enterView(from, to) {
+  const el = document.getElementById('view-' + to);
+  for (const v of document.querySelectorAll('.view.view-enter')) v.classList.remove('view-enter');
+  if (from === null || from === to) return;
+  const a = TAB_ORDER.indexOf(from), b = TAB_ORDER.indexOf(to);
+  el.dataset.nav = a < 0 || b < 0 ? 'fade' : b > a ? 'fwd' : 'back';
+  void el.offsetWidth; // 同じ画面へ続けて戻ったときも始め直す
+  el.classList.add('view-enter');
+}
+document.addEventListener('animationend', (e) => { const v = e.animationName === 'view-in' && e.target.closest && e.target.closest('.view-enter'); if (v) v.classList.remove('view-enter'); });
 function showView() {
   const name = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
   if (shownView !== null && shownView !== name) window.scrollTo(0, 0); // 別の画面に移ったら上から見せる（設定の下から仕様関連へ移ったときなど）
+  enterView(shownView, name);
   shownView = name;
   for (const v of VIEWS) document.getElementById('view-' + v).hidden = v !== name;
   for (const a of document.querySelectorAll('.tabbar a')) {

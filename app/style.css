@@ -131,6 +131,9 @@
   --size-tab-icon: 28px;   /* 下のタブのアイコン（文字なし。D-078） */
   --size-emblem: 260px;    /* 紋章の最大の高さ */
   --shift-hook: 12px;      /* セリフが入るときの移動量 */
+  --dur-sheet: 240ms;      /* 下から出る画面がせり上がる（D-136） */
+  --shift-view: 16px;      /* 画面の切り替えで寄せる量（D-136） */
+  --shift-sheet: 24px;     /* 下から出る画面がせり上がる量（D-136） */
   --dur-hook: 260ms; --ease-hook: cubic-bezier(0.05, 0.7, 0.1, 1); /* 減速して止まる（300ms 以内） */
 
   /* セーフエリア（CSS では env() を直接書かずこれを使う。テストで上書きする。M1-04） */
@@ -1139,6 +1142,16 @@ input:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 1
 }
 
 /* ---------- 動きを減らす設定（I3-04） ---------- */
+/* ---------- 画面の切り替えの動き（R7。D-136。CR-M04） ---------- */
+/* 入る画面の中身を、タブの並びの向きから寄せて入れる。画面そのものは動かさない（中の固定の部品＝立ち絵・知らせの位置がずれないように） */
+.view.view-enter > :not(.portrait-layer):not(.portrait-editor):not(.toast):not(dialog) { animation: view-in var(--dur-base) var(--ease-hook) both; }
+.view[data-nav="fwd"] { --view-from: var(--shift-view); }
+.view[data-nav="back"] { --view-from: calc(var(--shift-view) * -1); }
+.view[data-nav="fade"] { --view-from: 0; }
+@keyframes view-in { from { opacity: 0; transform: translateX(var(--view-from, 0)); } to { opacity: 1; transform: none; } }
+/* 下から出る画面（シート）はせり上がる */
+.sheet[open] { animation: sheet-in var(--dur-sheet) var(--ease-hook) both; }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(var(--shift-sheet)); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   button:active { transform: none; }

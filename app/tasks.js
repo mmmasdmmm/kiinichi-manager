@@ -204,7 +204,17 @@ const Tasks = (() => {
     bar.addEventListener('click', () => {
       subOpen = open ? null : task.id; // 開くとほかの親はたたむ
       subFormAt = null; subDoneShown = null;
+      const ul = bar.nextElementSibling;
+      if (open && ul && ul.classList.contains('sub-list')) { // たたむ：高さを縮めてから描き直す（D-136）
+        bar.setAttribute('aria-expanded', 'false');
+        foldHeight(ul, false).then(() => { if (subOpen !== task.id) render(); });
+        return;
+      }
       render();
+      if (!open) { // 開く：高さを伸ばす
+        const opened = document.querySelector(`#task-list .task-item[data-id="${task.id}"] .sub-list`);
+        if (opened) foldHeight(opened, true);
+      }
     });
     if (!open) return [bar];
     const ul = document.createElement('ul');
@@ -247,6 +257,15 @@ const Tasks = (() => {
     }
     if (subs.length < SUB_MAX) ul.append(subAddRow(task.id));
     return [bar, ul];
+  }
+  // ミニタスクの開閉の動き（D-136）：高さを 180ms で伸び縮みさせる。動きを減らす設定・動かせない環境では、すぐ開く・たたむ
+  function foldHeight(el, opening) {
+    if (!el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
+    const h = `${el.getBoundingClientRect().height}px`;
+    const dur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur-quick')) || 180;
+    const anim = el.animate([{ height: opening ? '0px' : h, overflow: 'hidden' }, { height: opening ? h : '0px', overflow: 'hidden' }],
+      { duration: dur, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+    return anim.finished.catch(() => {});
   }
   // 「＋ ミニタスクを追加」の行。押すとその場で名前を入れる欄になり、足したあとも続けて入れられる。空のまま「追加」で閉じる
   let subFormAt = null; // 名前の欄を開いている親の id
