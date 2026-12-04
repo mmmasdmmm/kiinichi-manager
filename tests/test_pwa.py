@@ -59,7 +59,7 @@ class FakeAudioContext {
   createGain() { return { gain: { value: 1 }, connect() {} }; }
   createBufferSource() {
     const s = { buffer: null, connect(g) { s.g = g; },
-      start(t) { __audio.starts.push({ tag: s.buffer.getChannelData(0)[0], len: s.buffer.length, at: t, gain: s.g.gain.value }); } };
+      start(t) { __audio.starts.push({ tag: s.buffer.getChannelData(0)[0], len: s.buffer.length, at: t, gain: s.g.gain.value, s99: s.buffer.getChannelData(0)[99] }); } };
     return s;
   }
   decodeAudioData(data) {
@@ -4891,7 +4891,9 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate("navigator.audioSession.type"), "ambient")
         starts = page.evaluate("__audio.starts")
         self.assertEqual([x["len"] for x in starts], [119, 119])  # 2秒 → 0.119秒
-        self.assertEqual([round(x["gain"], 3) for x in starts], [0.6, 0.84])  # 決定 1×0.6、開ける 1.4×0.6
+        self.assertEqual([round(x["gain"], 3) for x in starts], [0.6, 0.54])  # 決定 1×0.6、開ける 0.9×0.6（D-146）
+        # きゅうすを開けるは最後の 0.05 秒で消えていく（D-146）：0.099 秒目は 0.5 のまま鳴る決定と違い、開けるは下がっている
+        self.assertEqual([round(x["s99"], 2) for x in starts], [0.5, 0.19])
         # 記録済みのボタンをもう一度押しても、新しく記録しないので鳴らさない
         page.click(".act[data-record=wake]")
         self.wait_played(page, 3)
@@ -4960,7 +4962,7 @@ class PwaTest(unittest.TestCase):
             self.assertEqual(page.get_attribute("#pref-sound-select", "aria-checked"), "true" if old["select"] else "false")
 
     def test_sound_requested_extra_operations(self):
-        """利用者が足した割り当て（D-143）：ミニタスクの「＋ 追加」で足した・週次サマリーの「反映する」＝決定、タイマーを作る・予定を足す＝閉める、
+        """利用者が足した割り当て（D-143）：ミニタスクの「＋ 追加」で足した・週次サマリーの「反映する」＝決定、タイマーを作る・予定を足す＝決定（D-146。もとは閉める）、
         タイマーの時間を変える・予定を直す＝開ける"""
         tasks = [{"id": "a", "title": "資料", "due": None, "done": False, "createdAt": 1, "subtasks": [{"id": "s", "title": "下書き", "done": False}]}]
         page = self.clock_page(10, 0, "#tasks", init_script=FAKE_AUDIO + "localStorage.setItem('db.tasks', %s);" % json.dumps(json.dumps(tasks)))
@@ -4985,7 +4987,7 @@ class PwaTest(unittest.TestCase):
         page.wait_for_timeout(100)  # 同じ音は 80ms あける（人の操作ならあく）
         page.click("#timer-new-save")
         self.wait_played(page, 4)
-        self.assertEqual(self.played(page), ["kyusu_open", "kyusu_close", "kyusu_open", "kyusu_open"])  # 欄を開ける → 作った、欄を開ける → 変えた
+        self.assertEqual(self.played(page), ["kyusu_open", "decide50", "kyusu_open", "kyusu_open"])  # 欄を開ける → 作った（決定。D-146）、欄を開ける → 変えた
         # 週次サマリーの「反映する」
         page = self.clock_page(10, 0, "#summary", init_script=FAKE_AUDIO)
         page.wait_for_selector("#view-summary", state="visible")
@@ -5016,10 +5018,10 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
         self.wait_played(page, 4)
         self.assertEqual([w["action"] for w in writes], ["add", "update"])
-        self.assertEqual(page.evaluate("Sound.history.slice()"), ["open", "close", "open", "open"])  # 開ける → 足した → 開ける → 直した
+        self.assertEqual(page.evaluate("Sound.history.slice()"), ["open", "decide", "open", "open"])  # 開ける → 足した（決定。D-146）→ 開ける → 直した
 
     def test_sound_tasks(self):
-        """タスク：追加の保存＝決定、完了＝閉める、削除＝開ける。ミニタスクの欄を開ける＝開ける・閉じる＝閉める、ミニタスクの完了＝閉める。フォームの帯＝財布"""
+        """タスク：追加の保存＝決定、完了＝決定（D-146）、削除＝開ける。ミニタスクの欄を開ける＝開ける・閉じる＝閉める、ミニタスクの完了＝決定（D-146）。フォームの帯＝財布"""
         tasks = [{"id": "a", "title": "資料", "due": None, "done": False, "createdAt": 1,
                   "subtasks": [{"id": "s", "title": "下書き", "done": False}, {"id": "t", "title": "確認", "done": False}]}]
         page = self.clock_page(10, 0, "#tasks", init_script=FAKE_AUDIO + "localStorage.setItem('db.tasks', %s);" % json.dumps(json.dumps(tasks)))
@@ -5043,10 +5045,10 @@ class PwaTest(unittest.TestCase):
         page.click("#task-act-delete")
         page.click("#confirm-ok")
         self.wait_played(page, 7)
-        self.assertEqual(page.evaluate("Sound.history.slice()"), ["open", "close", "close", "open", "select", "decide", "close", "open", "open"])  # 追加の欄・操作の画面を開ける（D-145）
+        self.assertEqual(page.evaluate("Sound.history.slice()"), ["open", "decide", "close", "open", "select", "decide", "decide", "open", "open"])  # 追加の欄・操作の画面を開ける（D-145）。完了は決定（D-146）
 
     def test_sound_report_first_save_then_update(self):
-        """日報：その日の初めての保存＝閉める、更新（2回目から）＝決定"""
+        """日報：その日の初めての保存も、更新（2回目から）も決定（D-146）"""
         page = self.clock_page(21, 0, "#report", init_script=FAKE_AUDIO)
         page.wait_for_selector("#view-report", state="visible")
         page.fill("#report-done", "資料を送った")
@@ -5054,7 +5056,7 @@ class PwaTest(unittest.TestCase):
         self.wait_played(page, 1)
         page.click("#report-save")
         self.wait_played(page, 2)
-        self.assertEqual(self.played(page), ["kyusu_close", "decide50"])
+        self.assertEqual(self.played(page), ["decide50", "decide50"])  # 初めての保存も決定（D-146）
 
     def test_sound_timer_start_stop_and_finish(self):
         """タイマー：開始・停止＝カーソル。開いて見ている間に終わったら、少し間をあけて3回。閉じている間に終わって、あとで開いたときは鳴らさない"""
@@ -5178,6 +5180,11 @@ class PwaTest(unittest.TestCase):
             ("#ring-colors .swatch-btn", ["open"]), ("#ring-color-pick .swatch-btn", ["select"]),
             ("#view-settings a.sub-link", ["move"]), ("#view-system a.back", ["move"]),
         ])
+        # 立ち絵の「写真から選ぶ」はカーソル移動9（D-146。写真を選ぶ画面は開かないよう、押したことだけを起こす）
+        def photo_pick():
+            page.evaluate("document.querySelector('label.file-btn').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })) || 0")
+        page.evaluate("document.querySelector('#portrait-file').addEventListener('click', (e) => e.preventDefault())")
+        self.press_sounds(page, [(photo_pick, ["cursor"])])
         # 「選ぶときの音」をオフ：移る・選ぶは鳴らない。開ける・閉めるは鳴る
         page.click("#pref-sound-select")
         self.press_sounds(page, [

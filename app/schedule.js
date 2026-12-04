@@ -930,7 +930,7 @@ const Schedule = (() => {
     $('event-form-status').textContent = '保存しています…';
     try {
       await Calendar.change(action, data);
-      Sound.play(action === 'add' ? 'close' : 'open'); // 足した＝閉める、直した・消した＝開ける（D-143）
+      Sound.play(action === 'add' ? 'decide' : 'open'); // 足した＝決定（D-146）、直した・消した＝開ける（D-143）
       closeForm();
       $('event-status').textContent = done;
       render(new Date(), true);

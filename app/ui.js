@@ -122,7 +122,9 @@ const SOUND_RULES = [
     + '#timer-new-cancel, #timer-close, #weekly-reply-cancel, #ring-color-close, #portrait-cancel, #portrait-editor-hide', 'close'],
   // 開ける・戻す
   ['#report-more, #weekly-reply-open, #ring-color-reset, #portrait-center, #portrait-spot-clear, #portrait-editor-show, #portrait-reset, '
-    + '#portrait-adjust, label.file-btn, .sub-add-btn', 'open'],
+    + '#portrait-adjust, .sub-add-btn', 'open'],
+  // 立ち絵の「写真から選ぶ」（写真を選ぶ画面へ移る。カーソル移動9。D-146）
+  ['label.file-btn', 'cursor'],
   // 選ぶ（帯・スイッチのほかに。財布）
   ['#ring-color-pick .swatch-btn, .slot-kinds [data-kind], #slot-tasks button, #slot-colors button, #report-form .mood, .summary-fix, #portrait-spot-parts button', 'select'],
 ];

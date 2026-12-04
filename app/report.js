@@ -168,7 +168,6 @@ const Report = (() => {
     }
     const key = shownDate || reportDate(now); // 画面に出している日付の日報として保存する（4時をまたいで開いていても食い違わない）
     const all = load();
-    const first = !(all[key] && all[key].savedAt); // 「保存する」なら初めての保存、「更新する」なら2回目以降（ボタンの文字と同じ決め方）
     all[key] = { ...entry, savedAt: now.getTime() };
     if (!save(all)) {
       $('report-status').textContent = '保存できませんでした。もう一度押してください';
@@ -176,7 +175,7 @@ const Report = (() => {
       Sound.play('open');
       return;
     }
-    Sound.play(first ? 'close' : 'decide'); // その日の締めくくりはきゅうすのふたを閉める音、更新は決定の音（R8）
+    Sound.play('decide'); // 初めての保存も更新も決定ボタン（D-146）
     Store.remove(DRAFT_KEY);
     $('report-status').textContent = `保存済み（${hm(now)}）`;
     $('report-status').className = 'status ok';

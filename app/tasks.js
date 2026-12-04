@@ -451,7 +451,7 @@ const Tasks = (() => {
     // 親を完了にしたら、残りのミニタスクも済んだ扱い（D-070）
     const before = update(id, (t) => { t.done = true; t.doneAt = at; t.subtasks = t.subtasks.map((x) => (x.done ? x : { ...x, done: true, doneAt: at })); }, { later: true });
     if (!before) return;
-    Sound.play('close'); // 完了はきゅうすのふたを閉める音（R8）
+    Sound.play('decide'); // 完了は決定ボタン（D-146。きゅうすを閉めるは閉じる・たたむだけ）
     showCheck(id);
     say.react('task_done.default'); // 区切りのよい操作への短い反応（D-059）
     if (before.toReport) Report.addDone(before.title, new Date(at)); // 日報の「できたこと」に足す（D-059）
@@ -486,7 +486,7 @@ const Tasks = (() => {
       sub.doneAt = sub.done ? Date.now() : null;
       nowDone = sub.done;
     });
-    if (before && nowDone) Sound.play('close'); // ミニタスクの完了（R8）
+    if (before && nowDone) Sound.play('decide'); // ミニタスクの完了（D-146）
     if (!before || !nowDone || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const box = document.querySelector(`#task-list .task-item[data-id="${id}"] .sub-row[data-sub="${subId}"] .task-check`);
     if (box) box.classList.add('check-enter');
