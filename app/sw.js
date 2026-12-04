@@ -5,6 +5,7 @@ const ASSETS = [
   './',
   './index.html',
   './util.js',
+  './sound.js',
   './calendar.js',
   './routine.js',
   './blocks.js',
@@ -36,6 +37,11 @@ const ASSETS = [
   './settings.js',
   './sample-data.js',
   './data/dialogue.json',
+  './sounds/decide50.mp3',
+  './sounds/kyusu_close.mp3',
+  './sounds/kyusu_open.mp3',
+  './sounds/saifu_close.mp3',
+  './sounds/cursor9.mp3',
 ];
 
 self.addEventListener('install', (event) => {

@@ -42,6 +42,37 @@ document.addEventListener('securitypolicyviolation', (e) => {
   throw new Error('CSP違反: ' + e.violatedDirective + ' ' + e.blockedURI);
 });
 """
+# 効果音（R8。D-139）：音の出口（AudioContext）を偽物にして、鳴らした音を window.__audio.starts に残す。
+# 読み込んだ音は 2 秒分（1秒1000標本）で、先頭の標本にファイルのバイトの合計を入れる（どのファイルが鳴ったかを見分ける）。
+# 0.1 秒のあとは無音（後ろの無音を切ると 0.099 秒＋余韻 0.02 秒＝119標本になる）
+FAKE_AUDIO = """
+window.__audio = { created: 0, starts: [], states: [] };
+Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { type: 'auto' } });
+class FakeBuffer { constructor(ch, len, sr) { this.numberOfChannels = ch; this.length = len; this.sampleRate = sr; this.ch = [...Array(ch)].map(() => new Float32Array(len)); }
+  getChannelData(c) { return this.ch[c]; } }
+class FakeAudioContext {
+  constructor() { __audio.created++; this.state = 'running'; this.currentTime = 0; this.destination = {}; }
+  resume() { this.state = 'running'; __audio.states.push('resume'); return Promise.resolve(); }
+  suspend() { this.state = 'suspended'; __audio.states.push('suspend'); return Promise.resolve(); }
+  createBuffer(ch, len, sr) { return new FakeBuffer(ch, len, sr); }
+  createDynamicsCompressor() { return { connect() {} }; }
+  createGain() { return { gain: { value: 1 }, connect() {} }; }
+  createBufferSource() {
+    const s = { buffer: null, connect(g) { s.g = g; },
+      start(t) { __audio.starts.push({ tag: s.buffer.getChannelData(0)[0], len: s.buffer.length, at: t, gain: s.g.gain.value }); } };
+    return s;
+  }
+  decodeAudioData(data) {
+    const b = new FakeBuffer(1, 2000, 1000), d = b.getChannelData(0);
+    d.fill(0.5, 1, 100);
+    d[0] = new Uint8Array(data).reduce((a, x) => a + x, 0);
+    return Promise.resolve(b);
+  }
+}
+window.AudioContext = FakeAudioContext;
+window.webkitAudioContext = FakeAudioContext;
+"""
+SOUND_TAGS = {sum(f.read_bytes()): f.stem for f in (APP_DIR / "sounds").glob("*.mp3")}
 # ヘッドレスChromeは本物のプッシュ購読ができない（外部通信が必要）ため、購読処理だけ偽物にする
 FAKE_PUSH = """
 PushManager.prototype.getSubscription = async () => null;
@@ -4336,7 +4367,7 @@ class PwaTest(unittest.TestCase):
     def test_settings_daily_items_then_system_screen(self):
         page = self.clock_page(10, 0, "#settings")
         cards = page.eval_on_selector_all("#view-settings .card h2", "els => els.map(e => e.textContent)")
-        self.assertEqual(cards, ["キィニチの話し方", "声掛けの通知", "1日の輪の色", "週次コメント", "キィニチの一言", "立ち絵"])  # 日常の設定だけ（毎日の時刻は予定の画面へ。D-060 ⑭。立ち絵は D-066。話し方は D-082）
+        self.assertEqual(cards, ["キィニチの話し方", "声掛けの通知", "効果音", "1日の輪の色", "週次コメント", "キィニチの一言", "立ち絵"])  # 日常の設定だけ（毎日の時刻は予定の画面へ。D-060 ⑭。立ち絵は D-066。話し方は D-082。効果音は D-139）
         self.assertNotIn("移りました", page.text_content("#view-settings"))  # 移したときのお知らせは消した（D-064 ⑨）
         link = page.eval_on_selector("#view-settings .sub-link", "e => [e.textContent, e.getBoundingClientRect().top > document.querySelector('#view-settings .card:last-of-type').getBoundingClientRect().bottom]")
         self.assertEqual(link, ["仕様関連›", True])  # いちばん下
@@ -4832,6 +4863,188 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#bubble-text"), "ここ3日、昼の記録がない。食べているなら押しておけ。")  # 朝食はその日もう出した
         page = self.clock_page(13, 0)  # 3日続いていなければ時間帯の一言
         self.assertIn(page.text_content("#bubble-text"), self.idle_lines("day"))
+
+    # ---------- 効果音（R8。D-139） ----------
+    def played(self, page):
+        """鳴らした音のファイル名（拡張子なし）を順に"""
+        return [SOUND_TAGS.get(round(x["tag"]), "?") for x in page.evaluate("__audio.starts")]
+
+    def wait_played(self, page, n):
+        page.wait_for_function("(n) => __audio.starts.length >= n", arg=n, timeout=3_000)
+        page.wait_for_timeout(120)  # 余計に鳴っていないかも見る。続けて押すときは同じ音の間（80ms）をあける
+
+    def sound_prefs(self, sound):
+        return "localStorage.setItem('db.prefs', JSON.stringify({ sound: %s }));" % json.dumps(sound)
+
+    def test_sound_record_and_undo_on_home(self):
+        """ホームの記録ボタンは決定の音、知らせの「取り消す」はきゅうすを開ける音。最初に触れたときに音の出口を1つ作り、消音モードに従う（ambient）。
+        後ろの無音は切る。音ごとの大きさ×設定の大きさ（中）"""
+        page = self.clock_page(7, 12, init_script=FAKE_AUDIO)
+        self.assertEqual(page.evaluate("__audio.created"), 0)  # 開いただけでは作らない（鳴らさない）
+        page.click(".act[data-record=wake]")
+        self.wait_played(page, 1)
+        page.click("#toast .undo")
+        self.wait_played(page, 2)
+        self.assertEqual(self.played(page), ["decide50", "kyusu_open"])
+        self.assertEqual(page.evaluate("Sound.history.slice()"), ["decide", "open"])
+        self.assertEqual(page.evaluate("__audio.created"), 1)
+        self.assertEqual(page.evaluate("navigator.audioSession.type"), "ambient")
+        starts = page.evaluate("__audio.starts")
+        self.assertEqual([x["len"] for x in starts], [119, 119])  # 2秒 → 0.119秒
+        self.assertEqual([round(x["gain"], 3) for x in starts], [0.6, 0.84])  # 決定 1×0.6、開ける 1.4×0.6
+        # 記録済みのボタンをもう一度押しても、新しく記録しないので鳴らさない
+        page.click(".act[data-record=wake]")
+        self.wait_played(page, 3)
+        page.click(".act[data-record=wake]")
+        page.wait_for_timeout(200)
+        self.assertEqual(len(page.evaluate("__audio.starts")), 3)
+
+    def test_sound_off_plays_nothing(self):
+        """効果音をオフにしていると、押しても音の出口を作らず、何も鳴らさない"""
+        page = self.clock_page(7, 12, init_script=FAKE_AUDIO + self.sound_prefs({"on": False, "select": True, "volume": "mid"}))
+        page.click(".act[data-record=wake]")
+        page.click("#toast .undo")
+        page.evaluate("location.hash = '#settings'")
+        page.wait_for_selector("#view-settings", state="visible")
+        page.click("#pref-weekly")
+        self.assertEqual(page.evaluate("Sound.play('decide')"), False)
+        page.wait_for_timeout(300)
+        self.assertEqual(page.evaluate("[__audio.created, __audio.starts.length, Sound.history.length]"), [0, 0, 0])
+
+    def test_sound_settings_switches_and_volume(self):
+        """設定：効果音・選ぶときの音・大きさ（はじめはオン・オン・中）。スイッチと帯は財布の音。選ぶときの音をオフにすると財布と目盛りの音だけ止まる"""
+        page = self.clock_page(10, 0, "#settings", init_script=FAKE_AUDIO)
+        page.wait_for_selector("#view-settings", state="visible")
+        aria = lambda sel: page.get_attribute(sel, "aria-checked")
+        self.assertEqual([aria("#pref-sound"), aria("#pref-sound-select")], ["true", "true"])
+        self.assertEqual(page.eval_on_selector_all("#view-settings [data-volume]", "els => els.map((e) => e.getAttribute('aria-pressed'))"), ["false", "true", "false"])
+        page.click("#pref-weekly")  # 設定のスイッチ
+        self.wait_played(page, 1)
+        page.click("#view-settings [data-volume=high]")  # 帯で選ぶ。選んだ大きさで鳴る
+        self.wait_played(page, 2)
+        page.click("#call-list .call-modes [data-call=late]")  # 声掛けの表の帯
+        self.wait_played(page, 3)
+        self.assertEqual(self.played(page), ["saifu_close"] * 3)
+        self.assertEqual([round(x["gain"], 3) for x in page.evaluate("__audio.starts")], [1.5, 2.25, 2.25])  # 2.5×0.6、2.5×0.9
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["sound"], {"on": True, "select": True, "volume": "high"})
+        # 選ぶときの音をオフ：スイッチ・帯・目盛りは鳴らない。ほかの音は鳴る
+        page.click("#pref-sound-select")
+        page.click("#pref-weekly")
+        page.wait_for_timeout(200)
+        self.assertEqual(len(page.evaluate("__audio.starts")), 3)
+        self.assertEqual(page.evaluate("[Sound.play('tick'), Sound.play('select'), Sound.play('cursor')]"), [False, False, True])
+        # 効果音をオフ：オンに戻したときに選ぶときの音がオンなら、そのスイッチの音が鳴る
+        page.click("#pref-sound-select")
+        self.wait_played(page, 5)
+        page.click("#pref-sound")
+        page.wait_for_timeout(200)
+        self.assertEqual(len(page.evaluate("__audio.starts")), 5)
+        self.assertEqual(aria("#pref-sound"), "false")
+        page.click("#pref-sound")
+        self.wait_played(page, 6)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["sound"], {"on": True, "select": True, "volume": "high"})
+
+    def test_sound_tasks(self):
+        """タスク：追加の保存＝決定、完了＝閉める、削除＝開ける。ミニタスクの欄を開ける＝開ける・閉じる＝閉める、ミニタスクの完了＝閉める。フォームの帯＝財布"""
+        tasks = [{"id": "a", "title": "資料", "due": None, "done": False, "createdAt": 1,
+                  "subtasks": [{"id": "s", "title": "下書き", "done": False}, {"id": "t", "title": "確認", "done": False}]}]
+        page = self.clock_page(10, 0, "#tasks", init_script=FAKE_AUDIO + "localStorage.setItem('db.tasks', %s);" % json.dumps(json.dumps(tasks)))
+        page.wait_for_selector("#view-tasks", state="visible")
+        page.click("#task-list li[data-id=a] .sub-bar")
+        self.wait_played(page, 1)
+        page.click("#task-list li[data-id=a] .sub-row[data-sub=s] .sub-check")
+        self.wait_played(page, 2)
+        page.click("#task-list li[data-id=a] .sub-bar")
+        self.wait_played(page, 3)
+        page.click(ADD_NONE)
+        page.fill("#task-title", "掃除")
+        page.click("#task-form .prio-chips .chip[data-priority=high]")
+        self.wait_played(page, 4)
+        page.click("#task-submit")
+        self.wait_played(page, 5)
+        page.click("#task-list .task-item[data-id=a] .task-done-btn")
+        self.wait_played(page, 6)
+        new_id = [t["id"] for t in json.loads(page.evaluate("localStorage.getItem('db.tasks')")) if t["title"] == "掃除"][0]
+        page.click(f"#task-list li[data-id='{new_id}'] .task-main")
+        page.click("#task-act-delete")
+        page.click("#confirm-ok")
+        self.wait_played(page, 7)
+        self.assertEqual(self.played(page), ["kyusu_open", "kyusu_close", "kyusu_close", "saifu_close", "decide50", "kyusu_close", "kyusu_open"])
+
+    def test_sound_report_first_save_then_update(self):
+        """日報：その日の初めての保存＝閉める、更新（2回目から）＝決定"""
+        page = self.clock_page(21, 0, "#report", init_script=FAKE_AUDIO)
+        page.wait_for_selector("#view-report", state="visible")
+        page.fill("#report-done", "資料を送った")
+        page.click("#report-save")
+        self.wait_played(page, 1)
+        page.click("#report-save")
+        self.wait_played(page, 2)
+        self.assertEqual(self.played(page), ["kyusu_close", "decide50"])
+
+    def test_sound_timer_start_stop_and_finish(self):
+        """タイマー：開始・停止＝カーソル。開いて見ている間に終わったら、少し間をあけて3回。閉じている間に終わって、あとで開いたときは鳴らさない"""
+        page = self.clock_page(10, 0, "#timer", init_script=FAKE_AUDIO)
+        page.wait_for_selector("#view-timer", state="visible")
+        page.click("#timer-list li[data-id=work] .task-main")
+        self.wait_played(page, 1)
+        page.click("#timer-stop")
+        self.wait_played(page, 2)
+        page.click("#timer-list li[data-id=brush] .task-main")
+        self.wait_played(page, 3)
+        page.clock.run_for(3 * 60_000 + 500)
+        self.assertTrue(page.is_visible("#timer-done"))
+        self.wait_played(page, 6)
+        self.assertEqual(self.played(page), ["cursor9"] * 6)
+        self.assertEqual(page.evaluate("Sound.history.slice()"), ["cursor", "cursor", "cursor", "alarm"])
+        self.assertEqual([x["at"] for x in page.evaluate("__audio.starts")][3:], [0, 0.25, 0.5])
+        end = int(datetime(2026, 11, 9, 9, 57, 0).timestamp() * 1000)
+        state = {"custom": [], "running": {"name": "入浴", "minutes": 20, "kind": "bath", "endAt": end, "line": 0, "text": "-", "notify": "ok"}}
+        page = self.clock_page(10, 0, "#timer", init_script=FAKE_AUDIO + "localStorage.setItem('db.timer', %s);" % json.dumps(json.dumps(state)))
+        page.wait_for_selector("#timer-done", state="visible")
+        page.wait_for_timeout(300)
+        self.assertEqual(page.evaluate("[__audio.created, Sound.history.length]"), [0, 0])
+
+    def test_sound_ring_hold_hour_tick_and_release(self):
+        """1日の輪：長押しで選んだ＝カーソル、つまみが1時間の目盛りをまたいだ＝カーソル（目盛り）、離して時間が変わった＝決定"""
+        page = self.clock_page(9, 0, "#schedule", day=30, init_script=FAKE_AUDIO)
+        page.click("#schedule-mode-day")
+        page.evaluate("Blocks.put({ id: 'x', date: '2026-11-30', start: '19:00', end: '20:00', kind: 'free', title: '自由時間' }); Schedule.refresh()")
+        page.evaluate("window.scrollTo(0, document.getElementById('day-ring').getBoundingClientRect().top + scrollY - 40)")
+        self.wait_played(page, 1)  # 「1日」の切り替えの帯
+        def at(h, m, rr=114):
+            return page.evaluate("""([h, m, rr]) => { const r = document.querySelector('#day-ring svg').getBoundingClientRect();
+              const a = ((h * 60 + m) / 1440) * 2 * Math.PI - Math.PI / 2, k = rr / 320 * r.width;
+              return [r.left + r.width / 2 + k * Math.cos(a), r.top + r.height / 2 + k * Math.sin(a)]; }""", [h, m, rr])
+        page.mouse.move(*at(19, 30))
+        page.mouse.down()
+        page.clock.run_for(500)
+        page.mouse.up()
+        self.wait_played(page, 2)
+        page.mouse.move(*at(19, 0))
+        page.mouse.down()
+        page.mouse.move(*at(18, 40), steps=3)
+        page.mouse.up()
+        self.wait_played(page, 4)
+        self.assertEqual(page.evaluate("Sound.history.slice()"), ["select", "cursor", "tick", "decide"])
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.blocks')"))[0]["start"], "18:40")
+
+    def test_sound_gap_and_sleep(self):
+        """同じ音は 80ms 以内に2回鳴らさない、目盛りは 120ms に1回。30秒鳴らなければ・画面が隠れたら止めておき、次に鳴らすとき起こす"""
+        page = self.clock_page(10, 0, init_script=FAKE_AUDIO)
+        page.clock.pause_at(datetime(2026, 11, 9, 10, 0, 5))
+        self.assertEqual(page.evaluate("[Sound.play('decide'), Sound.play('decide'), Sound.play('close'), Sound.play('nope')]"), [True, False, True, False])
+        page.clock.run_for(90)
+        self.assertEqual(page.evaluate("[Sound.play('decide'), Sound.play('tick')]"), [True, True])
+        page.clock.run_for(90)
+        self.assertEqual(page.evaluate("Sound.play('tick')"), False)
+        page.clock.run_for(40)
+        self.assertEqual(page.evaluate("Sound.play('tick')"), True)
+        page.clock.run_for(31_000)
+        self.assertEqual(page.evaluate("__audio.states.slice()"), ["suspend"])
+        page.evaluate("Sound.play('decide')")
+        page.evaluate("window.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange'))")
+        self.assertEqual(page.evaluate("__audio.states.slice()"), ["suspend", "resume", "suspend"])
 
     def test_sw_assets_all_exist_and_cover_app_files(self):
         sw = (APP_DIR / "sw.js").read_text(encoding="utf-8")

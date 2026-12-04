@@ -493,6 +493,26 @@
         <ul id="call-list" class="routine-list" aria-labelledby="call-head"></ul>
         <details class="more"><summary>詳しく</summary><p class="note">毎日の時刻の項目ごとの声掛けのほかに、仕事中に休憩なしで90分たったとき、就寝の1時間前に夕食・入浴・歯磨きが残っているとき、Google カレンダーの時刻のある予定の30分前に送ります。記録するか「今日はなし」にすると取り消します。毎日の時刻ごとの声掛けと休憩の声掛けは、通知を押すとアプリが開き、その場で押した時刻で記録します（取り消せます）。項目に合うセリフがまだないときは送りません。タイマーの通知はこの設定と別です。</p></details>
       </section>
+      <!-- 効果音（R8。D-139）。この端末に覚える -->
+      <section class="card">
+        <h2 id="sound-title">効果音</h2>
+        <div class="pref-row">
+          <span id="pref-sound-label">操作の音</span>
+          <button id="pref-sound" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="pref-sound-label">オン</button>
+        </div>
+        <div class="pref-row">
+          <span id="pref-sound-select-label">選ぶときの音</span>
+          <button id="pref-sound-select" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="pref-sound-select-label">オン</button>
+        </div>
+        <span class="form-label" id="sound-volume-label">大きさ</span>
+        <div class="schedule-modes sound-volume" role="group" aria-labelledby="sound-volume-label">
+          <button type="button" class="cut-btn quiet chip" data-volume="low" aria-pressed="false">小</button>
+          <button type="button" class="cut-btn quiet chip" data-volume="mid" aria-pressed="true">中</button>
+          <button type="button" class="cut-btn quiet chip" data-volume="high" aria-pressed="false">大</button>
+        </div>
+        <p class="note">記録・完了・削除などを押したときに短い音を鳴らします。iPhone が消音モードのときは鳴りません。</p>
+        <details class="more"><summary>詳しく</summary><p class="note">「選ぶときの音」をオフにすると、帯やスイッチで選んだときの音と、1日の輪のつまみが1時間の目盛りをまたいだときの音だけ鳴らなくなります。音の大きさは iPhone の音量ボタンにも従います。アプリを閉じているときの通知の音は iPhone の通知の設定のままです。この端末にだけ覚えます。音の素材：効果音ラボ。</p></details>
+      </section>
       <section class="card">
         <h2>1日の輪の色</h2>
         <ul id="ring-colors" class="routine-list"></ul>
@@ -807,6 +827,7 @@
   </dialog>
 
   <script src="util.js"></script>
+  <script src="sound.js"></script>
   <script src="dialogue.js"></script>
   <script src="ui.js"></script>
   <script src="routine.js"></script>

@@ -141,6 +141,7 @@ const Timer = (() => {
     state.done = null;
     state.cancelPending = false; // 同じキーの予約を上書きするので、前の取り消しは要らない
     if (!save(state)) return false; // 保存できなければ始めない（閉じると消えるタイマーになるため）
+    Sound.play('cursor'); // 開始（R8）
     toast.hide();
     reserve(state.running);
     render();
@@ -156,7 +157,7 @@ const Timer = (() => {
     if (!state.running) return;
     logRun(state.running, Date.now(), 'stopped');
     state.running = null;
-    save(state);
+    if (save(state)) Sound.play('cursor'); // 停止（R8）
     cancelReserve();
     render();
   }
@@ -170,6 +171,8 @@ const Timer = (() => {
   function settle(state, now) {
     let changed = false;
     if (state.running && now >= state.running.endAt) {
+      // アプリを開いて見ている間に時間になったときだけ、ぴっ・ぴっ・ぴっ（R8）。閉じている間に終わって、あとで開いたときは鳴らさない
+      if (document.visibilityState === 'visible' && now - state.running.endAt < 2000) Sound.play('alarm');
       logRun(state.running, state.running.endAt, 'done');
       state.done = { ...state.running, cleared: false };
       state.running = null;
@@ -290,6 +293,7 @@ const Timer = (() => {
     const [removed] = state.custom.splice(index, 1);
     if (!save(state)) return;
     render();
+    Sound.play('open'); // 削除（R8）
     toast.show(`「${removed.name}」を削除しました`, () => {
       const now = load();
       now.custom.splice(Math.min(index, now.custom.length), 0, removed);
@@ -338,7 +342,7 @@ const Timer = (() => {
     if (!editing || editing.custom) return;
     const state = load();
     delete state.builtin[editing.id];
-    if (!Store.write(KEY, state)) { $('timer-form-status').textContent = SAVE_FAILED; return; }
+    if (!Store.write(KEY, state)) { $('timer-form-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
     closeForm();
     render();
   });
@@ -358,7 +362,7 @@ const Timer = (() => {
     } else {
       state.custom.push({ id: newId(), name, minutes });
     }
-    if (!Store.write(KEY, state)) { $('timer-form-status').textContent = SAVE_FAILED; return; } // 入力を残したまま知らせる
+    if (!Store.write(KEY, state)) { $('timer-form-status').textContent = SAVE_FAILED; Sound.play('open'); return; } // 入力を残したまま知らせる
     closeForm();
     render();
   });

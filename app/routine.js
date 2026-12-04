@@ -181,7 +181,7 @@ Routine.prune();
   function update(fn) {
     const r = Routine.load();
     fn(r);
-    if (!Routine.save(r)) { $('routine-status').textContent = SAVE_FAILED; return false; }
+    if (!Routine.save(r)) { $('routine-status').textContent = SAVE_FAILED; Sound.play('open'); return false; }
     changed(`保存しました（${hm(new Date())}）`);
     return true;
   }
@@ -244,7 +244,7 @@ Routine.prune();
   }
   for (const b of document.querySelectorAll('#routine-view [data-rview]')) {
     b.addEventListener('click', () => {
-      if (!Prefs.set('routineView', b.dataset.rview)) { $('routine-status').textContent = SAVE_FAILED; return; }
+      if (!Prefs.set('routineView', b.dataset.rview)) { $('routine-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
       renderView();
       if (typeof Schedule !== 'undefined') Schedule.refresh();
     });
@@ -279,7 +279,7 @@ const RoutineDay = (() => {
     if (message) window.dispatchEvent(new CustomEvent('routineday', { detail: message }));
   }
   function apply(value) {
-    if (!Routine.setOverride(parseDay(target.day), target.id, value)) { $('routine-day-status').textContent = SAVE_FAILED; return; }
+    if (!Routine.setOverride(parseDay(target.day), target.id, value)) { $('routine-day-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
     const d = labelShort(parseDay(target.day));
     done(value === undefined ? `${d}の${target.title}を元に戻しました` : value === null ? `${d}の${target.title}をなしにしました` : `${d}の${target.title}を${value}にしました`);
   }

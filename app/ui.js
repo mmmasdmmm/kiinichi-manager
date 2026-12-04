@@ -29,6 +29,7 @@ function makeToast(el) {
     clearTimeout(timer);
   }
   function show(message, undo = null) {
+    if (message === SAVE_FAILED) Sound.play('open'); // 押した操作が保存できなかった（R8。知らせの帯が出ること自体では鳴らさない）
     undoAction = undo; // 前の知らせの操作はそのまま確定する
     const msg = document.createElement('span');
     msg.textContent = message;
@@ -41,7 +42,7 @@ function makeToast(el) {
       btn.addEventListener('click', () => {
         const fn = undoAction;
         hide();
-        if (fn) fn();
+        if (fn) { fn(); Sound.play('open'); } // 取り消したらきゅうすを開ける音（R8）
       });
       parts.push(btn);
     }
@@ -96,3 +97,11 @@ function onShow(view, render) {
   window.addEventListener('hashchange', () => { if (location.hash === '#' + view) render(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') render(); });
 }
+
+// 帯で選んだ・スイッチを切り替えたときの音（R8。D-139）。document で受けるので、それぞれの押したときの処理（設定の保存）のあとに鳴る。
+// 効果音をオンにしたときは鳴り、オフにしたときは鳴らない
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('button');
+  if (!b || b.disabled) return;
+  if (b.getAttribute('role') === 'switch' || b.closest('.seg, .schedule-modes, #routine-view')) Sound.play('select');
+});

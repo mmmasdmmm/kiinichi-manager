@@ -428,6 +428,10 @@ const Schedule = (() => {
     root.setPointerCapture(e.pointerId);
     const snap = (m) => Math.round(m / SNAP) * SNAP;
     const day0 = d0, day1 = d0 + 1440 * 60000;
+    // つまみが1時間の目盛りをまたいだら、ごく短い音（R8。120ms に1回まで）。動かしているのは始まり（移動・始まりのつまみ）か終わり
+    const edgeKey = mode === 'end' ? 'end' : 'start';
+    const hourOf = () => Math.floor((sel[edgeKey] - d0) / 3600000);
+    let hour = hourOf();
     const move = (ev) => {
       let m = minuteAt(root, ev, true);
       // 0時をまたいで回り込んだときは、近いほうに直す
@@ -444,6 +448,7 @@ const Schedule = (() => {
         sel.start = s; sel.end = s + len;
       }
       dragged = true;
+      if (hourOf() !== hour) { hour = hourOf(); Sound.play('tick'); }
       selSeg.setAttribute('d', arc((sel.start - d0) / 60000, (sel.end - d0) / 60000));
       for (const g of root.querySelectorAll('.ring-handle')) g.setAttribute('transform', handleAt(handleMin(g.dataset.drag, d0)));
       for (const line of root.querySelectorAll('.ring-edge')) edgeLine(line, (sel[line.dataset.edge] - d0) / 60000);
@@ -488,9 +493,11 @@ const Schedule = (() => {
       const when = (a, b) => (s.rt && !s.rt.end ? hm(new Date(a)) : span(a, b));
       $('routine-msg').textContent = `${s.rt ? `${labelShort(parseDay(s.date))}の${s.title}` : `「${s.title}」`}を ${when(s.orig.start, s.orig.end)} → ${when(s.start, s.end)} にしました`;
       ok = true;
+      Sound.play('decide'); // 離して時間が変わった（R8）
     } catch (err) {
       $('routine-msg').className = 'status ng';
       $('routine-msg').textContent = err.message;
+      Sound.play('open'); // 保存できなかった（R8）
       s.start = s.orig.start; s.end = s.orig.end;
     }
     saving = false;
@@ -648,7 +655,7 @@ const Schedule = (() => {
       if (min === null) return;
       const hit = hitAt(min);
       if (!hit || (hit.kind === 'event' && !(hit.ref && hit.ref.editable))) return; // 動かせない予定は選ばない
-      press = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { press = null; dragged = true; select(hit, date); }, LONG_PRESS) };
+      press = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { press = null; dragged = true; select(hit, date); Sound.play('cursor'); }, LONG_PRESS) }; // 長押しで選んだ（R8）
     });
     root.addEventListener('pointermove', (e) => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) endPress(); });
     for (const type of ['pointerup', 'pointercancel', 'pointerleave']) root.addEventListener(type, endPress);
@@ -786,7 +793,8 @@ const Schedule = (() => {
       window.dispatchEvent(new Event('blockschange'));
     }
     $('slot-delete').addEventListener('click', () => {
-      if (!editing || !Blocks.remove(editing.id)) { $('slot-status').textContent = SAVE_FAILED; return; }
+      if (!editing || !Blocks.remove(editing.id)) { $('slot-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+      Sound.play('open'); // 削除（R8）
       done(`「${editing.title}」を消しました`);
     });
     $('slot-form').addEventListener('submit', (e) => {
@@ -812,14 +820,15 @@ const Schedule = (() => {
         const name = $('slot-task-new').value.trim();
         tid = name ? Tasks.addFor(name, date, minutes) : taskId && Tasks.place(taskId, date, minutes);
         if (!name && !taskId) { $('slot-status').textContent = 'タスクを選ぶか、新しく作ってください'; return; }
-        if (!tid) { $('slot-status').textContent = SAVE_FAILED; return; }
+        if (!tid) { $('slot-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
         title = (Tasks.load().find((t) => t.id === tid) || {}).title || name;
       } else if (kind === 'other') {
         title = $('slot-name').value.trim();
         if (!title) { $('slot-status').textContent = '名前を入れてください'; return; }
       }
       const saved = Blocks.put({ ...(editing ? { id: editing.id } : {}), date, start, end, kind, title, taskId: tid, color: kind === 'other' ? color : null });
-      if (!saved) { $('slot-status').textContent = SAVE_FAILED; return; }
+      if (!saved) { $('slot-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+      Sound.play('decide'); // 輪にタスク・自由時間・そのほかを置いた（R8）
       done(`${labelShort(day)} ${start}〜${end} に「${title}」を入れました`);
     });
     return { open };
@@ -919,12 +928,14 @@ const Schedule = (() => {
     $('event-form-status').textContent = '保存しています…';
     try {
       await Calendar.change(action, data);
+      if (action === 'remove') Sound.play('open'); // 予定の削除（R8）
       closeForm();
       $('event-status').textContent = done;
       render(new Date(), true);
     } catch (e) {
       $('event-form-status').className = 'status ng';
       $('event-form-status').textContent = e.message;
+      Sound.play('open'); // 保存・削除できなかった（R8）
     } finally {
       $('event-save').disabled = false;
       $('event-delete').disabled = false;

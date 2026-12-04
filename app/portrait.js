@@ -418,14 +418,14 @@ const Portrait = (() => {
       if (!draft) return;
       // 画像を選び直したときだけ画像を保存する（位置と大きさだけ変えたときは、保存済みの画像に触らない）
       if (draft.fresh) {
-        try { await putBlob(draft.blob); } catch (err) { $('portrait-editor-status').textContent = SAVE_FAILED; return; }
+        try { await putBlob(draft.blob); } catch (err) { $('portrait-editor-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
       }
       const r = (v) => Math.round(v * 10) / 10;
       const ok = Store.write(DB.portrait, {
         w: draft.w, h: draft.h, alpha: draft.alpha, scale: r(draft.scale), x: r(draft.x), y: r(draft.y), ui: Math.round(draft.ui), at: Date.now(),
         spots: Object.fromEntries(Object.entries(draft.spots).map(([k, list]) => [k, list.map((s) => ({ x: Math.round(s.x * 1000) / 1000, y: Math.round(s.y * 1000) / 1000, r: s.r }))])),
       });
-      if (!ok) { $('portrait-editor-status').textContent = SAVE_FAILED; return; }
+      if (!ok) { $('portrait-editor-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
       endEdit();
       renderSettings();
       renderHome();

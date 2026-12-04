@@ -168,12 +168,15 @@ const Report = (() => {
     }
     const key = shownDate || reportDate(now); // 画面に出している日付の日報として保存する（4時をまたいで開いていても食い違わない）
     const all = load();
+    const first = !(all[key] && all[key].savedAt); // 「保存する」なら初めての保存、「更新する」なら2回目以降（ボタンの文字と同じ決め方）
     all[key] = { ...entry, savedAt: now.getTime() };
     if (!save(all)) {
       $('report-status').textContent = '保存できませんでした。もう一度押してください';
       $('report-status').className = 'status ng';
+      Sound.play('open');
       return;
     }
+    Sound.play(first ? 'close' : 'decide'); // その日の締めくくりはきゅうすのふたを閉める音、更新は決定の音（R8）
     Store.remove(DRAFT_KEY);
     $('report-status').textContent = `保存済み（${hm(now)}）`;
     $('report-status').className = 'status ok';
@@ -332,7 +335,8 @@ const Report = (() => {
     const edits = w.reply ? (w.reply.edits || 0) + 1 : 0;
     if (w.reply && (w.reply.edits || 0) >= REPLY_EDITS) return;
     all[replyWeek] = { ...w, reply: { text, at: Date.now(), edits } };
-    if (!Store.write(DB.weekly, all)) { $('weekly-reply-status').textContent = SAVE_FAILED; return; }
+    if (!Store.write(DB.weekly, all)) { $('weekly-reply-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+    Sound.play('decide'); // 返事を送った（R8）
     $('weekly-reply-form').hidden = true;
     renderReply(replyWeek, all[replyWeek].reply);
     // 定型の短い受け答え（LLM は使わない）

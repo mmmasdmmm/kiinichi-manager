@@ -480,7 +480,7 @@ function renderDock(now = new Date(), force = false) {
     btn.dataset.record = k.id;
     btn.dataset.label = k.label;
     fillAct(btn, k, stats[i]);
-    btn.addEventListener('click', () => pressRecord(k.id));
+    btn.addEventListener('click', () => { if (pressRecord(k.id)) Sound.play('decide'); }); // 通知から開いて記録したときは鳴らさない（R8）
     return btn;
   }));
   if (focused) { const b = box.querySelector(`[data-record="${focused}"]`); if (b) b.focus(); }
@@ -568,6 +568,7 @@ for (const b of document.querySelectorAll('#bubble-mood [data-mood]')) {
   b.addEventListener('click', () => {
     const now = new Date();
     if (!Report.setMoodFor(b.dataset.mood, now)) { homeToast.show(SAVE_FAILED); return; }
+    Sound.play('decide');
     if (!offerPostpone(now)) showLine(b.dataset.mood === 'tired' ? 'work_end_mood.tired' : 'work_end_mood.ok');
   });
 }
@@ -581,11 +582,12 @@ function pressRecord(kind) {
   const k = kindOf(kind);
   if (!k.repeat && Records.status(kind, Records.day()).state === 'done') { // 記録済み：新しい記録はせず、取り消しを出し直す（セリフは変えない）
     showRecordToast({ kind });
-    return;
+    return false;
   }
   const prevLine = document.getElementById('bubble-text').textContent;
-  if (!recordNow(kind)) { homeToast.show(SAVE_FAILED); return; } // 保存できなければ記録済みにしない
+  if (!recordNow(kind)) { homeToast.show(SAVE_FAILED); return false; } // 保存できなければ記録済みにしない
   showRecordToast({ kind, prevLine, reactionLine: document.getElementById('bubble-text').textContent });
+  return true;
 }
 
 // ---------- ほかの記録（「…」から開く一覧。D-046） ----------
@@ -600,7 +602,7 @@ function sheetButton(text, onClick, extra = '') {
 }
 function sheetAct(fn) {
   return () => {
-    if (!fn()) { setSheetStatus(SAVE_FAILED); return; }
+    if (!fn()) { setSheetStatus(SAVE_FAILED); Sound.play('open'); return; }
     setSheetStatus('');
     applyRecords();
   };
@@ -632,7 +634,7 @@ function saveManual(k, input) {
   if (!ROUTINE_TIME.test(time)) { setSheetStatus('時刻を入れてください'); input.focus(); return; }
   if (routineMinutes(time) > logicalMinutes(now)) { setSheetStatus('これから先の時刻は入れられません'); input.focus(); return; }
   if (Records.manualUsed(k.id, Records.day(now))) return;
-  if (!Records.setManual(k.id, time, now)) { setSheetStatus(SAVE_FAILED); return; }
+  if (!Records.setManual(k.id, time, now)) { setSheetStatus(SAVE_FAILED); Sound.play('open'); return; }
   applyRecords(now); // 一覧（手で入れたあとの形）とホームの記録ボタンを描き直す。キィニチは何も言わない（あとから入れることが多いため）
   setSheetStatus(`「${k.label}」を ${time} で入れました`, true);
 }
@@ -866,6 +868,19 @@ document.getElementById('pref-weekly').addEventListener('click', () => {
   setSwitch('pref-weekly', Prefs.get('weekly'));
 });
 setSwitch('pref-weekly', Prefs.get('weekly'));
+// 効果音（R8。D-139）：操作の音・選ぶときの音のオン・オフと大きさ
+function applySound() {
+  const s = Sound.settings();
+  setSwitch('pref-sound', s.on);
+  setSwitch('pref-sound-select', s.select);
+  for (const b of document.querySelectorAll('#view-settings [data-volume]')) b.setAttribute('aria-pressed', String(b.dataset.volume === s.volume));
+}
+document.getElementById('pref-sound').addEventListener('click', () => { Sound.set('on', !Sound.settings().on); applySound(); });
+document.getElementById('pref-sound-select').addEventListener('click', () => { Sound.set('select', !Sound.settings().select); applySound(); });
+for (const b of document.querySelectorAll('#view-settings [data-volume]')) {
+  b.addEventListener('click', () => { Sound.set('volume', b.dataset.volume); applySound(); });
+}
+applySound();
 // キィニチの話し方（D-082）。変えたら声掛けの通知の文も選び直す（notify.js が tonechange を聞く）
 const TONE_NOTES = {
   client: 'あなたは仕事を頼んだ依頼人です。無愛想ですが礼儀正しく、仕事は確実です（はじめはこれ）。',

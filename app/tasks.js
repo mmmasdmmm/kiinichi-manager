@@ -205,6 +205,7 @@ const Tasks = (() => {
       subOpen = open ? null : task.id; // 開くとほかの親はたたむ
       subFormAt = null; subDoneShown = null;
       const ul = bar.nextElementSibling;
+      Sound.play(open ? 'close' : 'open'); // ミニタスクの欄を開ける・閉める（R8）
       if (open && ul && ul.classList.contains('sub-list')) { // たたむ：高さを縮めてから描き直す（D-136）
         bar.setAttribute('aria-expanded', 'false');
         foldHeight(ul, false).then(() => { if (subOpen !== task.id) render(); });
@@ -450,6 +451,7 @@ const Tasks = (() => {
     // 親を完了にしたら、残りのミニタスクも済んだ扱い（D-070）
     const before = update(id, (t) => { t.done = true; t.doneAt = at; t.subtasks = t.subtasks.map((x) => (x.done ? x : { ...x, done: true, doneAt: at })); }, { later: true });
     if (!before) return;
+    Sound.play('close'); // 完了はきゅうすのふたを閉める音（R8）
     showCheck(id);
     say.react('task_done.default'); // 区切りのよい操作への短い反応（D-059）
     if (before.toReport) Report.addDone(before.title, new Date(at)); // 日報の「できたこと」に足す（D-059）
@@ -466,6 +468,7 @@ const Tasks = (() => {
     if (removed.routineId) for (const t of list) if (t.routineId === removed.routineId) { t.repeat = []; t.routineId = null; }
     if (!save(list)) return;
     render();
+    Sound.play('open'); // 削除はきゅうすのふたを開ける音（R8）
     toast.show(`「${removed.title}」を削除しました`, () => {
       const now = load();
       now.splice(Math.min(index, now.length), 0, removed);
@@ -483,6 +486,7 @@ const Tasks = (() => {
       sub.doneAt = sub.done ? Date.now() : null;
       nowDone = sub.done;
     });
+    if (before && nowDone) Sound.play('close'); // ミニタスクの完了（R8）
     if (!before || !nowDone || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const box = document.querySelector(`#task-list .task-item[data-id="${id}"] .sub-row[data-sub="${subId}"] .task-check`);
     if (box) box.classList.add('check-enter');
@@ -681,8 +685,10 @@ const Tasks = (() => {
     const extra = newExtra.get();
     if (!add(title.slice(0, 100), chosenDue, toReport, chosenPriority, newSubs.get(), extra.estimate, extra.plan, newRepeat.get())) { // 入力を残したまま知らせる
       $('task-form-status').textContent = SAVE_FAILED;
+      Sound.play('open');
       return;
     }
+    Sound.play('decide'); // 追加できた（R8）
     closeForm();
   });
 
@@ -787,7 +793,8 @@ const Tasks = (() => {
       t.toReport = editReport;
       t.subtasks = subs;
     });
-    if (!ok) { $('task-edit-status').textContent = SAVE_FAILED; return; }
+    if (!ok) { $('task-edit-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+    Sound.play('decide'); // 編集を保存できた（R8）
     $('task-edit').close();
   });
 
