@@ -1,0 +1,2418 @@
+{
+ "home": [
+  {
+   "id": "summary-entry",
+   "label": "週次サマリー",
+   "text": "",
+   "cls": "icon-btn summary-entry",
+   "tag": "a",
+   "role": "",
+   "sound": [],
+   "hash": "#summary"
+  },
+  {
+   "id": "",
+   "label": "設定",
+   "text": "",
+   "cls": "icon-btn",
+   "tag": "a",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "✓ 起きた 07:05",
+   "cls": "act done",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "✓ 朝食 07:40",
+   "cls": "act done",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "仕事開始",
+   "cls": "act primary",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "decide"
+   ],
+   "hash": "#home"
+  },
+  {
+   "id": "records-more",
+   "label": "ほかの記録",
+   "text": "…",
+   "cls": "cut-btn quiet act-more",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  }
+ ],
+ "records-sheet": [
+  {
+   "id": "records-sheet-edit",
+   "label": "時刻を手で入れる",
+   "text": "",
+   "cls": "sheet-edit",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "records-sheet-close",
+   "label": "",
+   "text": "閉じる",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "取り消す",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "取り消す",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "今日はなし",
+   "cls": "cut-btn quiet chip skip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "記録",
+   "cls": "cut-btn quiet chip rec",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "今日はなし",
+   "cls": "cut-btn quiet chip skip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "記録",
+   "cls": "cut-btn quiet chip rec",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "今日はなし",
+   "cls": "cut-btn quiet chip skip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "記録",
+   "cls": "cut-btn quiet chip rec",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "今日はなし",
+   "cls": "cut-btn quiet chip skip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "記録",
+   "cls": "cut-btn quiet chip rec",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "今日はなし",
+   "cls": "cut-btn quiet chip skip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "記録",
+   "cls": "cut-btn quiet chip rec",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "今日はなし",
+   "cls": "cut-btn quiet chip skip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "記録",
+   "cls": "cut-btn quiet chip rec",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "今日はなし",
+   "cls": "cut-btn quiet chip skip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "記録",
+   "cls": "cut-btn quiet chip rec",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "今日はなし",
+   "cls": "cut-btn quiet chip skip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "記録",
+   "cls": "cut-btn quiet chip rec",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  }
+ ],
+ "schedule-day": [
+  {
+   "id": "schedule-mode-day",
+   "label": "",
+   "text": "1日",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#schedule"
+  },
+  {
+   "id": "schedule-mode-month",
+   "label": "",
+   "text": "月",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#schedule"
+  },
+  {
+   "id": "routine-open",
+   "label": "毎日の時刻",
+   "text": "",
+   "cls": "icon-chip routine-open",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "event-add-open",
+   "label": "予定を足す",
+   "text": "",
+   "cls": "icon-chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "day-prev",
+   "label": "前の日",
+   "text": "‹",
+   "cls": "cal-nav",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "day-next",
+   "label": "次の日",
+   "text": "›",
+   "cls": "cal-nav",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "day-today",
+   "label": "",
+   "text": "今日",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "毎日 毎日の時刻 8件 07:00〜23:30 ▾",
+   "cls": "routine-summary-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "「歯医者」を直す",
+   "text": "",
+   "cls": "event-edit",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "「チーム定例」を直す",
+   "text": "",
+   "cls": "event-edit",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  }
+ ],
+ "schedule-month": [
+  {
+   "id": "schedule-mode-day",
+   "label": "",
+   "text": "1日",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#schedule"
+  },
+  {
+   "id": "schedule-mode-month",
+   "label": "",
+   "text": "月",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#schedule"
+  },
+  {
+   "id": "routine-open",
+   "label": "毎日の時刻",
+   "text": "",
+   "cls": "icon-chip routine-open",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "event-add-open",
+   "label": "予定を足す",
+   "text": "",
+   "cls": "icon-chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "cal-prev",
+   "label": "前の月",
+   "text": "‹",
+   "cls": "cal-nav",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "cal-next",
+   "label": "次の月",
+   "text": "›",
+   "cls": "cal-nav",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "cal-today",
+   "label": "",
+   "text": "今日",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "11月29日(日) 予定0件",
+   "text": "29",
+   "cls": "cal-cell out",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "11月30日(月) 予定0件",
+   "text": "30",
+   "cls": "cal-cell out",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月1日(火) 予定0件",
+   "text": "1",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月2日(水) 予定0件 タスク1件",
+   "text": "2 □ 請求書を送る",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "今日 12月3日(木) 予定2件 タスク1件",
+   "text": "3 歯医者 チーム定例 +1",
+   "cls": "cal-cell today",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月4日(金) 予定0件 タスク1件",
+   "text": "4 □ 歯医者の予約",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月5日(土) 予定0件 タスク1件",
+   "text": "5 □ 本棚の整理",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月6日(日) 予定0件",
+   "text": "6",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月7日(月) 予定0件",
+   "text": "7",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月8日(火) 予定0件 タスク1件",
+   "text": "8 □ プレゼン資料",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月9日(水) 予定0件",
+   "text": "9",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月10日(木) 予定0件",
+   "text": "10",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月11日(金) 予定0件",
+   "text": "11",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月12日(土) 予定0件",
+   "text": "12",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月13日(日) 予定0件",
+   "text": "13",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月14日(月) 予定0件",
+   "text": "14",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月15日(火) 予定0件",
+   "text": "15",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月16日(水) 予定0件",
+   "text": "16",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月17日(木) 予定0件",
+   "text": "17",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月18日(金) 予定0件",
+   "text": "18",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月19日(土) 予定0件",
+   "text": "19",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月20日(日) 予定0件 タスク1件",
+   "text": "20 □ 引っ越しの準備",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月21日(月) 予定0件",
+   "text": "21",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月22日(火) 予定0件",
+   "text": "22",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月23日(水) 予定0件",
+   "text": "23",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月24日(木) 予定0件",
+   "text": "24",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月25日(金) 予定0件",
+   "text": "25",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月26日(土) 予定0件",
+   "text": "26",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月27日(日) 予定0件",
+   "text": "27",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月28日(月) 予定0件",
+   "text": "28",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月29日(火) 予定0件",
+   "text": "29",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月30日(水) 予定0件",
+   "text": "30",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "12月31日(木) 予定0件",
+   "text": "31",
+   "cls": "cal-cell",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "1月1日(金) 予定0件",
+   "text": "1",
+   "cls": "cal-cell out",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "1月2日(土) 予定0件",
+   "text": "2",
+   "cls": "cal-cell out",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "「歯医者」を直す",
+   "text": "",
+   "cls": "event-edit",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "「チーム定例」を直す",
+   "text": "",
+   "cls": "event-edit",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  }
+ ],
+ "routine-panel": [
+  {
+   "id": "routine-mode-weekday",
+   "label": "",
+   "text": "平日",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#schedule"
+  },
+  {
+   "id": "routine-mode-holiday",
+   "label": "",
+   "text": "休日",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "平日の起床をなしにする",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "平日の朝食をなしにする",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "平日の仕事開始をなしにする",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "平日の昼食をなしにする",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "平日の仕事終わりをなしにする",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "平日の夕食をなしにする",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "平日の入浴をなしにする",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "平日の就寝をなしにする",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "日曜日を休日にする",
+   "text": "日",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "月曜日を休日にする",
+   "text": "月",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "火曜日を休日にする",
+   "text": "火",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "水曜日を休日にする",
+   "text": "水",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "木曜日を休日にする",
+   "text": "木",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "金曜日を休日にする",
+   "text": "金",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "土曜日を休日にする",
+   "text": "土",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "routine-public",
+   "label": "",
+   "text": "オン",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "switch",
+   "sound": [
+    "select"
+   ],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "すべて",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "まとめる",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "出さない",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#schedule"
+  }
+ ],
+ "event-form": [
+  {
+   "id": "event-allday",
+   "label": "",
+   "text": "オフ",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "switch",
+   "sound": [
+    "select"
+   ],
+   "hash": "#schedule"
+  },
+  {
+   "id": "event-cancel",
+   "label": "",
+   "text": "やめる",
+   "cls": "cut-btn quiet",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "event-save",
+   "label": "",
+   "text": "保存",
+   "cls": "cut-btn primary",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "",
+   "label": "優先度 高、2件。たたむ",
+   "text": "▲ 高（2） ▾",
+   "cls": "prio-tag",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "集中が必要（優先度 高）のタスクを追加",
+   "text": "＋",
+   "cls": "add-plus",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "請求書を送る 期限切れ（12/2(水)）",
+   "cls": "task-main",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "「請求書を送る」を完了にする",
+   "text": "",
+   "cls": "task-done-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "close"
+   ],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "企画書を仕上げる 12/5(土)まで ・ 今日やる",
+   "cls": "task-main",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "「企画書を仕上げる」を完了にする",
+   "text": "",
+   "cls": "task-done-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "close"
+   ],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "ミニタスク 5個中 2個 済み。開く",
+   "text": "2/5 ▾",
+   "cls": "sub-bar",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "open"
+   ],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "優先度 中、3件。たたむ",
+   "text": "● 中（3） ▾",
+   "cls": "prio-tag",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "通常の作業（優先度 中）のタスクを追加",
+   "text": "＋",
+   "cls": "add-plus",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "歯医者の予約 明日まで",
+   "cls": "task-main",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "「歯医者の予約」を完了にする",
+   "text": "",
+   "cls": "task-done-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "close"
+   ],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "プレゼン資料 12/10(木)まで ・ 12/8(火)にやる",
+   "cls": "task-main",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "「プレゼン資料」を完了にする",
+   "text": "",
+   "cls": "task-done-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "close"
+   ],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "ミニタスク 4個中 0個 済み。開く",
+   "text": "0/4 ▾",
+   "cls": "sub-bar",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "open"
+   ],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "引っ越しの準備 12/20(日)まで",
+   "cls": "task-main",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "「引っ越しの準備」を完了にする",
+   "text": "",
+   "cls": "task-done-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "close"
+   ],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "ミニタスク 8個中 3個 済み。開く",
+   "text": "3/8 ▾",
+   "cls": "sub-bar",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "open"
+   ],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "優先度 低、2件。たたむ",
+   "text": "▼ 低（2） ▾",
+   "cls": "prio-tag",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "簡単な作業（優先度 低）のタスクを追加",
+   "text": "＋",
+   "cls": "add-plus",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "本棚の整理 12/5(土)にやる ・ 毎週 土",
+   "cls": "task-main",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "「本棚の整理」を完了にする",
+   "text": "",
+   "cls": "task-done-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "close"
+   ],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "靴を磨く",
+   "cls": "task-main",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "「靴を磨く」を完了にする",
+   "text": "",
+   "cls": "task-done-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "close"
+   ],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "優先度 なし、1件。たたむ",
+   "text": "なし（1） ▾",
+   "cls": "prio-tag",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "優先度なしのタスクを追加",
+   "text": "＋",
+   "cls": "add-plus",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "映画を見る",
+   "cls": "task-main",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "「映画を見る」を完了にする",
+   "text": "",
+   "cls": "task-done-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "close"
+   ],
+   "hash": "#tasks"
+  }
+ ],
+ "task-actions": [
+  {
+   "id": "task-actions-close",
+   "label": "",
+   "text": "閉じる",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "task-act-start",
+   "label": "",
+   "text": "タスクを開始 作業のタイマー 25分",
+   "cls": "action-item",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "cursor"
+   ],
+   "hash": "#timer"
+  },
+  {
+   "id": "task-act-edit",
+   "label": "",
+   "text": "編集",
+   "cls": "action-item",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "task-act-delete",
+   "label": "",
+   "text": "削除",
+   "cls": "action-item danger",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  }
+ ],
+ "task-edit": [
+  {
+   "id": "task-actions-close",
+   "label": "",
+   "text": "閉じる",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "task-act-start",
+   "label": "",
+   "text": "タスクを開始 作業のタイマー 25分",
+   "cls": "action-item",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "cursor"
+   ],
+   "hash": "#timer"
+  },
+  {
+   "id": "task-act-edit",
+   "label": "",
+   "text": "編集",
+   "cls": "action-item",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "task-act-delete",
+   "label": "",
+   "text": "削除",
+   "cls": "action-item danger",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  }
+ ],
+ "timer": [
+  {
+   "id": "",
+   "label": "「作業」25分を開始",
+   "text": "作業",
+   "cls": "task-main timer-start",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "cursor"
+   ],
+   "hash": "#timer"
+  },
+  {
+   "id": "",
+   "label": "「作業」の時間を変える（今は25分）",
+   "text": "25分",
+   "cls": "timer-min",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#timer"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "▶",
+   "cls": "timer-go",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "cursor"
+   ],
+   "hash": "#timer"
+  },
+  {
+   "id": "",
+   "label": "「休憩」5分を開始",
+   "text": "休憩",
+   "cls": "task-main timer-start",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "cursor"
+   ],
+   "hash": "#timer"
+  },
+  {
+   "id": "",
+   "label": "「休憩」の時間を変える（今は5分）",
+   "text": "5分",
+   "cls": "timer-min",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#timer"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "▶",
+   "cls": "timer-go",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "cursor"
+   ],
+   "hash": "#timer"
+  },
+  {
+   "id": "",
+   "label": "「入浴」20分を開始",
+   "text": "入浴",
+   "cls": "task-main timer-start",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "cursor"
+   ],
+   "hash": "#timer"
+  },
+  {
+   "id": "",
+   "label": "「入浴」の時間を変える（今は20分）",
+   "text": "20分",
+   "cls": "timer-min",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#timer"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "▶",
+   "cls": "timer-go",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "cursor"
+   ],
+   "hash": "#timer"
+  },
+  {
+   "id": "",
+   "label": "「歯磨き」3分を開始",
+   "text": "歯磨き",
+   "cls": "task-main timer-start",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "cursor"
+   ],
+   "hash": "#timer"
+  },
+  {
+   "id": "",
+   "label": "「歯磨き」の時間を変える（今は3分）",
+   "text": "3分",
+   "cls": "timer-min",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#timer"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "▶",
+   "cls": "timer-go",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "cursor"
+   ],
+   "hash": "#timer"
+  },
+  {
+   "id": "timer-quick-start",
+   "label": "",
+   "text": "開始",
+   "cls": "cut-btn primary",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#timer"
+  },
+  {
+   "id": "timer-new-open",
+   "label": "",
+   "text": "＋ タイマーを作る",
+   "cls": "cut-btn quiet",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#timer"
+  }
+ ],
+ "report": [
+  {
+   "id": "",
+   "label": "",
+   "text": "元気",
+   "cls": "cut-btn quiet chip mood",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#report"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "ふつう",
+   "cls": "cut-btn quiet chip mood",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#report"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "疲れた",
+   "cls": "cut-btn quiet chip mood",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#report"
+  },
+  {
+   "id": "report-save",
+   "label": "",
+   "text": "保存する",
+   "cls": "cut-btn primary",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#report"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "11月30日(月) 元気",
+   "cls": "",
+   "tag": "summary",
+   "role": "",
+   "sound": [],
+   "hash": "#report"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "11月29日(日) 疲れた",
+   "cls": "",
+   "tag": "summary",
+   "role": "",
+   "sound": [],
+   "hash": "#report"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "11月28日(土) ふつう",
+   "cls": "",
+   "tag": "summary",
+   "role": "",
+   "sound": [],
+   "hash": "#report"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "11月27日(金) 元気",
+   "cls": "",
+   "tag": "summary",
+   "role": "",
+   "sound": [],
+   "hash": "#report"
+  }
+ ],
+ "settings": [
+  {
+   "id": "",
+   "label": "",
+   "text": "‹ ホーム",
+   "cls": "back",
+   "tag": "a",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "依頼人",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "友人",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "甘やかし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "詳しく",
+   "cls": "",
+   "tag": "summary",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "pref-voice",
+   "label": "",
+   "text": "オン",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "switch",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "ちょうど",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "30分後",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "ちょうど",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "30分後",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "ちょうど",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "30分後",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "ちょうど",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "30分後",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "ちょうど",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "30分後",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "ちょうど",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "30分後",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "ちょうど",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "30分後",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "ちょうど",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "30分後",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "なし",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "詳しく",
+   "cls": "",
+   "tag": "summary",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "pref-sound-select",
+   "label": "",
+   "text": "オン",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "switch",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "詳しく",
+   "cls": "",
+   "tag": "summary",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "睡眠の色（今は深い青緑）を変える",
+   "text": "",
+   "cls": "swatch-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "仕事の色（今は青緑）を変える",
+   "text": "",
+   "cls": "swatch-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "食事の色（今は明るい青緑）を変える",
+   "text": "",
+   "cls": "swatch-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "入浴の色（今は淡い青緑）を変える",
+   "text": "",
+   "cls": "swatch-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "予定の色（今は金）を変える",
+   "text": "",
+   "cls": "swatch-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "タスクの色（今は淡い金）を変える",
+   "text": "",
+   "cls": "swatch-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "自由時間の色（今は琥珀）を変える",
+   "text": "",
+   "cls": "swatch-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "詳しく",
+   "cls": "",
+   "tag": "summary",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "pref-weekly",
+   "label": "",
+   "text": "オン",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "switch",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "詳しく",
+   "cls": "",
+   "tag": "summary",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "pref-lines",
+   "label": "",
+   "text": "オン",
+   "cls": "cut-btn quiet chip",
+   "tag": "button",
+   "role": "switch",
+   "sound": [
+    "select"
+   ],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "詳しく",
+   "cls": "",
+   "tag": "summary",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "詳しく",
+   "cls": "",
+   "tag": "summary",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "仕様関連 ›",
+   "cls": "cut-btn quiet sub-link",
+   "tag": "a",
+   "role": "",
+   "sound": [],
+   "hash": "#system"
+  }
+ ],
+ "system": [
+  {
+   "id": "",
+   "label": "",
+   "text": "‹ 設定",
+   "cls": "back",
+   "tag": "a",
+   "role": "",
+   "sound": [],
+   "hash": "#settings"
+  },
+  {
+   "id": "enable-push",
+   "label": "",
+   "text": "通知を有効にする",
+   "cls": "cut-btn primary",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#system"
+  },
+  {
+   "id": "sync-now",
+   "label": "",
+   "text": "今すぐ送る",
+   "cls": "cut-btn quiet",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#system"
+  },
+  {
+   "id": "calendar-now",
+   "label": "",
+   "text": "カレンダーを今すぐ読む",
+   "cls": "cut-btn quiet",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#system"
+  }
+ ],
+ "summary": [
+  {
+   "id": "",
+   "label": "",
+   "text": "‹ ホーム",
+   "cls": "back",
+   "tag": "a",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "12/7(月) 予定0件 ▾",
+   "cls": "summary-day-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#summary"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "12/8(火) 予定0件 ・ タスク1件 ▾",
+   "cls": "summary-day-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#summary"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "12/9(水) 予定0件 ▾",
+   "cls": "summary-day-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#summary"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "12/10(木) 予定0件 ▾",
+   "cls": "summary-day-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#summary"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "12/11(金) 予定0件 ▾",
+   "cls": "summary-day-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#summary"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "12/12(土) 予定0件 ▾",
+   "cls": "summary-day-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#summary"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "12/13(日) 予定0件 ▾",
+   "cls": "summary-day-btn",
+   "tag": "button",
+   "role": "",
+   "sound": [],
+   "hash": "#summary"
+  },
+  {
+   "id": "",
+   "label": "",
+   "text": "詳しく",
+   "cls": "",
+   "tag": "summary",
+   "role": "",
+   "sound": [],
+   "hash": "#summary"
+  }
+ ],
+ "tabbar": [
+  {
+   "id": "",
+   "label": "ホーム",
+   "text": "",
+   "cls": "",
+   "tag": "a",
+   "role": "",
+   "sound": [],
+   "hash": "#home"
+  },
+  {
+   "id": "",
+   "label": "予定",
+   "text": "",
+   "cls": "",
+   "tag": "a",
+   "role": "",
+   "sound": [],
+   "hash": "#schedule"
+  },
+  {
+   "id": "",
+   "label": "タスク",
+   "text": "",
+   "cls": "",
+   "tag": "a",
+   "role": "",
+   "sound": [],
+   "hash": "#tasks"
+  },
+  {
+   "id": "",
+   "label": "タイマー",
+   "text": "",
+   "cls": "",
+   "tag": "a",
+   "role": "",
+   "sound": [],
+   "hash": "#timer"
+  },
+  {
+   "id": "",
+   "label": "日報",
+   "text": "",
+   "cls": "",
+   "tag": "a",
+   "role": "",
+   "sound": [],
+   "hash": "#report"
+  }
+ ]
+}
