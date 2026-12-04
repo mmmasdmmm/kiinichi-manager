@@ -304,7 +304,7 @@ const Tasks = (() => {
       e.preventDefault();
       const title = input.value.trim();
       if (!title) { subFormAt = null; render(); return; }
-      if (addSub(id, title.slice(0, 100))) focusSubInput(id); // 10個に届いたら欄ごと消える
+      if (addSub(id, title.slice(0, 100))) { Sound.play('decide'); focusSubInput(id); } // 10個に届いたら欄ごと消える。足せたら決定の音（D-143）
     });
     li.append(form);
     return li;

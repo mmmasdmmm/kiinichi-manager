@@ -15,11 +15,12 @@ const Sound = (() => {
   // 音ごとの大きさ。ファイルの鳴っている所の平均の大きさ（−24〜−39 dB）を、決定ボタン50・きゅうすを閉めるの −28 dB 前後にそろえる。
   // 財布は小さいので上げる（いちばん大きい所が割れない +8 dB まで）。きゅうすを開けるは低い音が多く iPhone のスピーカーで小さく聞こえるので少し上げる
   const GAIN = { decide: 1, close: 1, open: 1.4, select: 2.5, cursor: 0.63 };
-  const VOLUME = { low: 0.35, mid: 0.6, high: 0.9 }; // 設定の大きさ 小・中・大
+  // 設定の大きさは 0〜100 のつまみ（D-142）。0 は鳴らさない。初めは 60。前の版の設定（オン／オフと小・中・大）は近い値に読み替える
+  const LEGACY_VOLUME = { low: 35, mid: 60, high: 90 };
   const GAP = { tick: 120 }; // 同じ音を続けて鳴らさない間（ms）。ほかは 80
   const IDS = ['decide', 'close', 'open', 'select', 'cursor', 'tick', 'alarm'];
   const SELECT_IDS = ['select', 'tick'];
-  const DEFAULTS = { on: true, select: true, volume: 'mid' };
+  const DEFAULTS = { select: true, volume: 60 };
   const IDLE_MS = 30000; // 30秒鳴らなければ止めておく（電池のため）
 
   let ctx = null, comp = null, loading = null, idleTimer = null;
@@ -27,16 +28,18 @@ const Sound = (() => {
   const last = {};
   const history = []; // 鳴らした音の名前（テストと調べもの用。最後の50個）
 
+  // { volume: 0〜100, select, on（volume が 0 より大きい） }
   function settings() {
     const s = Prefs.get('sound');
     const v = s && typeof s === 'object' ? s : {};
-    return {
-      on: typeof v.on === 'boolean' ? v.on : DEFAULTS.on,
-      select: typeof v.select === 'boolean' ? v.select : DEFAULTS.select,
-      volume: VOLUME[v.volume] ? v.volume : DEFAULTS.volume,
-    };
+    let volume = Number.isFinite(v.volume) ? Math.round(Math.min(100, Math.max(0, v.volume))) : LEGACY_VOLUME[v.volume] || DEFAULTS.volume;
+    if (v.on === false) volume = 0;
+    return { on: volume > 0, select: typeof v.select === 'boolean' ? v.select : DEFAULTS.select, volume };
   }
-  function set(name, value) { return Prefs.set('sound', { ...settings(), [name]: value }); }
+  function set(name, value) {
+    const { select, volume } = { ...settings(), [name]: value };
+    return Prefs.set('sound', { select, volume });
+  }
 
   // 後ろの無音を切る（決定ボタン50・カーソル移動9は約0.9秒の無音がある）。少しだけ余韻を残す
   function trim(buf) {
@@ -90,12 +93,12 @@ const Sound = (() => {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const g = ctx.createGain();
-    g.gain.value = GAIN[SOURCE[id] || id] * VOLUME[settings().volume];
+    g.gain.value = GAIN[SOURCE[id] || id] * (settings().volume / 100);
     src.connect(g);
     g.connect(comp || ctx.destination);
     src.start(ctx.currentTime + delay);
   }
-  // 鳴らす。鳴らしたら true（設定がオフ・続けて鳴らした・音が出せない環境は false）
+  // 鳴らす。鳴らしたら true（大きさが 0・続けて鳴らした・音が出せない環境は false）
   function play(id) {
     if (!IDS.includes(id)) return false;
     const s = settings();
@@ -113,7 +116,7 @@ const Sound = (() => {
     return true;
   }
 
-  // 最初に画面に触れたときに音の出口を作って読み込んでおく（効果音がオンのときだけ）
+  // 最初に画面に触れたときに音の出口を作って読み込んでおく（大きさが 0 でないときだけ）
   document.addEventListener('pointerdown', () => { if (settings().on && ensure()) wake(); }, { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sleep(); });
 

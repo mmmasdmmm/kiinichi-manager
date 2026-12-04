@@ -496,22 +496,14 @@
       <!-- 効果音（R8。D-139）。この端末に覚える -->
       <section class="card">
         <h2 id="sound-title">効果音</h2>
-        <div class="pref-row">
-          <span id="pref-sound-label">操作の音</span>
-          <button id="pref-sound" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="pref-sound-label">オン</button>
-        </div>
+        <label for="sound-volume" class="form-label">音の大きさ <span id="sound-volume-value">60</span></label>
+        <input id="sound-volume" class="range" type="range" min="0" max="100" step="5" value="60">
         <div class="pref-row">
           <span id="pref-sound-select-label">選ぶときの音</span>
           <button id="pref-sound-select" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="pref-sound-select-label">オン</button>
         </div>
-        <span class="form-label" id="sound-volume-label">大きさ</span>
-        <div class="schedule-modes sound-volume" role="group" aria-labelledby="sound-volume-label">
-          <button type="button" class="cut-btn quiet chip" data-volume="low" aria-pressed="false">小</button>
-          <button type="button" class="cut-btn quiet chip" data-volume="mid" aria-pressed="true">中</button>
-          <button type="button" class="cut-btn quiet chip" data-volume="high" aria-pressed="false">大</button>
-        </div>
-        <p class="note">記録・完了・削除などを押したときに短い音を鳴らします。iPhone が消音モードのときは鳴りません。</p>
-        <details class="more"><summary>詳しく</summary><p class="note">「選ぶときの音」をオフにすると、帯やスイッチで選んだときの音と、1日の輪のつまみが1時間の目盛りをまたいだときの音だけ鳴らなくなります。音の大きさは iPhone の音量ボタンにも従います。アプリを閉じているときの通知の音は iPhone の通知の設定のままです。この端末にだけ覚えます。音の素材：効果音ラボ。</p></details>
+        <p class="note">記録・完了・削除などで短い音を鳴らします。左端（0）にすると鳴りません。</p>
+        <details class="more"><summary>詳しく</summary><p class="note">iPhone が消音モードのときは鳴りません。つまみを離すと、その大きさで決定の音を1回鳴らします。「選ぶときの音」をオフにすると、帯やスイッチで選んだときの音と、1日の輪のつまみが1時間の目盛りをまたいだときの音だけ鳴らなくなります。音の大きさは iPhone の音量ボタンにも従います。アプリを閉じているときの通知の音は iPhone の通知の設定のままです。この端末にだけ覚えます。音の素材：効果音ラボ。</p></details>
       </section>
       <section class="card">
         <h2>1日の輪の色</h2>

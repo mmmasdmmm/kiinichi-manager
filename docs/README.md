@@ -59,7 +59,7 @@
 | `app/index.html` | 本体の画面（初回導線・ホーム・各タブ・設定・仕様関連（`#system`。D-051）） |
 | `app/util.js` | 共通の小道具（日付、1日の区切り＝朝4時 `todayKey`：D-034、端末内の保存 `Store`、保存の形 `DB` と引き継ぎ `migrateData`：D-043）。最初に読み込む |
 | `app/dialogue.js` | セリフ集から選ぶ（`pickLine`・`dialogueReady`） |
-| `app/sound.js` | 効果音 `Sound.play(id)`（R8。D-139〜）。最初に画面に触れたときに音の出口を作って5つの音を読み込み、音ごとの大きさをそろえて鳴らす。設定（効果音・選ぶときの音・大きさ）もここ。どの操作で何を鳴らすかは `docs/research/2026-12-04_round8_sound/request_for_dev_chat.md` の表 |
+| `app/sound.js` | 効果音 `Sound.play(id)`（R8。D-139〜）。最初に画面に触れたときに音の出口を作って5つの音を読み込み、音ごとの大きさをそろえて鳴らす。設定（音の大きさ 0〜100・選ぶときの音）もここ。どの操作で何を鳴らすかは `docs/research/2026-12-04_round8_sound/request_for_dev_chat.md` の表と D-143 |
 | `app/ui.js` | 共通の画面部品（確認ダイアログ・取り消しの表示 `makeToast`・画面の一言 `makeSay`・ごみ箱・画面を開いたときの描き直し `onShow`） |
 | `app/app.js` | 本体の動き（画面切替・時計・セリフの表示・主ボタン・記録（10種類 `RECORD_KINDS`・時間帯で出し分け・「…」の一覧：D-046）・復帰時の判定・通知の購読と登録し直し。声の再生はなし：D-023）。`APP_VERSION` |
 | `app/summary.js` | 週次サマリー（`#summary`。D-102）：今週の振り返りの数字、来週の予定の一覧、気になる点（重なり・移動・毎日の時刻・休憩）を端末の決まりで調べる。予定は変えない |

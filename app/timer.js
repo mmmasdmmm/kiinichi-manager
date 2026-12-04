@@ -343,6 +343,7 @@ const Timer = (() => {
     const state = load();
     delete state.builtin[editing.id];
     if (!Store.write(KEY, state)) { $('timer-form-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+    Sound.play('open'); // 時間を変えた（初めの時間に戻した。D-143）
     closeForm();
     render();
   });
@@ -363,6 +364,7 @@ const Timer = (() => {
       state.custom.push({ id: newId(), name, minutes });
     }
     if (!Store.write(KEY, state)) { $('timer-form-status').textContent = SAVE_FAILED; Sound.play('open'); return; } // 入力を残したまま知らせる
+    Sound.play(editing ? 'open' : 'close'); // 作った＝閉める、時間を変えた＝開ける（D-143）
     closeForm();
     render();
   });

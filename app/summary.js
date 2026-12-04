@@ -322,6 +322,7 @@ const Summary = (() => {
     window.dispatchEvent(new Event('routinechange')); // 予定・ホーム・声掛けを決め直す
     render();
     if (!ok) { toast.show(SAVE_FAILED); return; }
+    Sound.play('decide'); // 反映した（D-143）
     toast.show(`${picked.length}件を反映しました`, () => {
       for (const fn of undo.reverse()) fn();
       window.dispatchEvent(new Event('routinechange'));

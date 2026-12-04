@@ -4900,8 +4900,8 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(len(page.evaluate("__audio.starts")), 3)
 
     def test_sound_off_plays_nothing(self):
-        """効果音をオフにしていると、押しても音の出口を作らず、何も鳴らさない"""
-        page = self.clock_page(7, 12, init_script=FAKE_AUDIO + self.sound_prefs({"on": False, "select": True, "volume": "mid"}))
+        """音の大きさのつまみが 0 なら、押しても音の出口を作らず、何も鳴らさない"""
+        page = self.clock_page(7, 12, init_script=FAKE_AUDIO + self.sound_prefs({"select": True, "volume": 0}))
         page.click(".act[data-record=wake]")
         page.click("#toast .undo")
         page.evaluate("location.hash = '#settings'")
@@ -4910,39 +4910,111 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate("Sound.play('decide')"), False)
         page.wait_for_timeout(300)
         self.assertEqual(page.evaluate("[__audio.created, __audio.starts.length, Sound.history.length]"), [0, 0, 0])
+        self.assertEqual(page.text_content("#sound-volume-value"), "オフ")
 
-    def test_sound_settings_switches_and_volume(self):
-        """設定：効果音・選ぶときの音・大きさ（はじめはオン・オン・中）。スイッチと帯は財布の音。選ぶときの音をオフにすると財布と目盛りの音だけ止まる"""
+    def set_volume(self, page, v):
+        """つまみを動かして離す（input → change）"""
+        page.evaluate("(v) => { const r = document.getElementById('sound-volume'); r.value = String(v); r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); }", v)
+
+    def test_sound_settings_volume_slider_and_select_switch(self):
+        """設定：音の大きさのつまみ（0〜100。初めは 60。0 で鳴らさない。D-142）と、選ぶときの音のオン・オフ。スイッチと帯は財布の音。
+        つまみを離すとその大きさで決定の音を1回。選ぶときの音をオフにすると財布と目盛りの音だけ止まる"""
         page = self.clock_page(10, 0, "#settings", init_script=FAKE_AUDIO)
         page.wait_for_selector("#view-settings", state="visible")
-        aria = lambda sel: page.get_attribute(sel, "aria-checked")
-        self.assertEqual([aria("#pref-sound"), aria("#pref-sound-select")], ["true", "true"])
-        self.assertEqual(page.eval_on_selector_all("#view-settings [data-volume]", "els => els.map((e) => e.getAttribute('aria-pressed'))"), ["false", "true", "false"])
+        self.assertEqual([page.input_value("#sound-volume"), page.text_content("#sound-volume-value"), page.get_attribute("#pref-sound-select", "aria-checked")], ["60", "60", "true"])
+        self.assertEqual(page.get_attribute("#sound-volume", "type"), "range")
+        self.assertEqual(page.query_selector("#pref-sound"), None)  # オン・オフのスイッチはつまみに替えた
         page.click("#pref-weekly")  # 設定のスイッチ
         self.wait_played(page, 1)
-        page.click("#view-settings [data-volume=high]")  # 帯で選ぶ。選んだ大きさで鳴る
-        self.wait_played(page, 2)
         page.click("#call-list .call-modes [data-call=late]")  # 声掛けの表の帯
+        self.wait_played(page, 2)
+        self.set_volume(page, 90)  # 離すと決定の音
         self.wait_played(page, 3)
-        self.assertEqual(self.played(page), ["saifu_close"] * 3)
-        self.assertEqual([round(x["gain"], 3) for x in page.evaluate("__audio.starts")], [1.5, 2.25, 2.25])  # 2.5×0.6、2.5×0.9
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["sound"], {"on": True, "select": True, "volume": "high"})
+        self.assertEqual(self.played(page), ["saifu_close", "saifu_close", "decide50"])
+        self.assertEqual([round(x["gain"], 3) for x in page.evaluate("__audio.starts")], [1.5, 1.5, 0.9])  # 2.5×0.6、2.5×0.6、1×0.9
+        self.assertEqual(page.text_content("#sound-volume-value"), "90")
+        self.assertEqual(page.get_attribute("#sound-volume", "aria-valuetext"), "90")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["sound"], {"select": True, "volume": 90})
         # 選ぶときの音をオフ：スイッチ・帯・目盛りは鳴らない。ほかの音は鳴る
         page.click("#pref-sound-select")
         page.click("#pref-weekly")
         page.wait_for_timeout(200)
         self.assertEqual(len(page.evaluate("__audio.starts")), 3)
         self.assertEqual(page.evaluate("[Sound.play('tick'), Sound.play('select'), Sound.play('cursor')]"), [False, False, True])
-        # 効果音をオフ：オンに戻したときに選ぶときの音がオンなら、そのスイッチの音が鳴る
         page.click("#pref-sound-select")
         self.wait_played(page, 5)
-        page.click("#pref-sound")
+        # 0 にすると何も鳴らない（離しても鳴らさない）
+        self.set_volume(page, 0)
+        page.click("#pref-weekly")
         page.wait_for_timeout(200)
         self.assertEqual(len(page.evaluate("__audio.starts")), 5)
-        self.assertEqual(aria("#pref-sound"), "false")
-        page.click("#pref-sound")
-        self.wait_played(page, 6)
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["sound"], {"on": True, "select": True, "volume": "high"})
+        self.assertEqual(page.text_content("#sound-volume-value"), "オフ")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["sound"], {"select": True, "volume": 0})
+
+    def test_sound_settings_from_previous_version(self):
+        """前の版の設定（操作の音のオン・オフ、大きさ 小・中・大）は、つまみの近い値に読み替える"""
+        for old, want in [({"on": False, "select": True, "volume": "mid"}, "0"), ({"on": True, "select": False, "volume": "high"}, "90"), ({"on": True, "select": True, "volume": "low"}, "35")]:
+            page = self.clock_page(10, 0, "#settings", init_script=FAKE_AUDIO + self.sound_prefs(old))
+            page.wait_for_selector("#view-settings", state="visible")
+            self.assertEqual(page.input_value("#sound-volume"), want, old)
+            self.assertEqual(page.get_attribute("#pref-sound-select", "aria-checked"), "true" if old["select"] else "false")
+
+    def test_sound_requested_extra_operations(self):
+        """利用者が足した割り当て（D-143）：ミニタスクの「＋ 追加」で足した・週次サマリーの「反映する」＝決定、タイマーを作る・予定を足す＝閉める、
+        タイマーの時間を変える・予定を直す＝開ける"""
+        tasks = [{"id": "a", "title": "資料", "due": None, "done": False, "createdAt": 1, "subtasks": [{"id": "s", "title": "下書き", "done": False}]}]
+        page = self.clock_page(10, 0, "#tasks", init_script=FAKE_AUDIO + "localStorage.setItem('db.tasks', %s);" % json.dumps(json.dumps(tasks)))
+        page.wait_for_selector("#view-tasks", state="visible")
+        page.click("#task-list li[data-id=a] .sub-bar")
+        self.wait_played(page, 1)
+        page.click("#task-list li[data-id=a] .sub-add-btn")
+        page.fill("#task-list li[data-id=a] .sub-add-form input", "確認")
+        page.press("#task-list li[data-id=a] .sub-add-form input", "Enter")
+        self.wait_played(page, 2)
+        self.assertEqual(page.evaluate("Sound.history.slice()"), ["open", "decide"])
+        # タイマー
+        page = self.timer_page()
+        page.evaluate("() => {" + FAKE_AUDIO + "}")  # 開いたあとに差し替える（音の出口は最初に触れたときに作るので間に合う）
+        page.click("#timer-new-open")
+        page.fill("#timer-new-name", "ストレッチ")
+        page.fill("#timer-new-min", "10")
+        page.click("#timer-new-save")
+        self.wait_played(page, 1)
+        page.click("#timer-list li[data-id=work] .timer-min")
+        page.fill("#timer-new-min", "30")
+        page.click("#timer-new-save")
+        self.wait_played(page, 2)
+        self.assertEqual(self.played(page), ["kyusu_close", "kyusu_open"])
+        # 週次サマリーの「反映する」
+        page = self.clock_page(10, 0, "#summary", init_script=FAKE_AUDIO)
+        page.wait_for_selector("#view-summary", state="visible")
+        page.evaluate(self.SUMMARY_EVENTS, [[18, 11, 30, 12, 52, "昼の打ち合わせ"]])
+        page.evaluate("Summary.render()")
+        page.click("#summary-problems .summary-fix")
+        page.click("#summary-apply")
+        page.click("#confirm-ok")
+        self.wait_played(page, 1)
+        self.assertEqual(page.evaluate("Sound.history.slice()"), ["decide"])
+        # カレンダーの予定を足す・直す
+        writes = []
+        page, _ = self.sync_page(events=[], writes=writes)
+        page.evaluate("() => {" + FAKE_AUDIO + "}")  # 開いたあとに差し替える（音の出口は最初に触れたときに作るので間に合う）
+        page.wait_for_function("document.body.classList.contains('calendar-on')", timeout=3_000)
+        page.evaluate("location.hash = '#schedule'")
+        page.click("#event-add-open")
+        page.fill("#event-title", "歯医者")
+        page.fill("#event-start", "17:30")
+        page.fill("#event-end", "18:00")
+        page.click("#event-save")
+        page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
+        self.wait_played(page, 1)
+        page.click("#schedule-days .schedule-day[data-date='2026-11-09'] .event-edit")
+        page.fill("#event-title", "歯医者（検診）")
+        page.click("#event-save")
+        page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
+        self.wait_played(page, 2)
+        self.assertEqual([w["action"] for w in writes], ["add", "update"])
+        self.assertEqual(self.played(page), ["kyusu_close", "kyusu_open"])
 
     def test_sound_tasks(self):
         """タスク：追加の保存＝決定、完了＝閉める、削除＝開ける。ミニタスクの欄を開ける＝開ける・閉じる＝閉める、ミニタスクの完了＝閉める。フォームの帯＝財布"""

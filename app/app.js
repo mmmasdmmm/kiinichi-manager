@@ -868,18 +868,22 @@ document.getElementById('pref-weekly').addEventListener('click', () => {
   setSwitch('pref-weekly', Prefs.get('weekly'));
 });
 setSwitch('pref-weekly', Prefs.get('weekly'));
-// 効果音（R8。D-139）：操作の音・選ぶときの音のオン・オフと大きさ
+// 効果音（R8。D-139・D-142）：音の大きさのつまみ（0〜100。0 は鳴らさない）と、選ぶときの音のオン・オフ
+const soundVolume = document.getElementById('sound-volume');
+function showSoundVolume(v) {
+  const text = v > 0 ? String(v) : 'オフ';
+  document.getElementById('sound-volume-value').textContent = text;
+  soundVolume.setAttribute('aria-valuetext', text);
+}
 function applySound() {
   const s = Sound.settings();
-  setSwitch('pref-sound', s.on);
+  soundVolume.value = String(s.volume);
+  showSoundVolume(s.volume);
   setSwitch('pref-sound-select', s.select);
-  for (const b of document.querySelectorAll('#view-settings [data-volume]')) b.setAttribute('aria-pressed', String(b.dataset.volume === s.volume));
 }
-document.getElementById('pref-sound').addEventListener('click', () => { Sound.set('on', !Sound.settings().on); applySound(); });
+soundVolume.addEventListener('input', () => { Sound.set('volume', Number(soundVolume.value)); showSoundVolume(Number(soundVolume.value)); });
+soundVolume.addEventListener('change', () => { Sound.set('volume', Number(soundVolume.value)); applySound(); Sound.play('decide'); }); // 離したら、その大きさで1回鳴らす
 document.getElementById('pref-sound-select').addEventListener('click', () => { Sound.set('select', !Sound.settings().select); applySound(); });
-for (const b of document.querySelectorAll('#view-settings [data-volume]')) {
-  b.addEventListener('click', () => { Sound.set('volume', b.dataset.volume); applySound(); });
-}
 applySound();
 // キィニチの話し方（D-082）。変えたら声掛けの通知の文も選び直す（notify.js が tonechange を聞く）
 const TONE_NOTES = {
