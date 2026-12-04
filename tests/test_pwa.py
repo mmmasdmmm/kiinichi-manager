@@ -508,6 +508,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.eval_on_selector(".next-strip .beads", "e => e.getBoundingClientRect().width"), 4)
         page.clock.run_for(30 * 60_000)  # 18:20 → あと10分で1粒
         page.wait_for_function("document.querySelector('.next-strip').dataset.beads === '1'", timeout=3_000)
+        self.assertEqual(page.eval_on_selector_all(".next-strip .beads i", "els => els.map((e) => e.classList.contains('on'))"), [False, False, False, True])  # 粒ごとに点ける（D-138）
         # 輪に置いた時間（タスク）も「次」に出す。色はタスクの色（通知はしない）
         page.evaluate("Blocks.put({ id: 'x', date: '2026-11-09', start: '18:25', end: '19:00', kind: 'task', title: '企画書' }); window.dispatchEvent(new Event('calendarchange'))")
         self.assertEqual(page.text_content(".next-title"), "企画書")

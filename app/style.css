@@ -384,8 +384,7 @@ body.from-notification .dialogue { --dlg-top: var(--color-accent); }
 .next-strip[data-color="c3"] { --bead-on: var(--ring-c3); } .next-strip[data-color="c4"] { --bead-on: var(--ring-c4); }
 .next-strip[data-color="c5"] { --bead-on: var(--ring-c5); } .next-strip[data-color="c6"] { --bead-on: var(--ring-c6); }
 .next-strip[data-color="c7"] { --bead-on: var(--ring-c7); } .next-strip[data-color="c8"] { --bead-on: var(--ring-c8); }
-.next-strip[data-beads="4"] .beads i, .next-strip[data-beads="3"] .beads i:nth-child(n+2),
-.next-strip[data-beads="2"] .beads i:nth-child(n+3), .next-strip[data-beads="1"] .beads i:nth-child(4) { background: var(--bead-on); }
+.beads i.on { background: var(--bead-on); }
 .next-head { display: flex; justify-content: space-between; align-items: baseline; }
 .next-label { font-size: var(--fs-caption); color: var(--color-text-tertiary); }
 .label-en { font-size: var(--fs-caption2); font-weight: 700; letter-spacing: var(--track-label); color: var(--color-text-tertiary); } /* 英字の小見出し（CR-T02）。金は使わない（V3-08） */

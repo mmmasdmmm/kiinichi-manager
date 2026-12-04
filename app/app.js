@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v42';
+const APP_VERSION = 'phase3-v43';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -158,7 +158,10 @@ function renderNextEvent(now = new Date()) {
   const el = document.getElementById('next-event');
   setIfChanged(document.getElementById('next-rest'), next ? restText(next.at - now) : '');
   const beads = beadsFor(next, now), strip = document.querySelector('.next-strip');
-  if (strip.dataset.beads !== String(beads.n)) strip.dataset.beads = String(beads.n); // 表示が変わるときだけ
+  if (strip.dataset.beads !== String(beads.n)) { // 表示が変わるときだけ。粒ごとに点ける（親の印だけだと iPhone で描き直されないことがある。D-138）
+    strip.dataset.beads = String(beads.n);
+    strip.querySelectorAll('.beads i').forEach((i, k) => i.classList.toggle('on', k >= 4 - beads.n));
+  }
   if ((strip.dataset.color || null) !== beads.color) { if (beads.color) strip.dataset.color = beads.color; else delete strip.dataset.color; }
   const key = next ? `${next.tomorrow}|${next.at.getTime()}|${next.title}` : 'none';
   if (key === lastEventKey) return; // 表示が変わるときだけ作り直す（P3-04）
