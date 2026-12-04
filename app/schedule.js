@@ -765,6 +765,7 @@ const Schedule = (() => {
       }));
     }
     function open(date, block = null, startMin = 0, endMin = 60) {
+      Sound.play('open'); // 画面・欄を開ける（D-145）
       day = startOfDay(date);
       editing = block;
       taskId = block && block.taskId ? block.taskId : null;
@@ -863,6 +864,7 @@ const Schedule = (() => {
   $('event-date').addEventListener('input', followStart);
   $('event-date').addEventListener('change', followStart);
   function openForm(ref = null) {
+    Sound.play('open'); // 画面・欄を開ける（D-145）
     editing = ref;
     const now = new Date();
     $('event-form-title').textContent = ref ? '予定を直す' : '予定を足す';

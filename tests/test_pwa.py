@@ -4971,7 +4971,7 @@ class PwaTest(unittest.TestCase):
         page.fill("#task-list li[data-id=a] .sub-add-form input", "確認")
         page.press("#task-list li[data-id=a] .sub-add-form input", "Enter")
         self.wait_played(page, 2)
-        self.assertEqual(page.evaluate("Sound.history.slice()"), ["open", "decide"])
+        self.assertEqual(page.evaluate("Sound.history.slice()"), ["open", "open", "decide"])  # 欄を開ける（D-145）→ 足した
         # タイマー
         page = self.timer_page()
         page.evaluate("() => {" + FAKE_AUDIO + "}")  # 開いたあとに差し替える（音の出口は最初に触れたときに作るので間に合う）
@@ -4979,12 +4979,13 @@ class PwaTest(unittest.TestCase):
         page.fill("#timer-new-name", "ストレッチ")
         page.fill("#timer-new-min", "10")
         page.click("#timer-new-save")
-        self.wait_played(page, 1)
+        self.wait_played(page, 2)
         page.click("#timer-list li[data-id=work] .timer-min")
         page.fill("#timer-new-min", "30")
+        page.wait_for_timeout(100)  # 同じ音は 80ms あける（人の操作ならあく）
         page.click("#timer-new-save")
-        self.wait_played(page, 2)
-        self.assertEqual(self.played(page), ["kyusu_close", "kyusu_open"])
+        self.wait_played(page, 4)
+        self.assertEqual(self.played(page), ["kyusu_open", "kyusu_close", "kyusu_open", "kyusu_open"])  # 欄を開ける → 作った、欄を開ける → 変えた
         # 週次サマリーの「反映する」
         page = self.clock_page(10, 0, "#summary", init_script=FAKE_AUDIO)
         page.wait_for_selector("#view-summary", state="visible")
@@ -4993,8 +4994,8 @@ class PwaTest(unittest.TestCase):
         page.click("#summary-problems .summary-fix")
         page.click("#summary-apply")
         page.click("#confirm-ok")
-        self.wait_played(page, 1)
-        self.assertEqual(page.evaluate("Sound.history.slice()"), ["decide"])
+        self.wait_played(page, 2)
+        self.assertEqual(page.evaluate("Sound.history.slice()"), ["select", "decide"])  # 案を選ぶ（D-145）→ 反映した
         # カレンダーの予定を足す・直す
         writes = []
         page, _ = self.sync_page(events=[], writes=writes)
@@ -5007,14 +5008,15 @@ class PwaTest(unittest.TestCase):
         page.fill("#event-end", "18:00")
         page.click("#event-save")
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
-        self.wait_played(page, 1)
+        self.wait_played(page, 2)
         page.click("#schedule-days .schedule-day[data-date='2026-11-09'] .event-edit")
         page.fill("#event-title", "歯医者（検診）")
+        page.wait_for_timeout(100)
         page.click("#event-save")
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
-        self.wait_played(page, 2)
+        self.wait_played(page, 4)
         self.assertEqual([w["action"] for w in writes], ["add", "update"])
-        self.assertEqual(self.played(page), ["kyusu_close", "kyusu_open"])
+        self.assertEqual(page.evaluate("Sound.history.slice()"), ["open", "close", "open", "open"])  # 開ける → 足した → 開ける → 直した
 
     def test_sound_tasks(self):
         """タスク：追加の保存＝決定、完了＝閉める、削除＝開ける。ミニタスクの欄を開ける＝開ける・閉じる＝閉める、ミニタスクの完了＝閉める。フォームの帯＝財布"""
@@ -5041,7 +5043,7 @@ class PwaTest(unittest.TestCase):
         page.click("#task-act-delete")
         page.click("#confirm-ok")
         self.wait_played(page, 7)
-        self.assertEqual(self.played(page), ["kyusu_open", "kyusu_close", "kyusu_close", "saifu_close", "decide50", "kyusu_close", "kyusu_open"])
+        self.assertEqual(page.evaluate("Sound.history.slice()"), ["open", "close", "close", "open", "select", "decide", "close", "open", "open"])  # 追加の欄・操作の画面を開ける（D-145）
 
     def test_sound_report_first_save_then_update(self):
         """日報：その日の初めての保存＝閉める、更新（2回目から）＝決定"""
@@ -5117,6 +5119,71 @@ class PwaTest(unittest.TestCase):
         page.evaluate("Sound.play('decide')")
         page.evaluate("window.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange'))")
         self.assertEqual(page.evaluate("__audio.states.slice()"), ["suspend", "resume", "suspend"])
+
+    def press_sounds(self, page, steps):
+        """steps：(押す所, 鳴るはずの音)。押す所が文字なら CSS、関数ならその処理。1つずつ Sound.history を空にして押す（tools/sweep.py と同じ見方）"""
+        got = []
+        for target, want in steps:
+            page.wait_for_timeout(100)  # 同じ音の間（80ms）をあける
+            page.evaluate("Sound.history.length = 0")
+            if callable(target):
+                target()
+            else:
+                page.locator(target).first.click()
+            page.wait_for_timeout(150)
+            got.append((target if isinstance(target, str) else target.__name__, page.evaluate("Sound.history.slice()")))
+        self.assertEqual(got, [(t if isinstance(t, str) else t.__name__, w) for t, w in steps])
+
+    def test_sound_round2_sweep(self):
+        """R8 の2回目（D-145）：鳴らなかった所の主なもの。決定＝決める・保存する、開ける＝開ける・戻す、閉める＝閉じる・たたむ、財布＝選ぶ、移る＝カーソル移動9"""
+        # ホーム：記録の一覧
+        page = self.clock_page(9, 0, init_script=FAKE_AUDIO)
+        self.press_sounds(page, [
+            ("#records-more", ["open"]), ("#records-list .rec", ["decide"]), ("#records-list .skip", ["decide"]),
+            ("#records-sheet-edit", ["open"]), ("#records-sheet-edit", ["close"]), ("#records-sheet-close", ["close"]),
+            ("#view-home a[href='#settings']", ["move"]),
+            ("nav.tabbar a[href='#tasks']", ["move"]),
+        ])
+        # 予定：前後の日・今日・毎日の時刻の欄・月・カレンダーの日
+        page = self.clock_page(9, 0, "#schedule", init_script=FAKE_AUDIO)
+        page.wait_for_selector("#view-schedule", state="visible")
+        page.click("#schedule-mode-day")
+        self.press_sounds(page, [
+            ("#day-next", ["move"]), ("#day-prev", ["move"]), ("#day-today", ["move"]),
+            ("#routine-open", ["open"]), ("#routine-holidays button", ["select"]), ("#routine-list .chip", ["select"]), ("#routine-open", ["close"]),
+            ("#schedule-mode-month", ["select"]), ("#cal-next", ["move"]), ("#cal-today", ["move"]), (".cal-cell", ["move"]),
+        ])
+        # タスク：優先度の札・操作の画面・追加の欄・「詳しく」
+        tasks = [{"id": "a", "title": "資料", "due": None, "priority": "high", "done": False, "createdAt": 1, "subtasks": []}]
+        page = self.clock_page(10, 0, "#tasks", init_script=FAKE_AUDIO + "localStorage.setItem('db.tasks', %s);" % json.dumps(json.dumps(tasks)))
+        page.wait_for_selector("#view-tasks", state="visible")
+        self.press_sounds(page, [
+            (".prio-tag", ["close"]), (".prio-tag", ["open"]),
+            ("#task-list .task-main", ["open"]), ("#task-actions-close", ["close"]),
+            (ADD_NONE, ["open"]), ("#task-form summary", ["open"]), ("#task-form summary", ["close"]), ("#task-cancel", ["close"]),
+        ])
+        # タイマー・日報
+        page = self.clock_page(10, 0, "#timer", init_script=FAKE_AUDIO)
+        page.wait_for_selector("#view-timer", state="visible")
+        self.press_sounds(page, [("#timer-new-open", ["open"]), ("#timer-new-cancel", ["close"])])
+        page.evaluate("location.hash = '#report'")
+        page.wait_for_selector("#view-report", state="visible")
+        self.press_sounds(page, [("#report-form .mood", ["select"])])
+        # 設定：「詳しく」・輪の色・仕様関連へ
+        page = self.clock_page(10, 0, "#settings", init_script=FAKE_AUDIO)
+        page.wait_for_selector("#view-settings", state="visible")
+        self.press_sounds(page, [
+            ("#view-settings summary", ["open"]), ("#view-settings summary", ["close"]),
+            ("#ring-colors .swatch-btn", ["open"]), ("#ring-color-close", ["close"]),
+            ("#ring-colors .swatch-btn", ["open"]), ("#ring-color-pick .swatch-btn", ["select"]),
+            ("#view-settings a.sub-link", ["move"]), ("#view-system a.back", ["move"]),
+        ])
+        # 「選ぶときの音」をオフ：移る・選ぶは鳴らない。開ける・閉めるは鳴る
+        page.click("#pref-sound-select")
+        self.press_sounds(page, [
+            ("#view-settings summary", ["open"]), ("#ring-colors .swatch-btn", ["open"]), ("#ring-color-pick .swatch-btn", []),
+            ("#view-settings a.sub-link", []), ("#view-system a.back", []),
+        ])
 
     def test_sw_assets_all_exist_and_cover_app_files(self):
         sw = (APP_DIR / "sw.js").read_text(encoding="utf-8")

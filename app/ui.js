@@ -105,3 +105,38 @@ document.addEventListener('click', (e) => {
   if (!b || b.disabled) return;
   if (b.getAttribute('role') === 'switch' || b.closest('.seg, .schedule-modes, #routine-view')) Sound.play('select');
 });
+
+// 押しただけで決まる操作の音（R8 の2回目。D-145）。押した所が合う最初の決まりの音を鳴らす。
+// 押したときの処理より先に受けるので、開く・たたむは押す前の状態で決める（開いていれば閉める、たたんでいれば開ける）。
+// 保存・送る・記録などの結果の音（決定・完了・失敗）と、下から出る画面・入力の欄を開ける音は、それぞれの処理の中で鳴らす
+const toggleSound = (attr) => (el) => (el.getAttribute(attr) === 'true' ? 'close' : 'open');
+const SOUND_RULES = [
+  // 移る（カーソル移動9。「選ぶときの音」をオフにすると止まる）：タブ・右上のボタン・戻るのリンク・前後の日と月・今日・カレンダーの日
+  ['a[href^="#"], #day-prev, #day-next, #day-today, #cal-prev, #cal-next, #cal-today, .cal-cell', 'move'],
+  // 「詳しく」・前の日報などのたたむ所
+  ['summary', (el) => (el.parentElement && el.parentElement.open ? 'close' : 'open')],
+  ['#routine-open, .routine-summary-btn, .prio-tag, .summary-day-btn, .sub-done-btn', toggleSound('aria-expanded')],
+  ['#records-sheet-edit', toggleSound('aria-pressed')],
+  // 閉じる・やめる（保存して閉じるときは保存の音だけ）
+  ['#records-sheet-close, #event-cancel, #slot-cancel, #routine-day-close, #task-actions-close, #task-cancel, #task-edit-cancel, #confirm-cancel, '
+    + '#timer-new-cancel, #timer-close, #weekly-reply-cancel, #ring-color-close, #portrait-cancel, #portrait-editor-hide', 'close'],
+  // 開ける・戻す
+  ['#report-more, #weekly-reply-open, #ring-color-reset, #portrait-center, #portrait-spot-clear, #portrait-editor-show, #portrait-reset, '
+    + '#portrait-adjust, label.file-btn, .sub-add-btn', 'open'],
+  // 選ぶ（帯・スイッチのほかに。財布）
+  ['#ring-color-pick .swatch-btn, .slot-kinds [data-kind], #slot-tasks button, #slot-colors button, #report-form .mood, .summary-fix, #portrait-spot-parts button', 'select'],
+];
+document.addEventListener('click', (e) => {
+  if (!e.target.closest) return;
+  for (const [sel, id] of SOUND_RULES) {
+    const el = e.target.closest(sel);
+    if (!el || el.disabled) continue;
+    const s = typeof id === 'function' ? id(el) : id;
+    if (s) Sound.play(s);
+    return;
+  }
+}, true);
+// 帯の「日付…」で日付を選んだ・見込み時間の「入力…」で分を入れた（入力を確定したとき）
+document.addEventListener('change', (e) => {
+  if (e.target.closest && e.target.closest('.seg-date, .est-input')) Sound.play('select');
+}, true);

@@ -426,6 +426,7 @@ const Portrait = (() => {
         spots: Object.fromEntries(Object.entries(draft.spots).map(([k, list]) => [k, list.map((s) => ({ x: Math.round(s.x * 1000) / 1000, y: Math.round(s.y * 1000) / 1000, r: s.r }))])),
       });
       if (!ok) { $('portrait-editor-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+      Sound.play('decide'); // 保存（D-145）
       endEdit();
       renderSettings();
       renderHome();

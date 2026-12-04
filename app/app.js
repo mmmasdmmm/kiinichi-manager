@@ -575,9 +575,10 @@ for (const b of document.querySelectorAll('#bubble-mood [data-mood]')) {
 document.getElementById('choice-postpone').addEventListener('click', () => {
   const n = Tasks.postponeToTomorrow();
   if (n < 0) { homeToast.show(SAVE_FAILED); return; }
+  Sound.play('decide'); // キィニチへの答え（D-145）
   showLine('work_end_check.postponed', { vars: { n } });
 });
-document.getElementById('choice-keep').addEventListener('click', () => showLine('work_end_check.kept'));
+document.getElementById('choice-keep').addEventListener('click', () => { Sound.play('decide'); showLine('work_end_check.kept'); });
 function pressRecord(kind) {
   const k = kindOf(kind);
   if (!k.repeat && Records.status(kind, Records.day()).state === 'done') { // 記録済み：新しい記録はせず、取り消しを出し直す（セリフは変えない）
@@ -600,9 +601,10 @@ function sheetButton(text, onClick, extra = '') {
   b.addEventListener('click', onClick);
   return b;
 }
-function sheetAct(fn) {
+function sheetAct(fn, sound = 'decide') {
   return () => {
     if (!fn()) { setSheetStatus(SAVE_FAILED); Sound.play('open'); return; }
+    Sound.play(sound); // 記録・今日はなし＝決定、取り消す＝開ける（D-145）
     setSheetStatus('');
     applyRecords();
   };
@@ -676,10 +678,10 @@ function renderSheet(now = new Date()) {
     if (sheetEditing) {
       acts.append(...manualActs(k, st, used, now));
     } else if (st.state === 'skipped') {
-      acts.append(sheetButton('なしをやめる', sheetAct(() => Records.skip(k.id, false))));
+      acts.append(sheetButton('なしをやめる', sheetAct(() => Records.skip(k.id, false), 'open')));
     } else if (st.state === 'done') {
       if (k.repeat) acts.append(sheetButton('もう1回', sheetAct(() => recordNow(k.id)), ' rec'));
-      acts.append(sheetButton(k.repeat ? '1回取り消す' : '取り消す', sheetAct(() => Records.unset(k.id))));
+      acts.append(sheetButton(k.repeat ? '1回取り消す' : '取り消す', sheetAct(() => Records.unset(k.id), 'open')));
     } else {
       acts.append(sheetButton('今日はなし', sheetAct(() => Records.skip(k.id, true)), ' skip'), sheetButton('記録', sheetAct(() => recordNow(k.id)), ' rec'));
     }
@@ -688,6 +690,7 @@ function renderSheet(now = new Date()) {
   }));
 }
 document.getElementById('records-more').addEventListener('click', () => {
+  Sound.play('open'); // 開ける（D-145）
   homeToast.hide();
   setSheetEditing(false); // 開くときはいつものボタンの形から
   sheet.showModal();
@@ -716,7 +719,7 @@ window.addEventListener('calendarchange', () => { applyCalendar(); lastEventKey 
 window.addEventListener('calendarstatus', applyCalendar);
 document.getElementById('calendar-now').addEventListener('click', () => {
   setText('calendar-status', 'カレンダー：読んでいます…');
-  Calendar.refresh(true).then(applyCalendar);
+  Calendar.refresh(true).then((ok) => { Sound.play(ok ? 'decide' : 'open'); applyCalendar(); }); // 読めた＝決定、だめ＝開ける（D-145）
 });
 applyCalendar();
 
@@ -847,6 +850,7 @@ function renderRingColors() {
   }));
 }
 function openRingColor(kind, name) {
+  Sound.play('open'); // 画面・欄を開ける（D-145）
   ringColorKind = kind;
   document.getElementById('ring-color-heading').textContent = `${name}の色`;
   const now = RingColors.of(kind);
@@ -977,11 +981,13 @@ document.getElementById('setup-start').addEventListener('click', () => {
   status.className = 'status';
   enablePush()
     .then(() => {
+      Sound.play('decide'); // 有効にできた（D-145）
       try { localStorage.setItem(SETUP_DONE_KEY, '1'); } catch (_) {}
       setText('push-status', '有効（送信サーバーに登録済み）', 'ok');
       document.body.dataset.state = 'ready';
     })
     .catch((e) => {
+      Sound.play('open');
       status.textContent = '失敗: ' + explainError(e);
       status.className = 'status ng';
     });
@@ -990,8 +996,8 @@ document.getElementById('setup-start').addEventListener('click', () => {
 document.getElementById('enable-push').addEventListener('click', () => {
   setText('push-status', '設定中…', '');
   enablePush()
-    .then(() => setText('push-status', '有効（送信サーバーに登録済み）', 'ok'))
-    .catch((e) => setText('push-status', '失敗: ' + explainError(e), 'ng'));
+    .then(() => { Sound.play('decide'); setText('push-status', '有効（送信サーバーに登録済み）', 'ok'); }) // 有効にできた＝決定、だめ＝開ける（D-145）
+    .catch((e) => { Sound.play('open'); setText('push-status', '失敗: ' + explainError(e), 'ng'); });
 });
 
 if ('serviceWorker' in navigator) {

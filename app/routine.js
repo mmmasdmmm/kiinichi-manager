@@ -203,7 +203,7 @@ Routine.prune();
       input.addEventListener('change', () => {
         const v = input.value || null;
         if (v !== null && !ROUTINE_TIME.test(v)) return;
-        update((x) => { x[mode][id] = v; });
+        if (update((x) => { x[mode][id] = v; })) Sound.play('decide'); // 時刻を変えた（D-145）
         render();
       });
       const none = document.createElement('button');
@@ -214,7 +214,7 @@ Routine.prune();
       none.setAttribute('aria-label', `${mode === 'weekday' ? '平日' : '休日'}の${label}をなしにする`);
       none.addEventListener('click', () => {
         if (!times[id]) { input.focus(); return; } // なしのときは時刻を入れてもらう
-        update((x) => { x[mode][id] = null; });
+        if (update((x) => { x[mode][id] = null; })) Sound.play('select'); // なしにした（D-145）
         render();
       });
       li.append(name, input, none);
@@ -228,7 +228,7 @@ Routine.prune();
       b.setAttribute('aria-pressed', String(r.holidays.includes(n)));
       b.setAttribute('aria-label', `${w}曜日を休日にする`);
       b.addEventListener('click', () => {
-        update((x) => { x.holidays = x.holidays.includes(n) ? x.holidays.filter((k) => k !== n) : [...x.holidays, n].sort(); });
+        if (update((x) => { x.holidays = x.holidays.includes(n) ? x.holidays.filter((k) => k !== n) : [...x.holidays, n].sort(); })) Sound.play('select'); // 休日の曜日（D-145）
         render();
       });
       return b;
@@ -278,12 +278,14 @@ const RoutineDay = (() => {
     window.dispatchEvent(new Event('routinechange'));
     if (message) window.dispatchEvent(new CustomEvent('routineday', { detail: message }));
   }
-  function apply(value) {
+  function apply(value, sound = 'decide') {
     if (!Routine.setOverride(parseDay(target.day), target.id, value)) { $('routine-day-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+    Sound.play(sound); // 保存・この日はなし＝決定、元に戻す＝開ける（D-145）
     const d = labelShort(parseDay(target.day));
     done(value === undefined ? `${d}の${target.title}を元に戻しました` : value === null ? `${d}の${target.title}をなしにしました` : `${d}の${target.title}を${value}にしました`);
   }
   function open(ev) {
+    Sound.play('open'); // 画面・欄を開ける（D-145）
     target = { id: ev.id, title: ev.title, day: ev.day };
     const day = parseDay(ev.day);
     const base = Routine.baseTimesFor(day)[ev.id];
@@ -306,6 +308,6 @@ const RoutineDay = (() => {
     apply(v === base ? undefined : v); // 平日・休日の時刻と同じなら、上書きを消す
   });
   $('routine-day-none').addEventListener('click', () => apply(null));
-  $('routine-day-reset').addEventListener('click', () => apply(undefined));
+  $('routine-day-reset').addEventListener('click', () => apply(undefined, 'open'));
   return { open };
 })();

@@ -1,25 +1,28 @@
-// 効果音（R8。D-139）。音は効果音ラボのファイル5つだけ（app/sounds/。出典と使い方の決まりは app/sounds/README.md）。
-// 鳴らすのは、自分で押して何かが決まった・終わった・消えた・失敗したときだけ（R8 の S-01）。どの操作で何を鳴らすかは
-// docs/research/2026-12-04_round8_sound/request_for_dev_chat.md の表のとおり。音を自由に鳴らせる機能は作らない（規約）。
-//   decide … 記録・確定（決定ボタンを押す50）
-//   close  … 完了・ミニタスクの欄を閉じる（きゅうすのふたを閉める）
-//   open   … 削除・取り消す・失敗・ミニタスクの欄を開ける（きゅうすのふたを開ける）
-//   select … 帯で選ぶ・設定のスイッチ（財布を閉じる）。「選ぶときの音」をオフにすると鳴らない
+// 効果音（R8。D-139・D-145）。音は効果音ラボのファイル5つだけ（app/sounds/。出典と使い方の決まりは app/sounds/README.md）。
+// 鳴らすのは、自分で押したときだけ（時間の経過・背景の処理・通知・アプリを開いたとき・節目・キィニチに触るでは鳴らさない）。
+// どの操作で何を鳴らすかは docs/research/2026-12-04_round8_sound/ の request_for_dev_chat.md（1回目の表）と
+// silent_list_and_proposal.md（2回目の一覧）、決定 D-139・D-143・D-145。音を自由に鳴らせる機能は作らない（規約）。
+//   decide … 決める・保存する・送る・記録する（決定ボタンを押す50）
+//   close  … 完了・閉じる・やめる・たたむ（きゅうすのふたを閉める）
+//   open   … 開ける（下から出る画面・入力の欄・たたんだ所）・戻す（取り消す・元に戻す）・消す・失敗（きゅうすのふたを開ける）
+//   select … 選ぶ（帯・スイッチ・色の見本・日付など。財布を閉じる）。「選ぶときの音」をオフにすると鳴らない
+//   move   … 移る（タブ・前後の日と月・今日・カレンダーの日・戻るのリンク。カーソル移動9）。「選ぶときの音」をオフにすると鳴らない
 //   cursor … 輪を長押しで選んだ・タイマーの開始と停止（カーソル移動9）
 //   tick   … つまみが1時間の目盛りをまたいだ（カーソル移動9。120ms に1回まで。「選ぶときの音」をオフにすると鳴らない）
-//   alarm  … タイマーが終わった（アプリを開いているとき。カーソル移動9を間をあけて3回）
+//   alarm  … タイマーが終わった（アプリを開いているとき。カーソル移動9を間をあけて3回。音は保留中）
+// 押しただけで決まる操作は ui.js の SOUND_RULES で、保存などの結果は各画面の処理の中で鳴らす。
 // util.js の後、ui.js の前に読み込む。
 const Sound = (() => {
   const FILES = { decide: 'decide50.mp3', close: 'kyusu_close.mp3', open: 'kyusu_open.mp3', select: 'saifu_close.mp3', cursor: 'cursor9.mp3' };
-  const SOURCE = { tick: 'cursor', alarm: 'cursor' }; // 同じファイルを使う鳴らし方
+  const SOURCE = { move: 'cursor', tick: 'cursor', alarm: 'cursor' }; // 同じファイルを使う鳴らし方
   // 音ごとの大きさ。ファイルの鳴っている所の平均の大きさ（−24〜−39 dB）を、決定ボタン50・きゅうすを閉めるの −28 dB 前後にそろえる。
   // 財布は小さいので上げる（いちばん大きい所が割れない +8 dB まで）。きゅうすを開けるは低い音が多く iPhone のスピーカーで小さく聞こえるので少し上げる
   const GAIN = { decide: 1, close: 1, open: 1.4, select: 2.5, cursor: 0.63 };
   // 設定の大きさは 0〜100 のつまみ（D-142）。0 は鳴らさない。初めは 60。前の版の設定（オン／オフと小・中・大）は近い値に読み替える
   const LEGACY_VOLUME = { low: 35, mid: 60, high: 90 };
   const GAP = { tick: 120 }; // 同じ音を続けて鳴らさない間（ms）。ほかは 80
-  const IDS = ['decide', 'close', 'open', 'select', 'cursor', 'tick', 'alarm'];
-  const SELECT_IDS = ['select', 'tick'];
+  const IDS = ['decide', 'close', 'open', 'select', 'move', 'cursor', 'tick', 'alarm'];
+  const SELECT_IDS = ['select', 'move', 'tick']; // 「選ぶときの音」で止まる（D-145）
   const DEFAULTS = { select: true, volume: 60 };
   const IDLE_MS = 30000; // 30秒鳴らなければ止めておく（電池のため）
 

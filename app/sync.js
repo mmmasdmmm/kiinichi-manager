@@ -138,7 +138,7 @@ const Sync = (() => {
       if (!/^https:\/\//.test(c.url)) { $('sync-status').textContent = 'URL は https:// で始まるものを入れてください'; $('sync-status').className = 'status ng'; return; }
       $('sync-status').textContent = '送っています…';
       $('sync-status').className = 'status';
-      await send(true);
+      Sound.play((await send(true)) ? 'decide' : 'open'); // 送れた＝決定、だめ＝開ける（D-145）
     });
     show();
   }

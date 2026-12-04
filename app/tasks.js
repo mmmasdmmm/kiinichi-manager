@@ -642,6 +642,7 @@ const Tasks = (() => {
     paintDate(document.querySelector('#task-form .due-chips'), v, k);
   }
   function openForm(priority, at) {
+    Sound.play('open'); // 画面・欄を開ける（D-145）
     formAt = at;
     chosenPriority = priority;
     $('task-form').hidden = false;
@@ -695,6 +696,7 @@ const Tasks = (() => {
   // ---------- 操作の一覧（行のチェック以外を押したとき。D-070） ----------
   let actionId = null;
   function openActions(id) {
+    Sound.play('open'); // 画面・欄を開ける（D-145）
     const t = load().find((x) => x.id === id);
     if (!t) return;
     actionId = id;
@@ -747,6 +749,7 @@ const Tasks = (() => {
     $('edit-report').textContent = on ? 'オン' : 'オフ';
   }
   function openEdit(id) {
+    Sound.play('open'); // 画面・欄を開ける（D-145）
     const t = load().find((x) => x.id === id);
     if (!t) return;
     editId = id;

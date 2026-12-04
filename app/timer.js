@@ -304,6 +304,7 @@ const Timer = (() => {
   // 作るフォームは、時間を変えるときにも使う（D-044）。editing = null（新しく作る）／{ id, custom }（変える）
   let editing = null;
   function openForm(target = null) {
+    Sound.play('open'); // 画面・欄を開ける（D-145）
     const state = load();
     const t = target && (target.custom ? state.custom.find((x) => x.id === target.id) : builtins(state).find((x) => x.id === target.id));
     editing = t ? target : null;
