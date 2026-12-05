@@ -1544,7 +1544,7 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(t["done"])
         self.assertEqual([x["done"] for x in t["subtasks"]], [True, True])
         self.assertEqual(t["subtasks"][0]["doneAt"], 5)
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]["done"], "・手紙")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]["tasks"], ["手紙"])
         page.click("#task-toast .undo")
         t = json.loads(page.evaluate("localStorage.getItem('db.tasks')"))[0]
         self.assertFalse(t["done"])
@@ -1948,20 +1948,20 @@ class PwaTest(unittest.TestCase):
         page = self.report_page()
         self.assertEqual(page.text_content("#report-date"), "11月9日(月)の日報")
         page.click("#report-form .mood[data-mood=tired]")
-        page.fill("#report-done", "資料を送った\n洗濯した")
-        page.fill("#report-left", "請求書")
-        page.fill("#report-tomorrow", "請求書を確認する")
+        page.fill("#report-log", "資料を送った\n洗濯した")
+        page.fill("#report-concern", "請求書")
+        page.fill("#report-memo", "請求書を確認する")
         page.click("#report-save")
         self.assertEqual(page.text_content("#report-status"), "保存済み（21:00）")
         self.assertEqual(page.text_content("#report-save"), "更新する")
         page.wait_for_selector("#report-reply", state="visible", timeout=3_000)
         self.assertEqual(page.text_content("#report-reply-line"), "記録した。疲れているなら、今日は早めに休め。")
         stored = json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]
-        self.assertEqual((stored["mood"], stored["done"], stored["left"], stored["tomorrow"]),
-                         ("tired", "資料を送った\n洗濯した", "請求書", "請求書を確認する"))
+        self.assertEqual((stored["mood"], stored["log"], stored["concern"], stored["memo"]),
+                         ("tired", "資料を送った\n洗濯した", "請求書", "請求書を確認する"))  # 欄は D-149
         page.reload()
         page.wait_for_selector("#view-report", state="visible")
-        self.assertEqual(page.input_value("#report-left"), "請求書")
+        self.assertEqual(page.input_value("#report-concern"), "請求書")
         self.assertEqual(page.get_attribute("#report-form .mood[data-mood=tired]", "aria-pressed"), "true")
 
     def test_report_empty_is_not_saved(self):
@@ -1973,7 +1973,7 @@ class PwaTest(unittest.TestCase):
     def test_report_before_4am_counts_as_previous_day(self):
         page = self.report_page(hour=1, minute=30, day=10)
         self.assertEqual(page.text_content("#report-date"), "11月9日(月)の日報")
-        page.fill("#report-done", "夜ふかし")
+        page.fill("#report-log", "夜ふかし")
         page.click("#report-save")
         self.assertIn("2026-11-09", json.loads(page.evaluate("localStorage.getItem('db.reports')")))
 
@@ -1986,7 +1986,7 @@ class PwaTest(unittest.TestCase):
         page = self.report_page(reports=reports)
         dates = page.eval_on_selector_all("#report-list .report-item-date", "els => els.map(e => e.textContent)")
         self.assertEqual(dates, ["11月8日(日)", "11月7日(土)"])
-        self.assertEqual(page.input_value("#report-done"), "今日")
+        self.assertEqual(page.input_value("#report-log"), "今日")
         page.click("#report-list li:first-child summary")
         self.assertIn("残り", page.text_content("#report-list li:first-child dl"))
 
@@ -3086,16 +3086,16 @@ class PwaTest(unittest.TestCase):
 
     def test_report_draft_survives_reload(self):
         page = self.report_page()
-        page.fill("#report-done", "書いている途中")
+        page.fill("#report-log", "書いている途中")
         page.click("#report-form .mood[data-mood=tired]")
         page.reload()  # iPhone が裏でアプリを終了したのと同じ
         page.wait_for_function("dialogue !== null")
-        self.assertEqual(page.input_value("#report-done"), "書いている途中")
+        self.assertEqual(page.input_value("#report-log"), "書いている途中")
         self.assertEqual(page.get_attribute("#report-form .mood[data-mood=tired]", "aria-pressed"), "true")
         self.assertIn("書きかけ", page.text_content("#report-status"))
         self.assertIsNone(page.evaluate("localStorage.getItem('db.reports')"))  # まだ日報としては保存していない
         page.click("#report-save")
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]["done"], "書いている途中")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]["log"], "書いている途中")
         self.assertIsNone(page.evaluate("localStorage.getItem('db.reportDraft')"))
         page.reload()
         page.wait_for_function("dialogue !== null")
@@ -3104,18 +3104,18 @@ class PwaTest(unittest.TestCase):
     def test_report_saves_under_shown_date_across_4am(self):
         page = self.report_page(hour=3, minute=50, day=10)
         self.assertEqual(page.text_content("#report-date"), "11月9日(月)の日報")
-        page.fill("#report-done", "深夜に書いた")
+        page.fill("#report-log", "深夜に書いた")
         page.clock.fast_forward(15 * 60_000)  # 4:05。画面は開いたまま
         page.click("#report-save")
         self.assertEqual(list(json.loads(page.evaluate("localStorage.getItem('db.reports')"))), ["2026-11-09"])
 
     def test_report_old_draft_is_kept_as_that_days_report(self):
         page = self.report_page(hour=3, minute=50, day=10)
-        page.fill("#report-done", "保存し忘れ")
+        page.fill("#report-log", "保存し忘れ")
         self.hide_and_return(page, 15 * 60_000)  # 4:05 に戻る
         self.assertEqual(page.text_content("#report-date"), "11月10日(火)の日報")
-        self.assertEqual(page.input_value("#report-done"), "")
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]["done"], "保存し忘れ")
+        self.assertEqual(page.input_value("#report-log"), "")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]["log"], "保存し忘れ")
         self.assertIn("保存し忘れ", page.text_content("#report-list"))
 
     def test_notification_params_are_removed_from_url(self):
@@ -3262,7 +3262,7 @@ class PwaTest(unittest.TestCase):
     def test_report_say_not_yet_saved_and_reply(self):
         page = self.report_page()
         self.assertEqual(self.visible_says(page, "report"), ["今日の分はまだだ。書けるときに書いておけ。"])
-        page.fill("#report-done", "書いた")
+        page.fill("#report-log", "書いた")
         page.click("#report-save")
         page.wait_for_selector("#report-reply", state="visible", timeout=3_000)
         self.assertEqual(self.visible_says(page, "report"), ["記録した。今日の分はこれで終わりだ。"])  # 保存の直後は返事だけ
@@ -3309,7 +3309,7 @@ class PwaTest(unittest.TestCase):
         init = "if (!localStorage.getItem('db.meta')) { %s }" % " ".join(
             "localStorage.setItem(%s, %s);" % (json.dumps(k), json.dumps(json.dumps(v))) for k, v in old.items())
         page = self.clock_page(10, 0, init_script=init)
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 2)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 3)
         for key in old:
             self.assertIsNone(page.evaluate("localStorage.getItem(%s)" % json.dumps(key)), key)  # 古い場所は片づける
         self.assertEqual(page.evaluate("Records.day().wake.time"), "07:12")
@@ -3319,10 +3319,33 @@ class PwaTest(unittest.TestCase):
         page.wait_for_function("dialogue !== null")
         self.assertEqual(self.open_titles(page), ["前からのタスク"])
         page.evaluate("location.hash = '#report'")
-        self.assertEqual(page.input_value("#report-done"), "書きかけ")
+        self.assertEqual(page.input_value("#report-log"), "書きかけ")
         self.assertIn("前の日報", page.text_content("#report-list"))
         page.evaluate("location.hash = '#timer'")
         self.assertIn("読書", page.text_content("#timer-list"))
+
+    def test_report_fields_carried_over_to_d149(self):
+        """日報の欄の改定（D-149。版 2 → 3）：できたこと → 今日の記録、明日いちばんにやること → 明日へのメモ。やり残したことは古い名前のまま残し、
+        これまでの日報に「やり残したこと」として出す。書きかけも移す。前の版でタスクを足した「・名前」の行は、未完了に戻すと今までどおり外す"""
+        reports = {"2026-11-08": {"mood": "good", "done": "資料\n・見積もり", "left": "請求書", "tomorrow": "確認", "savedAt": 1}}
+        draft = {"date": "2026-11-09", "mood": "tired", "done": "書きかけ", "left": "", "tomorrow": "朝いち"}
+        tasks = [{"id": "a", "title": "見積もり", "due": None, "done": True, "doneAt": int(datetime(2026, 11, 8, 15).timestamp() * 1000), "createdAt": 1, "toReport": True}]
+        init = ("localStorage.setItem('db.meta', JSON.stringify({ schema: 2 }));"
+                "localStorage.setItem('db.reports', %s); localStorage.setItem('db.reportDraft', %s); localStorage.setItem('db.tasks', %s);"
+                % tuple(json.dumps(json.dumps(x)) for x in (reports, draft, tasks)))
+        page = self.clock_page(10, 0, "#report", init_script=init)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 3)
+        r = json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-08"]
+        self.assertEqual(r, {"mood": "good", "log": "資料\n・見積もり", "left": "請求書", "memo": "確認", "savedAt": 1})
+        self.assertEqual((page.input_value("#report-log"), page.input_value("#report-memo")), ("書きかけ", "朝いち"))
+        page.click("#report-list li:first-child summary")
+        dl = page.text_content("#report-list li:first-child dl")
+        for word in ("今日の記録", "やり残したこと", "請求書", "明日へのメモ", "確認"):
+            self.assertIn(word, dl)
+        page.evaluate("location.hash = '#tasks'")
+        page.click("#done-section summary")
+        page.click("#done-list .task-done-btn")  # 前の版で入れた行も、未完了に戻すと外す
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-08"]["log"], "資料")
 
     def test_migration_does_not_overwrite_new_data_or_run_twice(self):
         init = """localStorage.setItem('db.meta', JSON.stringify({ schema: 2 }));
@@ -3560,7 +3583,7 @@ class PwaTest(unittest.TestCase):
             page.evaluate("v => location.hash = '#' + v", view)
             self.assertEqual(self.visible_says(page, view), [], view)
         page.evaluate("location.hash = '#report'")
-        page.fill("#report-done", "書いた")
+        page.fill("#report-log", "書いた")
         page.click("#report-save")
         page.wait_for_timeout(300)
         self.assertEqual(self.visible_says(page, "report"), [])  # 保存したときの返事も出さない
@@ -3712,7 +3735,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(calls[0]["week"], "2026-11-09")  # 先週の月曜（11/16 は月曜）
         self.assertEqual(calls[0]["tone"], "client")  # 話し方（D-082）。既定は依頼人版
         summary = calls[0]["summary"]
-        self.assertIn("11/9(月) ／ 調子：疲れた ／ できたこと：資料作り ／ 記録：起きた07:40、休憩1回、夕食なし", summary)
+        self.assertIn("11/9(月) ／ 調子：疲れた ／ 今日の記録：資料作り ／ 記録：起きた07:40、休憩1回、夕食なし", summary)
         self.assertIn("11/10(火) ／ 日報なし ／ 記録：なし", summary)
         self.assertIn("この週に完了したタスク：0件", summary)
         self.assertEqual(summary.count("\n"), 10)  # 7日＋タスク＋内部の記録の3行（D-060 ⑩）
@@ -4596,24 +4619,29 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#done-list li", state="attached", timeout=3_000)
         self.assertIn("日報に入れました", page.text_content("#task-toast"))
         r = json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]
-        self.assertEqual(r["done"], "・見積もりを送る")
+        self.assertEqual(r["tasks"], ["見積もりを送る"])  # 本人が書いた文とは分けて持つ（D-149）
         self.assertTrue(r["savedAt"])
         page.click("#task-toast .undo")  # 取り消すと日報からも外す（ほかに何もなければ日報ごと消える）
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.reports')")), {})
-        # 日報に書いてある日：その下に足す。入力欄にも出る
+        # 日報に書いてある日：書いた文はそのまま、完了したタスクは入力欄の下に出る
         page.evaluate("location.hash = '#report'")
-        page.fill("#report-done", "会議")
+        page.fill("#report-log", "会議")
         page.click("#report-save")
         page.evaluate("location.hash = '#tasks'")
         page.click("#task-list .task-done-btn")
         page.wait_for_selector("#done-list li", state="attached", timeout=3_000)
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]["done"], "会議\n・見積もりを送る")
+        r = json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]
+        self.assertEqual((r["log"], r["tasks"]), ("会議", ["見積もりを送る"]))
         page.evaluate("location.hash = '#report'")
-        self.assertEqual(page.input_value("#report-done"), "会議\n・見積もりを送る")
+        self.assertEqual(page.input_value("#report-log"), "会議")
+        self.assertEqual(page.text_content("#report-tasks"), "完了したタスク：見積もりを送る")
         page.evaluate("location.hash = '#tasks'")
         page.click("#done-section summary")
         page.click("#done-list .task-done-btn")  # 未完了に戻すと外す
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]["done"], "会議")
+        r = json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]
+        self.assertEqual((r["log"], r["tasks"]), ("会議", []))
+        page.evaluate("location.hash = '#report'")
+        self.assertTrue(page.is_hidden("#report-tasks"))
 
     def test_task_without_report_switch_does_not_touch_report(self):
         tasks = [{"id": "a", "title": "洗濯", "due": None, "done": False, "createdAt": 1}]
@@ -5051,7 +5079,7 @@ class PwaTest(unittest.TestCase):
         """日報：その日の初めての保存も、更新（2回目から）も決定（D-146）"""
         page = self.clock_page(21, 0, "#report", init_script=FAKE_AUDIO)
         page.wait_for_selector("#view-report", state="visible")
-        page.fill("#report-done", "資料を送った")
+        page.fill("#report-log", "資料を送った")
         page.click("#report-save")
         self.wait_played(page, 1)
         page.click("#report-save")

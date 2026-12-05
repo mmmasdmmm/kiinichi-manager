@@ -13,7 +13,8 @@
 
 var SHEET = {
   records: ['記録', ['日付', '種類', '名前', '時刻', '回目', '状態', '記録した日時']],
-  reports: ['日報', ['日付', '調子', 'できたこと', 'やり残したこと', '明日いちばんにやること', '保存した日時']],
+  // 日報の欄は D-149：前からある列の位置を変えないよう、名前だけ変え（できたこと → 今日の記録、明日いちばんにやること → 明日へのメモ）、新しい欄は最後に足す
+  reports: ['日報', ['日付', '調子', '今日の記録', 'やり残したこと（旧）', '明日へのメモ', '保存した日時', '気になったこと', '完了したタスク']],
   // 優先度は前からある列の位置を変えないよう、最後に足す（D-070）
   // 見込み時間（分）・やる日も最後に足す（D-105）
   tasks: ['タスク', ['id', 'やること', '期限', '状態', '完了した日時', '作った日時', '最後に変えた日時', '端末から消えた日時', '優先度', '見込み（分）', 'やる日', 'くり返し']], // くり返しは D-123
@@ -70,7 +71,11 @@ function writeRecords_(ss, byDate) {
 function writeReports_(ss, reports) {
   var byDate = {};
   read_(ss, SHEET.reports).forEach(function (r) { byDate[String(r[0])] = r; });
-  reports.forEach(function (r) { byDate[r.date] = [r.date, r.mood, r.done, r.left, r.tomorrow, r.savedAt]; });
+  reports.forEach(function (r) {
+    var log = r.log !== undefined ? r.log : r.done; // 古いアプリ（done・tomorrow だけ送る）からも書ける
+    var memo = r.memo !== undefined ? r.memo : r.tomorrow;
+    byDate[r.date] = [r.date, r.mood, log, r.left, memo, r.savedAt, r.concern || '', r.tasks || ''];
+  });
   replace_(ss, SHEET.reports, Object.keys(byDate).sort().map(function (k) { return byDate[k]; }));
 }
 

@@ -556,6 +556,7 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 .report-date { margin: 0 0 var(--space-1); font-size: var(--fs-body); font-weight: 700; }
 .report-form textarea { resize: vertical; line-height: var(--lh-body); }
 .report-form #report-save { margin-top: var(--space-4); }
+.report-tasks { margin: 0; font-size: var(--fs-footnote); color: var(--color-text-secondary); line-height: var(--lh-body); } /* 完了したタスク（D-149） */
 .section-title { margin: var(--space-6) 0 var(--space-2); font-size: var(--fs-subhead); color: var(--color-text-secondary); }
 .report-list { list-style: none; margin: 0; padding: 0; }
 .report-item { box-shadow: inset 0 -1px 0 var(--color-gold-faint); }

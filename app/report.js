@@ -1,11 +1,14 @@
-// 日報画面（D-026 ②, D-027）。1日1件、「今日の調子（3段階）・できたこと・やり残したこと・明日いちばんにやること」。
+// 日報画面（D-026 ②, D-027）。1日1件、「今日の調子（3段階）・今日の記録・気になったこと・明日へのメモ」（欄は D-149。どれも任意）。
+// 完了して「日報に入れる」にしたタスクの名前は、本人が書いた文と分けて tasks に持つ（D-149。今までは「できたこと」に「・名前」を足していた）。
+// 前の版の「やり残したこと」（left）は古い名前のまま残し、これまでの日報に出す（W-7）。
 // 日付の区切りは朝4時（4時より前に書いた日報は前日の分。D-027, D-034）。
 // 書きかけは入力のたびに端末に保存し、開き直したら戻す（D-033）。
 // 保存は localStorage の db.reports（D-043。形は docs/data_schema.md）。util.js（日付・保存）、dialogue.js（セリフ）、ui.js を使う。
 
 const Report = (() => {
   const KEY = DB.reports;
-  const DRAFT_KEY = DB.reportDraft; // { date, mood, done, left, tomorrow } … 保存前の書きかけ（1件だけ）
+  const DRAFT_KEY = DB.reportDraft; // { date, mood, log, concern, memo } … 保存前の書きかけ（1件だけ）
+  const FIELDS = [['log', 'report-log'], ['concern', 'report-concern'], ['memo', 'report-memo']]; // 自由に書く欄
   const HISTORY_STEP = 7; // 「これまでの日報」は7日分ずつ出す（D-031）。データは消さない
   const MOODS = { good: '元気', normal: 'ふつう', tired: '疲れた' };
   const $ = (id) => document.getElementById(id);
@@ -17,7 +20,8 @@ const Report = (() => {
   function save(all) { return Store.write(KEY, all); }
   const reportDate = todayKey; // 日報の日付（4時より前は前日）
   function dateLabel(key) { return labelLong(parseDay(key)); }
-  function hasContent(e) { return Boolean(e && (e.mood || e.done || e.left || e.tomorrow)); }
+  const tasksOf = (e) => (e && Array.isArray(e.tasks) ? e.tasks.filter((x) => typeof x === 'string' && x) : []);
+  function hasContent(e) { return Boolean(e && (e.mood || e.log || e.concern || e.memo || e.left || tasksOf(e).length)); }
 
   // ---------- 書きかけ（D-033） ----------
   function loadDraft() {
@@ -25,26 +29,27 @@ const Report = (() => {
     return d && typeof d === 'object' && typeof d.date === 'string' ? d : null;
   }
   function formEntry() {
-    return {
-      mood,
-      done: $('report-done').value.trim(),
-      left: $('report-left').value.trim(),
-      tomorrow: $('report-tomorrow').value.trim(),
-    };
+    const e = { mood };
+    for (const [k, id] of FIELDS) e[k] = $(id).value.trim();
+    return e;
   }
   // 入力のたびに呼ぶ。iPhone は裏に回したアプリをよく終了させるので、保存ボタンを押す前の文も残す
   function saveDraft() {
     if (!shownDate) return;
-    Store.write(DRAFT_KEY, { date: shownDate, mood, done: $('report-done').value, left: $('report-left').value, tomorrow: $('report-tomorrow').value });
+    const d = { date: shownDate, mood };
+    for (const [k, id] of FIELDS) d[k] = $(id).value;
+    Store.write(DRAFT_KEY, d);
   }
   // 日付が変わったあとに前の日の書きかけが残っていたら、その日の日報として保存する（消さない）
   function keepOldDraft(today) {
     const d = loadDraft();
     if (!d || d.date === today) return;
-    const entry = { mood: d.mood || null, done: String(d.done || '').trim(), left: String(d.left || '').trim(), tomorrow: String(d.tomorrow || '').trim() };
+    const entry = { mood: d.mood || null };
+    for (const [k] of FIELDS) entry[k] = String(d[k] || '').trim();
+    if (d.left) entry.left = String(d.left).trim();
     if (hasContent(entry)) {
       const all = load();
-      all[d.date] = { ...entry, savedAt: Date.now() };
+      all[d.date] = { ...(all[d.date] || {}), ...entry, savedAt: Date.now() }; // 完了したタスク（tasks）は残す
       if (!save(all)) return; // 保存できなければ書きかけを残す
     }
     Store.remove(DRAFT_KEY);
@@ -75,13 +80,19 @@ const Report = (() => {
     const r = draft || saved; // 書きかけがあれば、そちらを出す
     $('report-date').textContent = `${dateLabel(key)}の日報`;
     setMood(r.mood || null);
-    $('report-done').value = r.done || '';
-    $('report-left').value = r.left || '';
-    $('report-tomorrow').value = r.tomorrow || '';
+    for (const [k, id] of FIELDS) $(id).value = r[k] || '';
+    renderTasks(saved);
     $('report-status').textContent = draft ? '書きかけを戻しました（まだ保存していません）' : saved.savedAt ? `保存済み（${hm(new Date(saved.savedAt))}）` : '';
     $('report-status').className = 'status';
     $('report-save').textContent = saved.savedAt ? '更新する' : '保存する';
     $('report-reply').hidden = true;
+  }
+
+  // その日に完了して日報に入れたタスク（D-149）。フォームの「今日の記録」の下に小さく出す
+  function renderTasks(r) {
+    const list = tasksOf(r);
+    $('report-tasks').hidden = !list.length;
+    $('report-tasks').textContent = list.length ? `完了したタスク：${list.join('、')}` : '';
   }
 
   // ---------- これまでの日報 ----------
@@ -102,7 +113,8 @@ const Report = (() => {
     }
     det.append(sum);
     const dl = document.createElement('dl');
-    for (const [label, value] of [['できたこと', r.done], ['やり残したこと', r.left], ['明日いちばんにやること', r.tomorrow]]) {
+    const rows = [['今日の記録', r.log], ['完了したタスク', tasksOf(r).join('、')], ['気になったこと', r.concern], ['明日へのメモ', r.memo], ['やり残したこと', r.left]];
+    for (const [label, value] of rows) {
       if (!value) continue;
       const dt = document.createElement('dt'); dt.textContent = label;
       const dd = document.createElement('dd'); dd.textContent = value;
@@ -168,7 +180,9 @@ const Report = (() => {
     }
     const key = shownDate || reportDate(now); // 画面に出している日付の日報として保存する（4時をまたいで開いていても食い違わない）
     const all = load();
-    all[key] = { ...entry, savedAt: now.getTime() };
+    const draft = loadDraft();
+    if (draft && draft.date === key && draft.left && !(all[key] && all[key].left)) entry.left = String(draft.left).trim(); // 前の版の書きかけ
+    all[key] = { ...(all[key] || {}), ...entry, savedAt: now.getTime() }; // 完了したタスク・前の版の「やり残したこと」は残す
     if (!save(all)) {
       $('report-status').textContent = '保存できませんでした。もう一度押してください';
       $('report-status').className = 'status ng';
@@ -191,25 +205,23 @@ const Report = (() => {
   for (const b of document.querySelectorAll('#report-form .mood')) {
     b.addEventListener('click', () => { setMood(mood === b.dataset.mood ? null : b.dataset.mood); saveDraft(); }); // もう一度押すと解除
   }
-  for (const id of ['report-done', 'report-left', 'report-tomorrow']) $(id).addEventListener('input', saveDraft);
+  for (const [, id] of FIELDS) $(id).addEventListener('input', saveDraft);
 
   $('report-more').addEventListener('click', () => { historyShown += HISTORY_STEP; renderHistory(); });
 
-  // ---------- 完了したタスクを「できたこと」に入れる・外す（D-059。tasks.js から呼ぶ） ----------
-  // 完了した日（朝4時区切り）の日報に「・名前」を1行足す。日報がなければ作る（保存済みにする）。
-  // 書きかけがあれば書きかけにも、その日の入力欄を開いていれば入力欄にも同じ行を足す
-  function changeDone(at, fn) {
+  // ---------- 完了したタスクを日報に入れる・外す（D-059・D-149。tasks.js から呼ぶ） ----------
+  // 完了した日（朝4時区切り）の日報の tasks に名前を足す。日報がなければ作る（保存済みにする）。その日を開いていればフォームの下にも出す
+  function changeTasks(at, fn) {
     const key = todayKey(at);
     const all = load();
-    const r = all[key] || { mood: null, done: '', left: '', tomorrow: '' };
-    const next = { ...r, done: fn(r.done || '') };
+    const r = all[key] || { mood: null, log: '', concern: '', memo: '' };
+    const next = fn(r);
     if (hasContent(next)) all[key] = { ...next, savedAt: r.savedAt || Date.now() };
-    else delete all[key]; // タスクの行だけだった日報から、その行を外したら空になった
+    else delete all[key]; // タスクだけだった日報から、そのタスクを外したら空になった
     if (!save(all)) return false;
-    const d = loadDraft();
-    if (d && d.date === key) Store.write(DRAFT_KEY, { ...d, done: fn(d.done || '') });
     if (shownDate === key) {
-      $('report-done').value = fn($('report-done').value);
+      renderTasks(all[key]);
+      const d = loadDraft();
       if (all[key]) {
         $('report-save').textContent = '更新する';
         if (!d || d.date !== key) { $('report-status').textContent = `保存済み（${hm(new Date(all[key].savedAt))}）`; $('report-status').className = 'status'; }
@@ -222,7 +234,7 @@ const Report = (() => {
   function setMoodFor(value, at = new Date()) {
     const key = todayKey(at);
     const all = load();
-    const r = all[key] || { mood: null, done: '', left: '', tomorrow: '' };
+    const r = all[key] || { mood: null, log: '', concern: '', memo: '' };
     all[key] = { ...r, mood: value, savedAt: r.savedAt || Date.now() };
     if (!save(all)) return false;
     const d = loadDraft();
@@ -235,18 +247,19 @@ const Report = (() => {
     renderHistory();
     return true;
   }
-  const doneLine = (title) => `・${title}`;
   function addDone(title, at = new Date()) {
-    const line = doneLine(title);
-    return changeDone(at, (text) => (text ? `${text}\n${line}` : line));
+    return changeTasks(at, (r) => ({ ...r, tasks: [...tasksOf(r), title] }));
   }
+  // 外す。見つからなければ、前の版で「今日の記録」（もとの「できたこと」）に足した「・名前」の行を外す
   function removeDone(title, at = new Date()) {
-    const line = doneLine(title);
-    return changeDone(at, (text) => {
-      const lines = text.split('\n');
-      const i = lines.lastIndexOf(line);
-      if (i >= 0) lines.splice(i, 1);
-      return lines.join('\n');
+    return changeTasks(at, (r) => {
+      const list = tasksOf(r);
+      const i = list.lastIndexOf(title);
+      if (i >= 0) { list.splice(i, 1); return { ...r, tasks: list }; }
+      const lines = String(r.log || '').split('\n');
+      const j = lines.lastIndexOf(`・${title}`);
+      if (j >= 0) lines.splice(j, 1);
+      return { ...r, log: lines.join('\n') };
     });
   }
 
@@ -282,9 +295,11 @@ const Report = (() => {
       const parts = [`${labelShort(d)}`];
       if (r) {
         parts.push(`調子：${MOOD_WORDS[r.mood] || '未記入'}`);
-        if (r.done) parts.push(`できたこと：${cut(r.done)}`);
+        if (r.log) parts.push(`今日の記録：${cut(r.log)}`);
+        if (Array.isArray(r.tasks) && r.tasks.length) parts.push(`完了したタスク：${cut(r.tasks.join('、'))}`);
+        if (r.concern) parts.push(`気になったこと：${cut(r.concern)}`);
         if (r.left) parts.push(`やり残したこと：${cut(r.left)}`);
-        if (r.tomorrow) parts.push(`明日いちばんにやること：${cut(r.tomorrow, 150)}`);
+        if (r.memo) parts.push(`明日へのメモ：${cut(r.memo, 150)}`);
       } else {
         parts.push('日報なし');
       }

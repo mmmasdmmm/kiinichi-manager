@@ -68,6 +68,17 @@ test('日報は日付ごとに上書き、タスクは id ごとに上書きし�
   assert.equal(g.rows('タスク')[1][7], '2026-11-18 09:00');
 });
 
+test('日報の欄（D-149）：列の位置はそのままで名前を変え、気になったこと・完了したタスクを最後に足す。古いアプリの done・tomorrow も書ける', () => {
+  const g = loadGas();
+  g.post(base({ reports: [{ date: '2026-12-07', mood: '元気', log: '集計', concern: '研修', memo: '構成', tasks: '週次集計、案内文', left: '', done: '集計', tomorrow: '構成', savedAt: 's' }] }));
+  g.post(base({ reports: [{ date: '2026-12-06', mood: 'ふつう', done: '前の版', left: '請求書', tomorrow: '確認', savedAt: 't' }] }));
+  assert.deepEqual(JSON.parse(JSON.stringify(g.sheets['日報'].cells()[0])), ['日付', '調子', '今日の記録', 'やり残したこと（旧）', '明日へのメモ', '保存した日時', '気になったこと', '完了したタスク']);
+  assert.deepEqual(JSON.parse(JSON.stringify(g.rows('日報'))), [
+    ['2026-12-06', 'ふつう', '前の版', '請求書', '確認', 't', '', ''],
+    ['2026-12-07', '元気', '集計', '', '構成', 's', '研修', '週次集計、案内文'],
+  ]);
+});
+
 test('タスクの優先度は最後の列、ミニタスクは別のシートに書き直す（D-070）', () => {
   const g = loadGas();
   const t = { id: 'a', title: '旅行', due: '', state: '未完了', doneAt: '', createdAt: '', updatedAt: '', priority: '高' };

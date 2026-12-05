@@ -53,10 +53,10 @@ const SAVE_FAILED = '保存できませんでした。もう一度試してく�
 // ---------- 保存の形（D-043。項目の一覧は docs/data_schema.md） ----------
 // データのキーは db.* にそろえ、db.meta.schema に形の版を持つ。形を変えるときは MIGRATIONS に 1 つ足す。
 const DB = {
-  meta: 'db.meta',               // { schema: 2 }
+  meta: 'db.meta',               // { schema: 3 }
   tasks: 'db.tasks',             // [ { id, title, due, priority, subtasks: [ { id, title, done, doneAt } ], done, doneAt, createdAt, updatedAt, toReport } ]
-  reports: 'db.reports',         // { 'YYYY-MM-DD': { mood, done, left, tomorrow, savedAt } }
-  reportDraft: 'db.reportDraft', // { date, mood, done, left, tomorrow } … 保存前の書きかけ（この端末だけ）
+  reports: 'db.reports',         // { 'YYYY-MM-DD': { mood, log, concern, memo, tasks: [名前], left（旧）, savedAt } } … 欄は D-149
+  reportDraft: 'db.reportDraft', // { date, mood, log, concern, memo } … 保存前の書きかけ（この端末だけ）
   records: 'db.records',         // { 'YYYY-MM-DD': { wake: { time: '07:12', at: 1794190000000 }, … } } … 日付は朝4時区切り
   timer: 'db.timer',             // { custom: [ { id, name, minutes } ], builtin, running, done, cancelPending }
   routineOverrides: 'db.routineOverrides', // { 'YYYY-MM-DD': { 項目: 'HH:MM' か null } } … 毎日の時刻をその日だけ変えたもの（D-060 ⑭）
@@ -65,7 +65,7 @@ const DB = {
   sync: 'db.sync',               // { url, token, lastAt, lastSig, dirty, error } … スプレッドシートへの控えの送り先と状態（D-050。この端末だけ）
   calendar: 'db.calendar',       // { fetchedAt, from, to, events: [ { title, start, end, allDay } ], error } … カレンダーの予定の控え（D-053。この端末だけ）
   calendarError: 'db.calendarError', // 一度も取れていないときの理由
-  weekly: 'db.weekly',           // { 週の初めの日付: { text, at } } … 週次コメント（D-058）
+  weekly: 'db.weekly',           // { 週の初めの日付: { parts, tone, v, level, at, reply, redone }（古いものは { text, at }） } … 週報（D-058・D-148）
   stats: 'db.stats',             // { days: { 日付: { notified, missed, skipped, unused } }, closedThrough, lineShown } … 内部の記録（D-060 ⑩。この端末だけ・見せない）
   portrait: 'db.portrait',     // { w, h, alpha, scale, x, y, ui, at } … 写真から選んだ立ち絵の置き方と部品の透け具合（D-066, D-067。画像は IndexedDB。この端末だけ）
   evening: 'db.evening',         // { date } … 夕方の提案をホームで出した日（その日1回だけにするため。D-073。この端末だけ）
@@ -75,7 +75,7 @@ const DB = {
   blocks: 'db.blocks',           // [ { id, date, start, end, kind, title, taskId, color } ] … 1日の輪に置いた時間（D-112。スプレッドシートに控え）
   notify: 'db.notify',           // { 予約したキー: { at, body } } … 送信サーバーに予約した声掛け（D-049。この端末だけ）
 };
-const SCHEMA = 2;
+const SCHEMA = 3;
 // スプレッドシートに控えるデータ（D-050）
 const SYNCED = [DB.tasks, DB.reports, DB.records, DB.routine, DB.routineOverrides, DB.timer, DB.blocks, DB.timerLog]; // blocks：1日の輪に置いた時間（D-112）。timerLog：タイマーの記録（D-117）
 const MIGRATIONS = {
@@ -99,6 +99,28 @@ const MIGRATIONS = {
       if (!Store.write(DB.records, { [today.date]: day })) return false;
     }
     for (const key of ['tasks.v1', 'reports.v1', 'reports.draft', 'timer.v1', 'records.today']) Store.remove(key);
+    return true;
+  },
+  // 2 → 3：日報の欄の改定（D-149）。できたこと done → 今日の記録 log、明日いちばんにやること tomorrow → 明日へのメモ memo。
+  // やり残したこと left は意味が違うので移さず、古い名前のまま残す（W-7）。完了したタスクの「・名前」の行は log に残ったまま
+  3() {
+    const move = (r) => {
+      if (!r || typeof r !== 'object') return r;
+      const { done, tomorrow, ...rest } = r;
+      if (done !== undefined && rest.log === undefined) rest.log = done;
+      if (tomorrow !== undefined && rest.memo === undefined) rest.memo = tomorrow;
+      return rest;
+    };
+    const all = Store.read(DB.reports);
+    if (all && typeof all === 'object' && !Array.isArray(all)) {
+      const next = {};
+      for (const [k, r] of Object.entries(all)) next[k] = move(r);
+      if (!Store.write(DB.reports, next)) return false;
+    }
+    const draft = Store.read(DB.reportDraft);
+    if (draft && typeof draft === 'object') {
+      if (!Store.write(DB.reportDraft, move(draft))) return false; // 書きかけの「やり残したこと」も残す（保存するときに日報へ入る）
+    }
     return true;
   },
 };
