@@ -903,6 +903,19 @@ body.no-screen-lines .dialogue-mini:not(.weekly-say) { display: none; } /* 週�
 .weekly-entry { text-decoration: none; display: inline-flex; align-items: center; }
 .weekly-title { margin: 0 0 var(--space-1); font-size: var(--fs-footnote); color: var(--color-text-secondary); }
 #weekly-status:empty { display: none; }
+/* 週報の形（D-148。spec §4-2）：ひとこと（セリフの字）→ この週のこと・来週へ（小見出し＋短い行。根拠の曜日は小さく薄く）→ 添え */
+.weekly-part { margin-top: var(--space-2); }
+.weekly-h { margin: 0; font-size: var(--fs-caption); font-weight: 700; color: var(--color-text-secondary); letter-spacing: 0.04em; }
+.weekly-list { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: grid; gap: var(--space-1); }
+.weekly-list li, .weekly-text { margin: 0; font-size: var(--fs-subhead); line-height: var(--lh-body); }
+.weekly-list li { padding-left: var(--space-3); position: relative; }
+.weekly-list li::before { content: ''; position: absolute; left: 0; top: 0.7em; width: 0.4em; height: 1.5px; background: var(--color-line); }
+.weekly-days { margin-left: 0.2em; font-size: var(--fs-caption); color: var(--color-text-tertiary); white-space: nowrap; }
+.weekly-aside { margin: var(--space-2) 0 0; font-size: var(--fs-subhead); color: var(--color-text-secondary); }
+#weekly-redo { justify-self: start; margin-top: var(--space-2); }
+/* 相談先の案内（D-150）：キャラクターの面ではなく、普通の注意の文として出す */
+.weekly-safety { margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); font-size: var(--fs-footnote); line-height: var(--lh-body); border-left: 2px solid var(--color-line); background: var(--color-surface-2); }
+.summary-facts-more { margin-top: var(--space-3); }
 
 /* ---------- ほかの記録（D-046）：画面の下から出る一覧。最奥の黒の面（確認ダイアログと同じ） ---------- */
 .sheet {

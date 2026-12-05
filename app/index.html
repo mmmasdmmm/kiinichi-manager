@@ -454,8 +454,8 @@
         <p id="report-reply-line" class="line">…</p>
       </section>
 
-      <!-- 週のひとこと（AI）は週次サマリーに移した（D-114）。日報の画面は入口だけ -->
-      <div class="weekly-entry-row"><a id="weekly-entry" href="#summary" class="cut-btn quiet chip weekly-entry" data-view="summary" aria-label="今週のひとことを週次サマリーで見る" hidden>今週のひとこと<span aria-hidden="true"> ›</span></a></div>
+      <!-- 週報（AI）は週次サマリーに出す（D-114・D-148）。日報の画面は入口だけ -->
+      <div class="weekly-entry-row"><a id="weekly-entry" href="#summary" class="cut-btn quiet chip weekly-entry" data-view="summary" aria-label="先週のふりかえりを週次サマリーで見る" hidden>先週のふりかえり<span aria-hidden="true"> ›</span></a></div>
 
       <section class="report-history" aria-labelledby="report-history-title">
         <h2 id="report-history-title" class="section-title">これまでの日報</h2>
@@ -551,24 +551,37 @@
     <!-- 週次サマリー（D-102。docs/weekly_summary_design.md 段階2）：今週の振り返り・来週の予定・気になる点。「‹ ホーム」で戻る -->
     <section id="view-summary" class="view summary">
       <header class="sub-header"><a href="#home" class="back">‹ ホーム</a><h1><span class="label-en" aria-hidden="true">WEEKLY</span>週次サマリー</h1></header>
+      <!-- ふりかえり（D-148。docs/research/2026-12-05_weekly_report/weekly_report_spec.md §4-2）：日曜の日報を保存したあとはその週、
+           それまでは先週。見出し → 相談先の案内（重い言葉があった週だけ）→ 調子の7日 → キィニチの週報 → 記録の数（たためる） -->
       <section class="card" aria-labelledby="summary-review-title">
-        <h2 id="summary-review-title">今週の振り返り</h2>
-        <dl id="summary-facts" class="summary-facts"></dl>
+        <h2 id="summary-review-title">先週のふりかえり</h2>
+        <!-- 相談先の案内（D-150。キャラクターの口調ではない普通の言葉。週報の結果に関係なく、日報に重い言葉があった週に出す） -->
+        <p id="weekly-safety" class="weekly-safety" hidden>つらい気持ちが続くときは、一人で抱えずに話してください。電話や SNS の相談窓口があります（<a href="https://www.mhlw.go.jp/mamorouyokokoro/" target="_blank" rel="noopener">厚生労働省「まもろうよ こころ」</a>）。</p>
         <span class="form-label" id="summary-moods-label">調子</span>
         <ul id="summary-moods" class="summary-moods" aria-labelledby="summary-moods-label"></ul>
-        <!-- 週のひとこと（D-058・D-114）。日曜の夜からはその週、それまでは先週の日報と記録から Claude に書いてもらう（送信サーバー経由）。一言のオン・オフとは別 -->
-        <section id="weekly" class="dialogue dialogue-mini weekly-say" aria-labelledby="weekly-title" hidden>
+        <!-- 週報（D-058・D-148）。日報と記録から Claude に書いてもらう（送信サーバー経由）。記録の少ない週・作れなかった週は決まった一言 -->
+        <section id="weekly" class="dialogue dialogue-mini weekly-say" aria-label="キィニチの週報" hidden>
           <div class="nameplate" aria-hidden="true">キィニチ</div>
-          <p id="weekly-title" class="weekly-title">先週のひとこと</p>
           <p id="weekly-line" class="line"></p>
+          <div id="weekly-items" class="weekly-part" hidden>
+            <p class="weekly-h">この週のこと</p>
+            <ul id="weekly-item-list" class="weekly-list"></ul>
+          </div>
+          <div id="weekly-next" class="weekly-part" hidden>
+            <p class="weekly-h">来週へ</p>
+            <p id="weekly-next-text" class="weekly-text"></p>
+          </div>
+          <p id="weekly-aside" class="weekly-aside" hidden></p>
+          <!-- 話し方を変えた週は、今の話し方で1回だけ書き直せる（W-6） -->
+          <button id="weekly-redo" type="button" class="cut-btn quiet chip" hidden>今の話し方で書き直す</button>
           <p id="weekly-basis" class="weekly-basis"></p>
-          <!-- 返事をする（D-060 ⑪）。返事は次の週のひとことを作るときに使う。1回だけ書き直せる -->
+          <!-- 返事をする（D-060 ⑪）。返事は次の週の週報を作るときに使う。1回だけ書き直せる -->
           <div id="weekly-reply" class="weekly-reply">
             <p id="weekly-reply-text" class="weekly-reply-text" hidden></p>
             <p id="weekly-reply-ack" class="line weekly-reply-ack" hidden></p>
             <button id="weekly-reply-open" type="button" class="cut-btn quiet chip" hidden>返事をする</button>
             <form id="weekly-reply-form" class="task-form" hidden>
-              <label for="weekly-reply-input">キィニチへの返事（来週のひとことに活かします）</label>
+              <label for="weekly-reply-input">キィニチへの返事（来週のふりかえりに活かします）</label>
               <textarea id="weekly-reply-input" rows="3" maxlength="300"></textarea>
               <div class="form-actions">
                 <button id="weekly-reply-cancel" type="button" class="cut-btn quiet">やめる</button>
@@ -579,6 +592,8 @@
           </div>
         </section>
         <p id="weekly-status" class="status" role="status"></p>
+        <!-- 記録の数（割合は出さない。P-11・D-150） -->
+        <details class="more summary-facts-more"><summary>記録の数</summary><dl id="summary-facts" class="summary-facts"></dl></details>
       </section>
       <section class="card" aria-labelledby="summary-next-title">
         <h2 id="summary-next-title">来週の予定</h2>
@@ -834,6 +849,7 @@
   <script src="notify.js"></script>
   <script src="tasks.js"></script>
   <script src="report.js"></script>
+  <script src="weekly.js"></script>
   <script src="timer.js"></script>
   <script src="schedule.js"></script>
   <script src="sync.js"></script>

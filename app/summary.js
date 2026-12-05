@@ -1,12 +1,12 @@
 // 週次サマリー（D-102。docs/weekly_summary_design.md の段階2）。ホーム右上の入口から開く別の画面（#summary）。
-//   ① 今週の振り返り：日報を書いた日・記録できた割合・完了したタスク・調子の並び（数字だけ。AI の文は今ある「先週のひとこと」を出す）
+//   ① ふりかえり：調子の7日・週報（weekly.js）・記録の数（日報を書いた日・完了したタスク・見込みと実際。割合は出さない。D-148・D-150）
 //   ② 来週の予定：月曜〜日曜を1日1行（予定の数・起きている間の空き・気になる点の数）。押すとその日の中身を開く
 //   ③ 気になる点：予定の重なり・予定の間の短さ（移動・準備）・毎日の時刻との重なり・休憩をはさめない続き
 // 判断は端末の中の決まりだけで行い、外には送らない。
 // 調整案（D-103。段階4のうち今のデータでできる分）：食事・入浴の時刻と予定が重なる日は「この日だけ◯◯を（予定の終わり）にする」を出す。
 // 選んだ案だけを、確かめてから反映する（毎日の時刻の「その日だけの変更」。取り消せる）。カレンダーの予定は動かさない（仮の答え A1）。
 // Google カレンダーをつないでいないときは、仮の予定では判断しない。
-// util.js・routine.js・calendar.js・app.js（Records・RECORD_KINDS）・tasks.js・report.js の後に読み込む。
+// util.js・routine.js・calendar.js・app.js（Records・RECORD_KINDS）・tasks.js・report.js・weekly.js の後に読み込む。
 
 const Summary = (() => {
   const $ = (id) => document.getElementById(id);
@@ -158,26 +158,17 @@ const Summary = (() => {
     return out;
   }
 
-  // ---------- 今週の振り返り（数字だけ） ----------
+  // ---------- ふりかえりの数（D-148・D-150）：週報と同じ週（日曜の日報を保存したあとはその週、それまでは先週。Weekly.target） ----------
+  // 割合（記録 ◯%）は採点に見えるのでやめ、数だけにする（P-11）
   function review(now = new Date()) {
-    const today = logicalDay(now);
-    const days = weekOf(weekStart(today)).filter((d) => d <= today);
+    const week = Weekly.target(now);
+    const days = week.days;
     const reports = Report.load();
-    const records = Records.all();
-    let planned = 0, done = 0;
-    for (const d of days) {
-      const times = Routine.timesFor(d);
-      const rec = records[dateStr(d)] || {};
-      for (const k of RECORD_KINDS) {
-        if (k.repeat || k.id === 'brush' || !times[k.id]) continue; // 予定の時刻がある項目だけ数える
-        planned++;
-        if (rec[k.id] && (rec[k.id].time || rec[k.id].skipped)) done++;
-      }
-    }
-    const from = days[0].getTime(), to = addDays(today, 1).getTime();
+    const from = days[0].getTime(), to = addDays(days[6], 1).getTime();
     const doneList = Tasks.load().filter((t) => t.done && t.doneAt >= from && t.doneAt < to);
-    const tasksDone = doneList.length;
-    // 見込みと実際（D-117）：今週完了したタスクのうち、見込み時間とタイマーの記録の両方があるもの
+    const named = days.flatMap((d) => { const r = reports[dateStr(d)]; return r && Array.isArray(r.tasks) ? r.tasks : []; });
+    const tasksDone = Math.max(doneList.length, named.length); // 完了して7日たったタスクは消えるので、日報に入れた名前の数も見る
+    // 見込みと実際（D-117）：その週に完了したタスクのうち、見込み時間とタイマーの記録の両方があるもの
     let estSum = 0, actSum = 0, paired = 0;
     for (const t of doneList) {
       const a = Timer.actualFor(t.id);
@@ -185,7 +176,7 @@ const Summary = (() => {
       estSum += t.estimate; actSum += a.minutes; paired++;
     }
     const moods = days.map((d) => ({ day: d, mood: (reports[dateStr(d)] || {}).mood || null }));
-    return { estSum, actSum, paired, days, reportDays: days.filter((d) => reports[dateStr(d)]).length, planned, done, tasksDone, moods };
+    return { week, estSum, actSum, paired, days, reportDays: days.filter((d) => reports[dateStr(d)]).length, tasksDone, moods };
   }
 
   // 見込みに対して実際にかかった時間の言い方（D-117）：「見込みより2割多い（3件）」など。1割未満の差は「ほぼ見込みどおり」
@@ -207,10 +198,8 @@ const Summary = (() => {
   }
   function renderReview(now) {
     const r = review(now);
-    const rate = r.planned ? Math.round((r.done / r.planned) * 100) : null;
     const facts = [
-      ['日報', `${r.reportDays} / ${r.days.length}日`],
-      ['記録', rate === null ? '—' : `${rate}%（${r.done} / ${r.planned}）`],
+      ['日報を書いた日', `${r.reportDays}日`],
       ['完了したタスク', `${r.tasksDone}件`],
       ...(r.paired ? [['見込みと実際', ratioText(r.actSum / r.estSum, r.paired)]] : []),
     ];
@@ -220,7 +209,7 @@ const Summary = (() => {
       li.append(el('span', 'summary-mood-day', WEEK_LABELS[day.getDay()]), el('span', 'summary-mood-word', mood ? MOODS[mood] : '—'));
       return li;
     }));
-    Report.renderWeekly(now); // 週のひとこと（AI）。なければここで作ってもらう（D-114）
+    Weekly.render(now); // 週報（AI）。なければここで作ってもらう（D-114・D-148）
   }
   function dayRow(day, result, now) {
     const key = dateStr(day);

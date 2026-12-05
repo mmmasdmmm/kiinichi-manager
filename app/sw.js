@@ -16,6 +16,7 @@ const ASSETS = [
   './notify.js',
   './tasks.js',
   './report.js',
+  './weekly.js',
   './timer.js',
   './schedule.js',
   './sync.js',

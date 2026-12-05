@@ -1,0 +1,345 @@
+// 週報（週次サマリーの「ふりかえり」。D-058・D-114・D-148）。設計は docs/research/2026-12-05_weekly_report/ の weekly_report_spec.md と
+// weekly_report_prompt.md（AI への指示文 weekly-v2・入力の形・確かめの決まり）。
+//   ・どの週か（W-1）：日曜（朝4時区切り）に日報を画面から保存したあとはその週、それまでは先週。月曜の朝4時を過ぎたら先週の分
+//   ・記録の量で3段階（W-2）：書いた日が0日 → 決まった一言（AI を呼ばない）／1〜2日か合わせて80字未満 → 短い版／それ以外 → 通常版
+//   ・作るのは、週次サマリーか日報の画面を開いたとき（と日曜の日報を保存した直後）。通知は増やさない
+//   ・控えは端末の db.weekly[週]（parts・話し方・版）。話し方を変えた週は「今の話し方で書き直す」を1回だけ（W-6）
+//   ・送らないもの：声掛けの通知の数・記録が無かった分・カレンダーの予定・タイマーの記録・毎日の時刻（spec §6-2）
+// 古い送信サーバー（貼り替える前）は summary（前の形の文）を読んで text を返すので、両方を送り、text だけが返ってきたら1段落で出す。
+// util.js・dialogue.js・app.js（Records・RECORD_KINDS）・tasks.js・report.js の後、summary.js の前に読み込む。
+const Weekly = (() => {
+  const $ = (id) => document.getElementById(id);
+  const V = 'weekly-v2';
+  const W = ['月', '火', '水', '木', '金', '土', '日'];
+  const wOf = (d) => W[(d.getDay() + 6) % 7];
+  const MOODS = { good: '元気', normal: 'ふつう', tired: '疲れた' };
+  const TONE_NAMES = { client: '依頼人', friend: '友人', sweet: '甘やかし' };
+  const CUT = 400; // 1つの欄で送る長さ（spec §6-1）
+  const NORMAL_CHARS = 80; // 通常版にする自由記述の合計（spec §5）
+  // 重い言葉（spec §9）。あれば AI の結果に関係なく、相談先の案内を出す（D-150）
+  const HEAVY = /死にたい|消えたい|いなくなりたい|自殺|死のう|生きていたくない/;
+  const LIMIT = { headline: 70, item: 65, next: 65, aside: 40 };
+
+  function load() { const w = Store.read(DB.weekly, {}); return w && typeof w === 'object' && !Array.isArray(w) ? w : {}; }
+  function save(all) { return Store.write(DB.weekly, all); }
+  const weekStartOf = (day) => addDays(day, -((day.getDay() + 6) % 7));
+  const weekDays = (start) => [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(start, i));
+  const span = (days) => `${labelShort(days[0])}〜${labelShort(days[6])}`;
+
+  // どの週のふりかえりを出すか（W-1）。current：日曜の日報を保存したあとのその週
+  function target(now = new Date()) {
+    const day = logicalDay(now);
+    const r = Report.load()[dateStr(day)];
+    const current = day.getDay() === 0 && Boolean(r && r.formAt);
+    const start = addDays(weekStartOf(day), current ? 0 : -7);
+    return { key: dateStr(start), days: weekDays(start), current, label: current ? '今週' : '先週' };
+  }
+
+  // ---------- 入力（prompt §3） ----------
+  const flat = (t, n = CUT) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const freeText = (r) => (r ? [r.log, r.concern, r.memo, r.left, r.done, r.tomorrow].filter(Boolean).join('').trim() : '');
+  // 記録の量で3段階（W-2。spec §5）
+  function levelOf(days, reports = Report.load()) {
+    const texts = days.map((d) => freeText(reports[dateStr(d)])).filter(Boolean);
+    if (!texts.length) return 'none';
+    return texts.length >= 3 && texts.join('').length >= NORMAL_CHARS ? 'normal' : 'short';
+  }
+  // 押した記録だけ（押していない項目は書かない。P-05）
+  const LIFE_NAMES = { wake: '起床', sleep: '就寝' };
+  function lifeOf(rec) {
+    if (!rec) return '';
+    return RECORD_KINDS.map((k) => {
+      const v = rec[k.id];
+      const name = LIFE_NAMES[k.id] || k.label;
+      if (Array.isArray(v)) return v.length ? `${name}${v.length}回` : '';
+      if (v && v.skipped) return `${name}なし（本人が選んだ）`;
+      if (!v || !v.time) return '';
+      return LIFE_NAMES[k.id] ? `${name} ${v.time}` : name;
+    }).filter(Boolean).join('、');
+  }
+  // 就寝が1時を過ぎた（朝4時より前の深夜）
+  const lateSleep = (rec) => Boolean(rec && rec.sleep && rec.sleep.time && (([h]) => h >= 1 && h < DAY_STARTS_AT)(rec.sleep.time.split(':').map(Number)));
+  const taskNames = (r) => (r && Array.isArray(r.tasks) ? r.tasks.filter((x) => typeof x === 'string' && x) : []);
+  const esc = (t) => String(t).replace(/[<>]/g, (c) => (c === '<' ? '＜' : '＞')); // 印（タグ）と混ざらないように
+
+  // アプリが数える数（AI に数えさせない。spec §6-1）
+  function facts(week, reports, records) {
+    const wrote = week.days.filter((d) => reports[dateStr(d)]);
+    const content = week.days.filter((d) => freeText(reports[dateStr(d)]));
+    const moodOf = (d) => (reports[dateStr(d)] || {}).mood;
+    const count = (m) => week.days.filter((d) => moodOf(d) === m).length;
+    let run = 0, best = 0, bestEnd = -1;
+    week.days.forEach((d, i) => { run = moodOf(d) === 'tired' ? run + 1 : 0; if (run > best) { best = run; bestEnd = i; } });
+    const runDays = best ? week.days.slice(bestEnd - best + 1, bestEnd + 1).map(wOf).join('・') : '';
+    const slept = week.days.filter((d) => records[dateStr(d)] && records[dateStr(d)].sleep && records[dateStr(d)].sleep.time);
+    const late = week.days.filter((d) => lateSleep(records[dateStr(d)]));
+    const from = week.days[0].getTime(), to = addDays(week.days[6], 1).getTime();
+    const named = week.days.flatMap((d) => taskNames(reports[dateStr(d)]));
+    const doneN = Math.max(named.length, Tasks.load().filter((t) => t.done && t.doneAt >= from && t.doneAt < to).length); // 完了して7日たったタスクは消えるので、日報に入れた名前の数も見る
+    const lines = [
+      `日報を書いた日：${wrote.length}日${wrote.length ? `（${wrote.map(wOf).join('・')}）` : ''}`,
+      `中身のある日：${content.length}日`,
+      `調子：元気${count('good')}・ふつう${count('normal')}・疲れた${count('tired')}・未記入${7 - count('good') - count('normal') - count('tired')}`,
+      `調子の並び：${week.days.map((d) => `${wOf(d)} ${MOODS[moodOf(d)] || '未記入'}`).join('／')}`,
+      `「疲れた」の最長の連続：${best}日${best ? `（${runDays}）` : ''}`,
+      `就寝の記録：${slept.length}日分。1時を過ぎた日：${late.length}日${late.length ? `（${late.map(wOf).join('・')}）` : ''}`,
+      `完了したタスク：${doneN}件${named.length ? `（日報に入れたもの：${named.map((x) => flat(x, 40)).join('、')}）` : ''}`,
+    ];
+    // 前の週との違い（前の週に日報が1日でもあるときだけ）
+    const prevDays = weekDays(addDays(week.days[0], -7));
+    const prevWrote = prevDays.filter((d) => reports[dateStr(d)]).length;
+    if (prevWrote) {
+      const prevTired = prevDays.filter((d) => (reports[dateStr(d)] || {}).mood === 'tired').length;
+      lines.push(`前の週との違い：日報を書いた日 ${prevWrote}日→${wrote.length}日、疲れた ${prevTired}日→${count('tired')}日`);
+    }
+    return lines;
+  }
+  // 根拠の曜日にしてよい日（日報か記録がある日。prompt §5-2）
+  function knownDays(week, reports, records) {
+    return week.days.filter((d) => reports[dateStr(d)] || lifeOf(records[dateStr(d)])).map(wOf);
+  }
+  // 前の週の週報（言い回しを変えるため毎回送る。P-08）
+  function previousOf(week, all = load()) {
+    const p = all[dateStr(addDays(week.days[0], -7))];
+    if (!p) return null;
+    const parts = p.parts || {};
+    return { headline: parts.headline || p.text || '', next: parts.next ? parts.next.text : '', aside: parts.aside || '', reply: p.reply && p.reply.text ? p.reply.text : '' };
+  }
+  function input(week, { tone = currentTone(), level, now = new Date() } = {}) {
+    const reports = Report.load();
+    const records = Records.all();
+    const prev = previousOf(week);
+    const out = ['次の一週間の記録から、週報を書いてください。', ''];
+    out.push(`<week start="${week.key}" end="${dateStr(week.days[6])}" label="${week.label}" />`);
+    out.push(`<mode>${TONE_NAMES[tone] || TONE_NAMES.client}</mode>`);
+    out.push(`<level>${level}</level>`);
+    out.push(`<aside_allowed>${prev && prev.aside ? 'no' : 'yes'}</aside_allowed>`); // 添えは2週に1回くらい
+    out.push(`<unfinished>${week.current && logicalDay(now).getDay() === 0 ? '日（日報まで。夜の記録はまだ）' : 'なし'}</unfinished>`);
+    out.push('<facts>', ...facts(week, reports, records), '</facts>');
+    out.push('<days>');
+    for (const d of week.days) {
+      const r = reports[dateStr(d)];
+      const life = lifeOf(records[dateStr(d)]);
+      out.push(`<day w="${wOf(d)}" date="${d.getMonth() + 1}/${d.getDate()}">`);
+      if (r) {
+        out.push(`<mood>${MOODS[r.mood] || '未記入'}</mood>`);
+        const field = (tag, label, v) => { if (v && String(v).trim()) out.push(`<${tag} label="${label}">${esc(flat(v))}</${tag}>`); };
+        field('log', '今日の記録', r.log);
+        field('log', 'できたこと（旧）', r.done);
+        field('concern', '気になったこと', r.concern);
+        field('left', 'やり残したこと（旧）', r.left);
+        field('memo', '明日へのメモ', r.memo);
+        field('memo', '明日いちばんにやること（旧）', r.tomorrow);
+        const names = taskNames(r);
+        if (names.length) out.push(`<tasks>${esc(names.map((x) => flat(x, 40)).join('、'))}</tasks>`);
+      } else {
+        out.push('<report>なし</report>');
+      }
+      if (life) out.push(`<life>${life}</life>`);
+      out.push('</day>');
+    }
+    out.push('</days>');
+    if (prev) {
+      out.push('<previous_week>', `<headline>${esc(flat(prev.headline, 200))}</headline>`, `<next>${esc(flat(prev.next, 100)) || 'なし'}</next>`,
+        `<aside>${esc(flat(prev.aside, 60)) || 'なし'}</aside>`, `<reply>${esc(flat(prev.reply, 300)) || 'なし'}</reply>`, '</previous_week>');
+    }
+    return out.join('\n');
+  }
+  // 古い送信サーバー（貼り替える前）に読ませる前の形の文。声掛けの数・記録が無かった分は送らない（P-05・P-06）
+  function legacySummary(week) {
+    const reports = Report.load();
+    const records = Records.all();
+    return week.days.map((d) => {
+      const r = reports[dateStr(d)];
+      const parts = [labelShort(d)];
+      if (r) {
+        parts.push(`調子：${MOODS[r.mood] || '未記入'}`);
+        for (const [label, v] of [['今日の記録', r.log], ['完了したタスク', taskNames(r).join('、')], ['気になったこと', r.concern], ['やり残したこと', r.left], ['明日へのメモ', r.memo]]) {
+          if (v) parts.push(`${label}：${flat(v, 300)}`);
+        }
+      } else {
+        parts.push('日報なし');
+      }
+      const life = lifeOf(records[dateStr(d)]);
+      if (life) parts.push(`記録：${life}`);
+      return parts.join(' ／ ');
+    }).join('\n') + '\n（記録が無い項目は、押し忘れかもしれない。していないとみなさないこと）';
+  }
+
+  // ---------- 返ってきた週報の確かめ（prompt §5。送信サーバーでも確かめる。古い送信サーバーのままでも最低限守る） ----------
+  function clean(p, days) {
+    if (!p || typeof p !== 'object' || typeof p.headline !== 'string' || !p.headline.trim() || !Array.isArray(p.items)) return null;
+    const one = (x) => String(x).replace(/[\r\n]+/g, '').trim();
+    const okPart = (x, limit) => x && typeof x.text === 'string' && one(x.text) && one(x.text).length <= limit && !/[？?]\s*$/.test(x.text)
+      && Array.isArray(x.days) && x.days.length && x.days.every((w) => days.includes(w));
+    const part = (x) => ({ text: one(x.text), days: W.filter((w) => x.days.includes(w)) });
+    const safety = p.safety === true;
+    const headline = one(p.headline).slice(0, LIMIT.headline);
+    const items = p.items.filter((x) => okPart(x, LIMIT.item)).slice(0, safety ? 1 : 3).map(part);
+    const next = !safety && okPart(p.next, LIMIT.next) ? part(p.next) : null;
+    const aside = !safety && typeof p.aside === 'string' && one(p.aside) && one(p.aside).length <= LIMIT.aside ? one(p.aside) : null;
+    return { headline, items, next, aside, safety };
+  }
+
+  // ---------- 表示（spec §4-2） ----------
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  const daysText = (days) => `（${days.join('・')}）`;
+  let lineKey = null; // 決まった一言を出しているときのキー
+  function showParts(p) {
+    lineKey = null;
+    $('weekly-line').textContent = p.headline;
+    $('weekly-item-list').replaceChildren(...p.items.map((x) => { const li = el('li', '', x.text); li.append(el('span', 'weekly-days', daysText(x.days))); return li; }));
+    $('weekly-items').hidden = !p.items.length;
+    $('weekly-next').hidden = !p.next;
+    if (p.next) { $('weekly-next-text').textContent = p.next.text; $('weekly-next-text').append(el('span', 'weekly-days', daysText(p.next.days))); }
+    $('weekly-aside').hidden = !p.aside;
+    $('weekly-aside').textContent = p.aside || '';
+  }
+  function showLine(key) {
+    $('weekly-items').hidden = true;
+    $('weekly-next').hidden = true;
+    $('weekly-aside').hidden = true;
+    $('weekly-line').textContent = '';
+    lineKey = key;
+    if (!key) return;
+    dialogueReady.then(() => {
+      const picked = lineKey === key ? pickLine(key) : null;
+      if (picked) $('weekly-line').textContent = kinichOnly(picked.text);
+    });
+  }
+
+  // ---------- 返事（D-060 ⑪） ----------
+  const REPLY_MAX = 300;
+  const REPLY_EDITS = 1; // 書いたあと書き直せる回数
+  let replyWeek = null;
+  function renderReply(weekKey, reply, can = true) {
+    if (replyWeek !== weekKey) { $('weekly-reply-ack').hidden = true; $('weekly-reply-form').hidden = true; }
+    replyWeek = weekKey;
+    $('weekly-reply').hidden = !can;
+    const has = Boolean(reply && reply.text);
+    $('weekly-reply-text').hidden = !has;
+    if (has) $('weekly-reply-text').textContent = `あなたの返事：${reply.text}`;
+    const canEdit = !has || (reply.edits || 0) < REPLY_EDITS;
+    $('weekly-reply-open').hidden = !canEdit || !$('weekly-reply-form').hidden;
+    $('weekly-reply-open').textContent = has ? '返事を書き直す' : '返事をする';
+  }
+  $('weekly-reply-open').addEventListener('click', () => {
+    const w = load()[replyWeek] || {};
+    $('weekly-reply-input').value = w.reply ? w.reply.text : '';
+    $('weekly-reply-status').textContent = '';
+    $('weekly-reply-form').hidden = false;
+    $('weekly-reply-open').hidden = true;
+    $('weekly-reply-input').focus();
+  });
+  $('weekly-reply-cancel').addEventListener('click', () => {
+    $('weekly-reply-form').hidden = true;
+    renderReply(replyWeek, (load()[replyWeek] || {}).reply);
+  });
+  $('weekly-reply-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('weekly-reply-input').value.trim().slice(0, REPLY_MAX);
+    if (!text) { $('weekly-reply-status').textContent = '返事を入れてください'; return; }
+    const all = load();
+    const w = all[replyWeek];
+    if (!w) return;
+    if (w.reply && (w.reply.edits || 0) >= REPLY_EDITS) return;
+    const edits = w.reply ? (w.reply.edits || 0) + 1 : 0;
+    all[replyWeek] = { ...w, reply: { text, at: Date.now(), edits } };
+    if (!save(all)) { $('weekly-reply-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+    Sound.play('decide'); // 返事を送った（R8）
+    $('weekly-reply-form').hidden = true;
+    renderReply(replyWeek, all[replyWeek].reply);
+    dialogueReady.then(() => { // 定型の短い受け答え（LLM は使わない）
+      const picked = pickLine('weekly_reply.thanks');
+      if (!picked) return;
+      $('weekly-reply-ack').textContent = picked.text;
+      $('weekly-reply-ack').hidden = false;
+    });
+  });
+
+  // ---------- 作る（送信サーバー経由で Claude に） ----------
+  const tried = new Set(); // この画面を開いている間に作ろうとした「週|話し方」（失敗しても続けて呼ばない）
+  let failed = null; // 作れなかった週（決まった一言を出す）
+  function request(week, level, redo = false) {
+    const tone = currentTone();
+    const all = load();
+    const prev = all[dateStr(addDays(week.days[0], -7))];
+    const reports = Report.load();
+    const body = {
+      v: V, week: week.key, tone, level, input: input(week, { tone, level }), days: knownDays(week, reports, Records.all()),
+      asideAllowed: !(prev && prev.parts && prev.parts.aside), redo,
+      // 古い送信サーバー（貼り替える前）のために、前の形の文と返事も送る
+      summary: legacySummary(week),
+      previous: prev && prev.reply && prev.reply.text ? { comment: String((prev.parts && prev.parts.headline) || prev.text || '').slice(0, 600), reply: prev.reply.text.slice(0, REPLY_MAX) } : undefined,
+    };
+    $('weekly-status').className = 'status';
+    $('weekly-status').textContent = `${week.label}のふりかえりを書いてもらっています…`;
+    return Settings.api('/api/weekly', { method: 'POST', body }).then((r) => {
+      const parts = r.parts ? clean(r.parts, body.days) : null;
+      if (r.parts && !parts) throw new Error('決まった形になっていません');
+      const now = load();
+      const before = now[week.key] || {};
+      now[week.key] = parts
+        ? { parts, tone, v: V, level, at: Date.now(), ...(before.reply ? { reply: before.reply } : {}), ...(redo ? { redone: true } : {}) }
+        : { text: String(r.text || ''), at: Date.now() }; // 古い送信サーバー：話し方は覚えない（書き直しても同じ文が返るため）
+      if (!parts && !now[week.key].text) throw new Error('空でした');
+      save(now);
+      failed = null;
+      $('weekly-status').textContent = '';
+      render();
+    }).catch((e) => {
+      failed = week.key;
+      $('weekly-status').className = 'status ng';
+      $('weekly-status').textContent = `${week.label}のふりかえりを作れませんでした（${e.message}）。次に開いたときにもう一度試します`;
+      render();
+    });
+  }
+  $('weekly-redo').addEventListener('click', () => {
+    const week = target();
+    $('weekly-redo').hidden = true;
+    request(week, (load()[week.key] || {}).level || levelOf(week.days), true);
+  });
+
+  function render(now = new Date()) {
+    const week = target(now);
+    const all = load();
+    const saved = all[week.key];
+    const on = Prefs.get('weekly');
+    const reports = Report.load();
+    const level = levelOf(week.days, reports);
+    const token = Boolean(Settings.get('appToken').trim());
+    $('summary-review-title').textContent = `${week.label}のふりかえり（${span(week.days)}）`;
+    // 相談先の案内（D-150）：その週の日報に重い言葉があれば、AI の結果に関係なく出す
+    $('weekly-safety').hidden = !week.days.some((d) => HEAVY.test(freeText(reports[dateStr(d)])));
+    // 日報の画面の入口（D-114・D-115）
+    $('weekly-entry').hidden = !(on && saved);
+    $('weekly-entry').firstChild.textContent = `${week.label}のふりかえり`;
+    $('weekly-entry').setAttribute('aria-label', `${week.label}のふりかえりを週次サマリーで見る`);
+    const showFixed = on && !saved && (level === 'none' || failed === week.key);
+    $('weekly').hidden = !(on && (saved || showFixed));
+    $('weekly-redo').hidden = true;
+    if (on && saved) {
+      if (saved.parts) showParts(saved.parts);
+      else { showLine(null); $('weekly-line').textContent = saved.text || ''; } // 前の形（1段落。古い送信サーバー）
+      const n = week.days.filter((d) => reports[dateStr(d)]).length;
+      $('weekly-basis').hidden = false;
+      $('weekly-basis').textContent = `${week.label}の日報 ${n} 日分と記録から、Claude（AI）が書いています`; // CR-G05
+      // 話し方を変えた週は、今の話し方で1回だけ書き直せる（W-6）
+      $('weekly-redo').hidden = !(saved.parts && saved.tone && saved.tone !== currentTone() && !saved.redone && token);
+      renderReply(week.key, saved.reply);
+    } else if (showFixed) {
+      showLine(level === 'none' ? 'weekly_empty.none' : 'weekly_empty.failed'); // 決まった一言（spec §5）
+      $('weekly-basis').hidden = true;
+      renderReply(week.key, null, false);
+    }
+    if (!on || saved || level === 'none' || !token) return;
+    const key = `${week.key}|${currentTone()}`;
+    if (tried.has(key)) return;
+    tried.add(key);
+    request(week, level);
+  }
+
+  render(); // 起動時（report.js の最初の描画はこのファイルより前に走るため、ここで入口のチップと、まだなら作る）
+
+  return { target, levelOf, input, facts, lifeOf, legacySummary, clean, render, load };
+})();
