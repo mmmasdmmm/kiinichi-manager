@@ -115,6 +115,19 @@ test('CORS: 許可したサイトからの事前確認に応答する', async ()
   assert.match(res.headers.get('Access-Control-Allow-Headers'), /Authorization/);
 });
 
+test('CORS: 引っ越しの間は、カンマで区切った複数のサイトを許す（D-152）', async () => {
+  const { env } = setup();
+  env.ALLOWED_ORIGIN = 'https://new-org.github.io, https://mmmasdmmm.github.io/';
+  const res = await worker.fetch(req('/api/send', { method: 'OPTIONS' }), env);
+  assert.equal(res.headers.get('Access-Control-Allow-Origin'), ORIGIN); // 前のサイトも許す
+  const other = new Request('https://kiinichi.example.workers.dev/api/send', { method: 'OPTIONS', headers: { Origin: 'https://evil.example' } });
+  assert.equal((await worker.fetch(other, env)).headers.get('Access-Control-Allow-Origin'), 'https://new-org.github.io'); // 知らないサイトには1つ目を返す
+  assert.deepEqual(_internal.origins(env), ['https://new-org.github.io', 'https://mmmasdmmm.github.io']);
+  assert.equal(_internal.appUrl(env, 'https://new-org.github.io/kiinichi-manager/app/index.html#home'), 'https://new-org.github.io/kiinichi-manager/app/index.html#home');
+  assert.equal(_internal.appUrl(env, 'https://evil.example/x'), undefined);
+  assert.deepEqual(_internal.origins({}), [ORIGIN]);
+});
+
 test('購読→即時送信：暗号化された本文をブラウザ側の鍵で復号でき、VAPID署名も正しい', async () => {
   const { env, pushes } = setup();
   const browser = await makeBrowser();

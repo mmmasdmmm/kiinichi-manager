@@ -4002,6 +4002,52 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.get_attribute("#portrait", "aria-hidden"), "true")
         self.assertTrue(page.is_hidden("#portrait-reset"))
 
+    def test_move_export_and_import(self):
+        """引っ越し（D-152）：前の URL のアプリで書き出したファイルを、新しい URL のアプリ（保存先が別）で読み込むと、
+        日報・設定・立ち絵の写真が移る。合言葉と予約の控えは移さない。新しいほうで入れた合言葉は残る。違うファイルは何も変えない"""
+        import base64
+        old = ("localStorage.setItem('db.reports', JSON.stringify({ '2026-11-09': { mood: 'good', log: '資料作り', savedAt: 1 } }));"
+               "localStorage.setItem('db.prefs', JSON.stringify({ voice: false, tone: 'friend' }));"
+               "localStorage.setItem('phase0.appToken', 'tok-old');"
+               "localStorage.setItem('db.sync', JSON.stringify({ url: 'https://script.google.com/macros/s/x/exec', token: 'sync-old' }));"
+               "localStorage.setItem('db.notify', JSON.stringify({ k: { at: 1, body: 'x' } }));")
+        page = self.clock_page(10, 0, query="#system", init_script=old)
+        png = base64.b64encode(make_png(40, 60, (40, 120, 90, 255))).decode()
+        page.evaluate("""(b) => { const bin = atob(b); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+          return Portrait.putBlob(new Blob([u], { type: 'image/png' })); }""", png)
+        page.evaluate("navigator.canShare = undefined")  # 共有のシートが無い所はダウンロード
+        with page.expect_download() as dl:
+            page.click("#move-export")
+        self.assertRegex(dl.value.suggested_filename, r"^kiinichi-hikkoshi-20261109\.json$")
+        body = open(dl.value.path(), encoding="utf-8").read()
+        for secret in ("tok-old", "sync-old", "db.notify"):
+            self.assertNotIn(secret, body)
+        moved = json.loads(body)
+        self.assertEqual(moved["kind"], "kiinichi-move")
+        self.assertTrue(moved["portrait"].startswith("data:image/png;base64,"))
+        self.assertEqual(json.loads(moved["data"]["db.sync"])["url"], "https://script.google.com/macros/s/x/exec")
+        self.assertIn("書き出しました", page.text_content("#move-status"))
+
+        new = self.clock_page(10, 0, query="#system", init_script="if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('phase0.appToken', 'tok-new'); localStorage.setItem('db.reports', JSON.stringify({ '2026-11-08': { mood: 'tired', log: '新しい側', savedAt: 1 } })); }")
+        new.set_input_files("#move-file", files=[{"name": "bad.json", "mimeType": "application/json", "buffer": b'{"kind":"other"}'}])
+        new.wait_for_function("document.getElementById('move-status').textContent.includes('引っ越しのファイルではありません')", timeout=3_000)
+        new.set_input_files("#move-file", files=[{"name": "m.json", "mimeType": "application/json", "buffer": body.encode()}])
+        new.wait_for_selector("#confirm", state="visible")
+        self.assertIn("置き換えます", new.text_content("#confirm-text"))
+        new.click("#confirm-cancel")
+        self.assertIn("新しい側", new.evaluate("localStorage.getItem('db.reports')"))
+        new.set_input_files("#move-file", files=[{"name": "m.json", "mimeType": "application/json", "buffer": body.encode()}])
+        new.wait_for_selector("#confirm", state="visible")
+        with new.expect_navigation():
+            new.click("#confirm-ok")
+        new.wait_for_function("dialogue !== null", timeout=3_000)
+        reports = json.loads(new.evaluate("localStorage.getItem('db.reports')"))
+        self.assertEqual(list(reports), ["2026-11-09"])
+        self.assertEqual(json.loads(new.evaluate("localStorage.getItem('db.prefs')"))["tone"], "friend")
+        self.assertEqual(new.evaluate("localStorage.getItem('phase0.appToken')"), "tok-new")
+        self.assertIsNone(new.evaluate("localStorage.getItem('db.notify')"))
+        self.assertGreater(new.evaluate("Portrait.getBlob().then((b) => b ? b.size : 0)"), 0)
+
     def test_portrait_adjust_and_save_keeps_image(self):
         """「位置と大きさ」→「保存」のあとも画像が出る。位置だけ変えたときは保存済みの画像を入れ直さない（2026-11-19 の実機の不具合）"""
         page = self.portrait_page()
@@ -4496,7 +4542,7 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#view-system", state="visible")
         self.assertTrue(page.is_hidden("#view-settings"))
         cards = page.eval_on_selector_all("#view-system .card h2", "els => els.map(e => e.textContent)")
-        self.assertEqual(cards, ["起動状態（確認用）", "通知の再設定", "スプレッドシートへの控え"])
+        self.assertEqual(cards, ["起動状態（確認用）", "通知の再設定", "スプレッドシートへの控え", "引っ越し"])
         self.assertEqual(page.text_content("#app-version"), page.evaluate("APP_VERSION"))
         page.click("#view-system .back")
         page.wait_for_selector("#view-settings", state="visible")

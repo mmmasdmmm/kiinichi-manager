@@ -520,7 +520,7 @@
           <button id="pref-weekly" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="pref-weekly-label">オン</button>
         </div>
         <p class="note">日曜の夜から、その週の日報でキィニチが短く振り返ります（週次サマリー）。</p>
-        <details class="more"><summary>詳しく</summary><p class="note">その週の日報が3日分以上あるとき、日曜の18時から、週次サマリーか日報の画面を開いたときに作ります（日曜に開かなければ、次の週に先週の分として作ります）。作るときに、その週の日報の中身と記録（声掛けや記録の数を含む）、前の週のひとことへの返事が、送信サーバーを通して Anthropic の Claude（AI）に送られます。1週に1回だけ作ります。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">週次サマリーか日報の画面を開いたときに作ります。日曜の日報を保存したらその週の分、それまでは先週の分です。日報に自由に書いた日がない週は、AI を使わず決まった一言を出します。作るときに、その週の日報の中身と記録の数、前の週の週報への返事が、送信サーバーを通して Anthropic の Claude（AI）に送られます（声掛けの通知の数・カレンダーの予定は送りません）。1週に1回だけ作ります。話し方を変えた週は、1回だけ書き直せます。</p></details>
       </section>
       <section class="card">
         <h2>キィニチの一言</h2>
@@ -645,6 +645,18 @@
         <p id="sync-status" class="status" role="status">未設定</p>
         <p id="calendar-status" class="status" role="status">-</p>
         <button id="calendar-now" type="button" class="cut-btn quiet">カレンダーを今すぐ読む</button>
+      </section>
+      <!-- 引っ越し（D-152）：公開 URL を変えるときに、この端末のデータをファイルで新しいアプリへ移す -->
+      <section class="card">
+        <h2>引っ越し</h2>
+        <p class="note">アプリの URL が変わったときに使います。前の URL のアプリで「書き出す」→「"ファイル"に保存」、新しい URL のアプリで「読み込む」→ そのファイルを選びます。</p>
+        <div class="form-actions">
+          <button id="move-export" type="button" class="cut-btn quiet">書き出す</button>
+          <button id="move-import" type="button" class="cut-btn quiet">読み込む</button>
+        </div>
+        <input id="move-file" type="file" accept="application/json,.json" hidden>
+        <p id="move-status" class="status" role="status"></p>
+        <details class="more"><summary>詳しく</summary><p class="note">日報・タスク・記録・毎日の時刻・設定・週報・写真の立ち絵を移します。合言葉（通知・スプレッドシート）は移さないので、新しいアプリで入れ直し、「通知を有効にする」を押してください。ファイルはこの端末の中で作り、どこにも送りません。読み込むと、新しいアプリにあったデータは置き換わります。</p></details>
       </section>
     </section>
 
@@ -856,5 +868,6 @@
   <script src="portrait.js"></script>
   <script src="touch.js"></script>
   <script src="summary.js"></script>
+  <script src="move.js"></script>
 </body>
 </html>

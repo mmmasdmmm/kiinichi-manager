@@ -1,0 +1,119 @@
+// 引っ越し（D-152）：公開 URL を変えると、iPhone はデータを新しいサイトの分として別に持つため、空から始まる。
+// 古い URL のアプリで「書き出す」→ ファイル（JSON）→ 新しい URL のアプリで「読み込む」で、端末のデータを移す。
+// ・移すもの：この端末に保存しているもの全部（日報・タスク・記録・毎日の時刻・設定・週報・写真の立ち絵）
+// ・移さないもの：合言葉（送信サーバー・スプレッドシート）と、予約した声掛けの控え（新しい端末で通知を有効にし直すと作り直す）
+// ・ファイルはこの端末の中で作り、外には送らない
+const Move = (() => {
+  const KIND = 'kiinichi-move';
+  const V = 1;
+  const SKIP = new Set(['phase0.appToken', 'db.notify']); // 合言葉・予約の控え
+  const $ = (id) => document.getElementById(id);
+
+  function status(text, ok = true) {
+    $('move-status').className = ok ? 'status' : 'status ng';
+    $('move-status').textContent = text;
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => reject(r.error || new Error('画像を読めませんでした'));
+      r.readAsDataURL(blob);
+    });
+  }
+  function dataUrlToBlob(url) {
+    const m = /^data:([^;,]*)(;base64)?,(.*)$/.exec(String(url));
+    if (!m || !m[2]) throw new Error('立ち絵の画像の形が違います');
+    const bin = atob(m[3]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: m[1] || 'image/png' });
+  }
+
+  // ---------- 書き出す ----------
+  async function pack() {
+    const data = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (SKIP.has(key)) continue;
+      data[key] = localStorage.getItem(key);
+    }
+    if (data[DB.sync]) { // スプレッドシートの送り先は移し、合言葉は移さない
+      try { const s = JSON.parse(data[DB.sync]) || {}; delete s.token; data[DB.sync] = JSON.stringify(s); } catch (_) { delete data[DB.sync]; }
+    }
+    const blob = await Portrait.getBlob();
+    return { kind: KIND, v: V, app: APP_VERSION, from: location.origin, at: new Date().toISOString(), data, portrait: blob ? await blobToDataUrl(blob) : null };
+  }
+  function fileName(now = new Date()) {
+    const p = (n) => String(n).padStart(2, '0');
+    return `kiinichi-hikkoshi-${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}.json`;
+  }
+  async function exportFile() {
+    const body = JSON.stringify(await pack());
+    const file = new File([body], fileName(), { type: 'application/json' });
+    // ホーム画面のアプリ（iPhone）は、共有のシートから「"ファイル"に保存」で残す。使えない所はダウンロード
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: fileName() });
+        return '書き出しました。新しい URL のアプリで「読み込む」を押して、このファイルを選んでください';
+      } catch (e) {
+        if (e && e.name === 'AbortError') return 'やめました';
+        throw e;
+      }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = fileName();
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    return '書き出しました。新しい URL のアプリで「読み込む」を押して、このファイルを選んでください';
+  }
+
+  // ---------- 読み込む ----------
+  function check(obj) {
+    if (!obj || obj.kind !== KIND || typeof obj.data !== 'object' || !obj.data) throw new Error('引っ越しのファイルではありません');
+    if (obj.v > V) throw new Error('新しい版で書き出したファイルです。アプリを新しくしてから読み込んでください');
+    for (const [k, v] of Object.entries(obj.data)) if (typeof k !== 'string' || typeof v !== 'string') throw new Error('ファイルの中身が壊れています');
+    return obj;
+  }
+  async function unpack(obj) {
+    const keep = {}; // この端末で入れた合言葉は残す
+    for (const key of ['phase0.appToken']) { const v = localStorage.getItem(key); if (v !== null) keep[key] = v; }
+    let syncToken = '';
+    try { syncToken = (JSON.parse(localStorage.getItem(DB.sync)) || {}).token || ''; } catch (_) {}
+    const portrait = obj.portrait ? dataUrlToBlob(obj.portrait) : null; // 先に形を確かめる（壊れていたら何も変えない）
+    localStorage.clear();
+    for (const [k, v] of Object.entries({ ...obj.data, ...keep })) localStorage.setItem(k, v);
+    if (syncToken) {
+      const s = Store.read(DB.sync, {}) || {};
+      localStorage.setItem(DB.sync, JSON.stringify({ ...s, token: syncToken }));
+    }
+    if (portrait) await Portrait.putBlob(portrait);
+  }
+  async function importFile(file) {
+    const obj = check(JSON.parse(await file.text()));
+    const when = obj.at ? new Date(obj.at).toLocaleString('ja-JP') : '';
+    const ok = await confirmDialog(`この端末のデータを、ファイルの中身（${when} に書き出したもの）に置き換えます。今この端末にある日報・タスク・記録・設定は消えます。`, '置き換える', true);
+    if (!ok) return 'やめました';
+    await unpack(obj);
+    location.reload(); // 読み込んだデータで開き直す（古い形のデータはここで新しい形に直る）
+    return '読み込みました';
+  }
+
+  $('move-export').addEventListener('click', () => {
+    status('書き出しています…');
+    exportFile().then((t) => status(t), (e) => status(`書き出せませんでした（${e.message}）`, false));
+  });
+  $('move-import').addEventListener('click', () => $('move-file').click());
+  $('move-file').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    importFile(file).then((t) => status(t), (err) => status(`読み込めませんでした（${err instanceof SyntaxError ? 'ファイルの中身が壊れています' : err.message}）`, false));
+  });
+
+  return { pack, check, unpack, fileName };
+})();

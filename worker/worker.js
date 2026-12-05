@@ -5,7 +5,7 @@
 //     KV バインディング   PUSH_KV        … 購読情報・VAPID鍵の保存先
 //     D1 バインディング   DB             … 予約キューの保存先（強い整合性。未設定ならKVで代用するが遅れやすい）
 //     シークレット         APP_TOKEN      … PWA/送信ページが送る合言葉。コードやリポジトリには書かない
-//     変数（任意）         ALLOWED_ORIGIN … 呼び出しを許すサイト（既定 https://mmmasdmmm.github.io）
+//     変数（任意）         ALLOWED_ORIGIN … 呼び出しを許すサイト（既定 https://mmmasdmmm.github.io）。カンマで区切って複数書ける（URL の引っ越しの間。D-152）。1つ目が今のサイト
 //     シークレット（任意） ANTHROPIC_API_KEY … 週次コメント（/api/weekly。D-058）で Claude を呼ぶための鍵。なければ週次コメントは使えない
 //     Cron Trigger         * * * * *      … 毎分、予約キューを確認して時刻が来たものを送る
 // ・VAPID 鍵は初回アクセス時に自動生成して KV に保存する（人間が鍵を扱わなくて済むように）
@@ -647,11 +647,16 @@ async function runDue(env, now = Date.now()) {
 }
 
 // ---------- HTTP ----------
+// 呼び出しを許すサイト。ALLOWED_ORIGIN はカンマ区切りで複数（引っ越しの間は前と新しいの両方。D-152）
+function origins(env) {
+  const list = String(env.ALLOWED_ORIGIN || DEFAULT_ORIGIN).split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
+  return list.length ? list : [DEFAULT_ORIGIN];
+}
 function cors(env, request) {
-  const allowed = env.ALLOWED_ORIGIN || DEFAULT_ORIGIN;
+  const allowed = origins(env);
   const origin = request.headers.get('Origin');
   return {
-    'Access-Control-Allow-Origin': origin === allowed ? origin : allowed,
+    'Access-Control-Allow-Origin': allowed.includes(origin) ? origin : allowed[0],
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type',
     'Access-Control-Max-Age': '86400',
@@ -675,7 +680,7 @@ function pushEndpointOk(endpoint) {
 function appUrl(env, url) {
   if (typeof url !== 'string' || !url) return undefined;
   try {
-    return new URL(url).origin === (env.ALLOWED_ORIGIN || DEFAULT_ORIGIN) ? url.slice(0, 500) : undefined;
+    return origins(env).includes(new URL(url).origin) ? url.slice(0, 500) : undefined;
   } catch (_) { return undefined; }
 }
 
@@ -796,4 +801,4 @@ export default {
 };
 
 // テスト用（Workers では使わない）
-export const _internal = { encryptPayload, vapidAuthHeader, getVapid, runDue, b64url, unb64url, hkdf, concat, checkWeekly, parseWeekly };
+export const _internal = { origins, appUrl, encryptPayload, vapidAuthHeader, getVapid, runDue, b64url, unb64url, hkdf, concat, checkWeekly, parseWeekly };

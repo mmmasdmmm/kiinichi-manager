@@ -448,5 +448,5 @@ const Portrait = (() => {
   bind();
   renderSettings();
   renderHome();
-  return { renderHome, baseSize, defaults, spots };
+  return { renderHome, baseSize, defaults, spots, getBlob, putBlob }; // getBlob・putBlob は引っ越し（move.js。D-152）でも使う
 })();
