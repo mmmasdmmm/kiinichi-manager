@@ -418,10 +418,118 @@ test('週次コメント：合言葉・鍵なし・入力の誤り・断られ�
   s = weeklySetup({ reply: { status: 529, body: { error: { message: 'overloaded' } } } });
   assert.match((await (await s.post({ week: '2026-11-09', summary: 'x' })).json()).error, /overloaded/);
   s = weeklySetup();
-  for (let i = 0; i < 8; i++) assert.equal((await s.post({ week: `2026-0${(i % 9) + 1}-0${(i % 7) + 1}`, summary: 'x' })).status, 200);
+  for (let i = 0; i < 10; i++) assert.equal((await s.post({ week: `2026-${String(i + 1).padStart(2, '0')}-0${(i % 7) + 1}`, summary: 'x' })).status, 200);
   const over = await s.post({ week: '2026-12-28', summary: 'x' });
-  assert.equal(over.status, 429);
-  assert.equal(s.calls.length, 8);
+  assert.equal(over.status, 429); // 月10回まで（D-148。書き直しの分を足した）
+  assert.equal(s.calls.length, 10);
+});
+
+// ---- 週報 weekly-v2（D-148。docs/research/2026-12-05_weekly_report/） ----
+const V2_OK = { headline: '案内文の下書きは木曜に仕上がって、上司も通した。', items: [{ text: '水曜は問い合わせで下書きが止まったが、木曜にはFAQの案にしている。', days: ['水', '木'] }, { text: '疲れたと書いた日はない。', days: ['月', '火'] }], next: { text: '月曜の朝のうちに、FAQを見てもらう相手を決めるといい。', days: ['日'] }, aside: null, safety: false };
+const claudeText = (text) => ({ status: 200, body: { model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text }] } });
+function v2Setup(replies) {
+  const s = weeklySetup();
+  let i = 0;
+  globalThis.fetch = async (url, init) => {
+    s.calls.push({ url, init, body: JSON.parse(init.body) });
+    const r = replies[Math.min(i++, replies.length - 1)];
+    return new Response(JSON.stringify(r.body), { status: r.status });
+  };
+  return s;
+}
+const v2 = (over = {}) => ({ v: 'weekly-v2', week: '2027-01-11', tone: 'client', level: 'normal', input: '<week start="2027-01-11" />\n<days>…</days>', days: ['月', '火', '水', '木', '金', '日'], ...over });
+
+test('週報 v2：共通の指示＋話し方ごとの指示で呼び、決まった形（parts）を返す。週・話し方・版ごとに控える', async () => {
+  const s = v2Setup([claudeText('```json\n' + JSON.stringify(V2_OK) + '\n```')]);
+  const res = await s.post(v2());
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body, { ok: true, week: '2027-01-11', v: 'weekly-v2', tone: 'client', parts: V2_OK, cached: false });
+  const c = s.calls[0].body;
+  assert.match(c.system, /<reading>/);
+  assert.match(c.system, /<mode name="依頼人">/);
+  assert.ok(!/<mode name="友人">/.test(c.system));
+  assert.equal(c.messages.length, 1);
+  assert.equal(c.messages[0].content, v2().input); // 入力はアプリが作った形のまま
+  assert.equal(c.model, 'claude-opus-5-5');
+  assert.ok(await s.env.PUSH_KV.get('weekly:2027-01-11:client:weekly-v2'));
+  assert.equal((await (await s.post(v2())).json()).cached, true);
+  assert.equal(s.calls.length, 1);
+  await s.post(v2({ tone: 'sweet' })); // 話し方が違えば別に作る
+  assert.equal(s.calls.length, 2);
+  assert.match(s.calls[1].body.system, /<mode name="甘やかし">/);
+});
+
+test('週報 v2：形が崩れたら1回だけ書き直してもらう。それでもだめなら 502 で控えない。回数は1回だけ数える', async () => {
+  let s = v2Setup([claudeText('週報です。'), claudeText(JSON.stringify(V2_OK))]);
+  const ok = await s.post(v2());
+  assert.equal(ok.status, 200);
+  assert.equal(s.calls.length, 2);
+  const m = s.calls[1].body.messages;
+  assert.deepEqual(m.map((x) => x.role), ['user', 'assistant', 'user']);
+  assert.match(m[2].content, /前の出力は決まった形になっていなかった（理由：JSON として読めない）/);
+  assert.equal(await s.env.PUSH_KV.get('weekly-count:' + new Date().toISOString().slice(0, 7)), '1');
+  s = v2Setup([claudeText(JSON.stringify({ ...V2_OK, headline: 'あ'.repeat(71) }))]);
+  const bad = await s.post(v2());
+  assert.equal(bad.status, 502);
+  assert.match((await bad.json()).error, /headline が70字を超えている/);
+  assert.equal(s.calls.length, 2);
+  assert.equal(await s.env.PUSH_KV.get('weekly:2027-01-11:client:weekly-v2'), null);
+});
+
+test('週報 v2：書き直し（redo）は1週1回まで。記録が無い週（level なし）・入力なしは受け付けない', async () => {
+  const s = v2Setup([claudeText(JSON.stringify(V2_OK))]);
+  assert.equal((await s.post(v2())).status, 200);
+  assert.equal((await s.post(v2({ tone: 'friend', redo: true }))).status, 200);
+  const again = await s.post(v2({ tone: 'sweet', redo: true }));
+  assert.equal(again.status, 409);
+  assert.equal((await s.post(v2({ tone: 'friend', redo: true }))).status, 200); // 作った話し方はそのまま返す
+  assert.equal(s.calls.length, 2);
+  assert.equal((await s.post(v2({ level: 'none' }))).status, 400);
+  assert.equal((await s.post(v2({ input: '' }))).status, 400);
+  assert.equal((await s.post(v2({ input: 'x'.repeat(16001) }))).status, 400);
+});
+
+test('週報 v2 の確かめ（prompt §5）：言い回し・根拠の曜日・長さ・数・問いかけ・「……」・安全', () => {
+  const { checkWeekly } = _internal;
+  const item = (text, days = ['月']) => ({ text, days });
+  const base = (over) => ({ ...V2_OK, ...over });
+  // 依頼人の禁止（進捗・お前・文末のしろ）は項目ごと落とす。引用の中は見ない。「〜するな」は落とさない
+  let r = checkWeekly(base({ items: [item('進捗はよい。'), item('お前はよくやった。'), item('早く寝ろ。休みしろ。')] }));
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.parts.items, []);
+  r = checkWeekly(base({ items: [item('「ストレスがたまる」と書いていた。'), item('夜更かしはするな。')] }));
+  assert.equal(r.parts.items.length, 2);
+  r = checkWeekly(base({ items: [item('お前の週だ。'), item('遊びも抜かりないな。')] }), { tone: 'friend' });
+  assert.equal(r.parts.items.length, 2); // 友人は「お前」でよい
+  // 記録のない曜日・空の曜日の項目は落とす
+  r = checkWeekly(base({ items: [item('土曜は休んだ。', ['土']), item('月曜は早く寝た。', []), item('火曜はよく寝た。', ['火'])] }), { days: ['月', '火'] });
+  assert.deepEqual(r.parts.items.map((x) => x.text), ['火曜はよく寝た。']);
+  // 問いかけ・記号で始まる・長すぎる項目を落とす。改行は取り除く
+  r = checkWeekly(base({ items: [item('何をしていた？'), item('・水曜は進んだ。'), item('水曜は\n進んだ。')] }));
+  assert.deepEqual(r.parts.items.map((x) => x.text), ['水曜は進んだ。']);
+  assert.deepEqual(checkWeekly(base({ items: [item('あ'.repeat(66)), item('い'.repeat(65))] })).parts.items.map((x) => x.text.length), [65]);
+  // ひとことが崩れていたら書き直し（retry）
+  assert.equal(checkWeekly(base({ headline: 'いい週だった？' })).ok, false);
+  assert.match(checkWeekly(base({ headline: '充実した一週間だった。' })).retry, /充実した一週間/);
+  assert.equal(checkWeekly(base({ items: [item('一つだけ。')] })).ok, false); // 通常版で1個
+  assert.equal(checkWeekly(null).retry, 'JSON として読めない');
+  assert.equal(checkWeekly({ headline: 'x', items: 'a' }).ok, false);
+  // 短い版：項目は1つまで、添えは出さない、全体160字まで
+  r = checkWeekly(base({ aside: '本音だ。' }), { level: 'short' });
+  assert.equal(r.parts.items.length, 1);
+  assert.equal(r.parts.aside, null);
+  assert.equal(checkWeekly(base({ items: [item('あ'.repeat(60)), item('い'.repeat(60))], headline: 'う'.repeat(60), next: { text: 'え'.repeat(50), days: ['日'] } }), { level: 'short' }).ok, false);
+  // 「……」は全体で1回まで（2回目以降を含む項目を落とす）
+  r = checkWeekly(base({ headline: '……下書きは通った。', items: [item('水曜は……止まった。'), item('木曜に仕上げた。')] }));
+  assert.deepEqual(r.parts.items.map((x) => x.text), ['木曜に仕上げた。']);
+  // 添え：前の週に添えがあった（asideAllowed: false）・40字を超えたら出さない
+  assert.equal(checkWeekly(base({ aside: '本音だ。' }), { asideAllowed: false }).parts.aside, null);
+  assert.equal(checkWeekly(base({ aside: 'あ'.repeat(41) })).parts.aside, null);
+  assert.equal(checkWeekly(base({ aside: '本音だ。' })).parts.aside, '本音だ。');
+  // 安全：来週へ・添えは出さない。項目は1つまで
+  r = checkWeekly(base({ safety: true, aside: '本音だ。' }));
+  assert.deepEqual([r.parts.safety, r.parts.next, r.parts.aside, r.parts.items.length], [true, null, null, 1]);
 });
 
 // ---- 話し方（D-082）と H-026 ①の守り（D-076） ----
