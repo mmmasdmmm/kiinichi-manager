@@ -3,12 +3,9 @@
 // ・控え用のスプレッドシートの「拡張機能 → Apps Script」に、このファイルの中身を丸ごと貼り付けて使う（手順は docs/gas_setup.md）
 // ・スクリプト プロパティ SYNC_TOKEN … アプリの設定で入れる合言葉と同じ文字列。コードやリポジトリには書かない
 // ・ウェブアプリとしてデプロイし、その URL をアプリの設定に入れる
-// ・Google カレンダーの予定を読んでアプリに返す（action: 'events'。app/calendar.js。D-053）
-// ・アプリから予定を足す・直す・消す（action: 'add' / 'update' / 'remove'。足すのは既定のカレンダー。
-//   繰り返しの予定と、人から招待された予定は直さない・消さない。D-054）
-//   スクリプト プロパティ CALENDAR_IDS（任意）… 読むカレンダーの ID をカンマ区切り。なければ既定のカレンダー
+// ・Google カレンダーは使わない（D-164）。予定はアプリの中（端末）が正本で、ここへは控えとして届くだけ
 // ・アプリ（app/sync.js）が端末のデータを送ってくる。ここでは書き込むだけで、アプリへは返さない（端末が正本。D-004）
-//   消えないように：記録は届いた日付の分だけ入れ替える／日報は日付ごとに上書き／タスクは id ごとに上書きし、端末から消えたものは行を残して日時を付ける
+//   消えないように：記録は届いた日付の分だけ入れ替える／日報は日付ごとに上書き／タスクと予定は id ごとに上書きし、端末から消えたものは行を残して日時を付ける
 //   ミニタスク（D-070）は「ミニタスク」シートを端末の今の中身で書き直す（親の id と名前を添える）。優先度はタスクのシートの最後の列
 
 var SHEET = {
@@ -23,6 +20,7 @@ var SHEET = {
   timers: ['タイマー', ['名前', '分', '種類']],
   blocks: ['輪に置いた時間', ['日付', '始まり', '終わり', '種類', '名前', 'タスクのid']], // D-112
   timerLog: ['タイマーの記録', ['日付', '始めた時刻', '終えた時刻', '分', '終わり方', 'タスクのid', 'タスク']], // D-117
+  events: ['予定', ['id', '名前', '終日', '始まりの日', '始まり', '終わりの日', '終わり', 'メモ', 'くり返し', '作った日時', '最後に変えた日時', '端末から消えた日時']], // D-165
   meta: ['同期', ['項目', '値']],
 };
 
@@ -36,8 +34,7 @@ function doPost(e) {
   var token = PropertiesService.getScriptProperties().getProperty('SYNC_TOKEN');
   if (!token) return out_({ error: 'スクリプト プロパティ SYNC_TOKEN が未設定です' });
   if (!p || typeof p.token !== 'string' || !same_(p.token, token)) return out_({ error: '合言葉が違います' });
-  if (p.action === 'events') return out_(events_(p.from, p.to));
-  if (p.action === 'add' || p.action === 'update' || p.action === 'remove') return out_(changeEvent_(p));
+  if (p.action) return out_({ error: 'この GAS は予定の読み書きをしません（D-164）。アプリを新しくしてください' }); // Google カレンダーを使っていた古いアプリから
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -50,6 +47,7 @@ function doPost(e) {
     if (p.timers) replace_(ss, SHEET.timers, p.timers);
     if (p.blocks) replace_(ss, SHEET.blocks, p.blocks); // 古いアプリ（送らない）からは書き換えない
     if (p.timerLog) replace_(ss, SHEET.timerLog, p.timerLog);
+    if (p.events) writeEvents_(ss, p.events, p.sentAt || ''); // 古いアプリ（送らない）からは書き換えない
     replace_(ss, SHEET.meta, [['最後に受け取った日時', p.sentAt || ''], ['アプリの版', p.app || '']]);
   } finally {
     lock.releaseLock();
@@ -95,73 +93,20 @@ function writeTasks_(ss, tasks, sentAt) {
 }
 function taskRow_(t) { return [t.id, t.title, t.due, t.state, t.doneAt, t.createdAt, t.updatedAt, '', t.priority || '', t.estimate || '', t.plan || '', t.repeat || '']; }
 
-// カレンダーの予定を読む（読むだけ）。範囲は最大 130 日
-var MAX_RANGE_MS = 130 * 24 * 3600 * 1000;
-function events_(from, to) {
-  from = Number(from); to = Number(to);
-  if (!isFinite(from) || !isFinite(to) || to <= from || to - from > MAX_RANGE_MS) return { error: '読む範囲が正しくありません' };
-  var ids = String(PropertiesService.getScriptProperties().getProperty('CALENDAR_IDS') || '')
-    .split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
-  var cals = ids.length ? ids.map(function (id) { return CalendarApp.getCalendarById(id); }).filter(function (c) { return c; })
-    : [CalendarApp.getDefaultCalendar()];
-  var events = [];
-  cals.forEach(function (cal) {
-    cal.getEvents(new Date(from), new Date(to)).forEach(function (ev) { events.push(info_(ev, cal)); });
+// 予定：id ごとに上書き。端末から消えたもの（消した・90日たった）は行を残し、消えた日時を付ける（D-165 ④）。始まりの順に並べる
+function writeEvents_(ss, events, sentAt) {
+  var byId = {};
+  events.forEach(function (e) { byId[e.id] = e; });
+  var rows = read_(ss, SHEET.events).filter(function (r) { return !byId[String(r[0])]; })
+    .map(function (r) { if (!r[11]) r[11] = sentAt; return r; });
+  events.forEach(function (e) { rows.push(eventRow_(e)); });
+  rows.sort(function (a, b) {
+    var x = String(a[3]) + ' ' + String(a[4]), y = String(b[3]) + ' ' + String(b[4]);
+    return x < y ? -1 : x > y ? 1 : 0;
   });
-  return { ok: true, events: events };
+  replace_(ss, SHEET.events, rows);
 }
-function info_(ev, cal) {
-  return { id: ev.getId(), calendarId: cal.getId(), title: ev.getTitle(), start: ev.getStartTime().getTime(),
-    end: ev.getEndTime().getTime(), allDay: ev.isAllDayEvent(), editable: editable_(ev) };
-}
-// アプリから直してよい予定か：繰り返しでない（1回分を直すつもりで全部が変わるのを防ぐ）、自分が作った（招待された予定は変えない）
-function editable_(ev) {
-  return !ev.isRecurringEvent() && (typeof ev.isOwnedByMe !== 'function' || ev.isOwnedByMe());
-}
-
-// 予定を足す・直す・消す（D-054）
-var MAX_EVENT_MS = 31 * 24 * 3600 * 1000;
-function changeEvent_(p) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    if (p.action !== 'remove') {
-      var start = Number(p.start), end = Number(p.end);
-      if (typeof p.title !== 'string' || !p.title.trim() || p.title.length > 200) return { error: '予定の名前を入れてください（200字まで）' };
-      if (!isFinite(start) || !isFinite(end) || end <= start || end - start > MAX_EVENT_MS) return { error: '日時が正しくありません' };
-    }
-    if (p.action === 'add') {
-      var cal = CalendarApp.getDefaultCalendar();
-      var ev = p.allDay === true ? cal.createAllDayEvent(p.title.trim(), new Date(start), new Date(end))
-        : cal.createEvent(p.title.trim(), new Date(start), new Date(end));
-      return { ok: true, event: info_(ev, cal) };
-    }
-    var target = p.calendarId ? CalendarApp.getCalendarById(String(p.calendarId)) : CalendarApp.getDefaultCalendar();
-    var found = target && typeof p.id === 'string' ? target.getEventById(p.id) : null;
-    if (!found) return { error: '予定が見つかりません（Google カレンダーで消されたかもしれません）' };
-    if (!editable_(found)) return { error: 'この予定はアプリからは直せません（繰り返しの予定・招待された予定）。Google カレンダーで直してください' };
-    if (p.action === 'remove') {
-      found.deleteEvent();
-      return { ok: true };
-    }
-    found.setTitle(p.title.trim());
-    if (p.allDay === true) found.setAllDayDates(new Date(start), new Date(end)); else found.setTime(new Date(start), new Date(end));
-    return { ok: true, event: info_(found, target) };
-  } catch (err) {
-    return { error: 'カレンダーを変えられませんでした: ' + String(err && err.message || err).slice(0, 200) };
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-// 初めて使うとき・コードを更新したときに、Apps Script の画面でこの関数を選んで「実行」し、カレンダーを使う許可を与える
-// （読むのと足す・直す・消すの許可。D-053, D-054。この関数自体は読むだけで、予定は変えない）
-function checkCalendar() {
-  var now = Date.now();
-  var r = events_(now, now + 7 * 24 * 3600 * 1000);
-  Logger.log(r.error ? r.error : '今日から7日の予定：' + r.events.length + '件');
-  if (false) CalendarApp.getDefaultCalendar().createEvent('', new Date(), new Date()); // 足す許可も一緒に求める（実行はしない）
-}
+function eventRow_(e) { return [e.id, e.title, e.allDay || '', e.date, e.start || '', e.endDate || '', e.end || '', e.memo || '', e.repeat || '', e.createdAt || '', e.updatedAt || '', '']; }
 
 // ---------- 小道具 ----------
 function sheet_(ss, def) {

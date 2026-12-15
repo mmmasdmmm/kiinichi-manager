@@ -102,72 +102,32 @@ test('毎日の時刻・タイマー・同期の控えは書き直す', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(g.rows('同期'))), [['最後に受け取った日時', '2026-11-17 10:00'], ['アプリの版', 'phase2-v7']]);
 });
 
-test('カレンダーの予定を読む（読むだけ。合言葉が必要、範囲は130日まで、CALENDAR_IDS があればそのカレンダー）', () => {
-  const ev = (title, s, e, allDay = false) => ({ getId: () => title + '@g', getTitle: () => title, getStartTime: () => new Date(s), getEndTime: () => new Date(e), isAllDayEvent: () => allDay, isRecurringEvent: () => false, isOwnedByMe: () => true });
-  const asked = [];
-  const cal = (name, list) => ({ getId: () => name, getEvents: (from, to) => { asked.push([name, from.getTime(), to.getTime()]); return list; } });
+test('予定（D-165 ④）：id ごとに上書きし、端末から消えたものは行を残して日時を付ける。始まりの順に並べる', () => {
   const g = loadGas();
-  g.ctx.CalendarApp = {
-    getDefaultCalendar: () => cal('default', [ev('歯医者', 1000, 2000), ev('旅行', 0, 86400000, true)]),
-    getCalendarById: (id) => (id === 'work@example.com' ? cal('work', [ev('会議', 3000, 4000)]) : null),
-  };
-  const day = 86400000;
-  const r = g.post({ token: 'sync-secret', action: 'events', from: 0, to: 40 * day });
-  assert.deepEqual(JSON.parse(JSON.stringify(r)), { ok: true, events: [
-    { id: '歯医者@g', calendarId: 'default', title: '歯医者', start: 1000, end: 2000, allDay: false, editable: true },
-    { id: '旅行@g', calendarId: 'default', title: '旅行', start: 0, end: day, allDay: true, editable: true }] });
-  assert.deepEqual(asked, [['default', 0, 40 * day]]);
-  assert.deepEqual(g.sheets, {}); // 読むだけ。シートには書かない
-  assert.match(g.post({ token: 'wrong', action: 'events', from: 0, to: day }).error, /合言葉/);
-  assert.match(g.post({ token: 'sync-secret', action: 'events', from: 0, to: 200 * day }).error, /範囲/);
-  // CALENDAR_IDS
-  const g2 = loadGas();
-  g2.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => ({ SYNC_TOKEN: 'sync-secret', CALENDAR_IDS: 'work@example.com, nothing' }[k] || null) }) };
-  g2.ctx.CalendarApp = g.ctx.CalendarApp;
-  assert.deepEqual(g2.post({ token: 'sync-secret', action: 'events', from: 0, to: day }).events.map((e) => e.title), ['会議']);
+  const e = (id, title, date, start, extra = {}) => ({ id, title, allDay: '', date, start, endDate: date, end: start ? '11:00' : '', memo: '', repeat: '', createdAt: 'c', updatedAt: 'u', ...extra });
+  g.post(base({ events: [e('b', '英会話', '2026-12-16', '19:00', { repeat: '毎週 月・水' }), e('a', '歯医者', '2026-12-15', '10:00', { memo: '保険証' })] }));
+  assert.deepEqual(JSON.parse(JSON.stringify(g.sheets['予定'].cells()[0])),
+    ['id', '名前', '終日', '始まりの日', '始まり', '終わりの日', '終わり', 'メモ', 'くり返し', '作った日時', '最後に変えた日時', '端末から消えた日時']);
+  assert.deepEqual(JSON.parse(JSON.stringify(g.rows('予定').map((x) => [x[0], x[3], x[4], x[7], x[8], x[11]]))),
+    [['a', '2026-12-15', '10:00', '保険証', '', ''], ['b', '2026-12-16', '19:00', '', '毎週 月・水', '']]);
+  // 歯医者を消した・旅行（終日）を足した
+  g.post(base({ sentAt: '2026-12-18 09:00', events: [e('b', '英会話', '2026-12-16', '19:00'), e('c', '旅行', '2026-12-14', '', { allDay: '終日', endDate: '2026-12-15' })] }));
+  assert.deepEqual(JSON.parse(JSON.stringify(g.rows('予定').map((x) => [x[0], x[2], x[5], x[11]]))),
+    [['c', '終日', '2026-12-15', ''], ['a', '', '2026-12-15', '2026-12-18 09:00'], ['b', '', '2026-12-16', '']]);
+  g.post(base({ sentAt: '2026-12-19 09:00', events: [e('b', '英会話', '2026-12-16', '19:00')] })); // 消えた日時は最初のまま
+  assert.equal(g.rows('予定').find((x) => x[0] === 'a')[11], '2026-12-18 09:00');
+  g.post(base({ sentAt: '2026-12-20 09:00', events: [e('a', '歯医者', '2026-12-15', '10:00'), e('b', '英会話', '2026-12-16', '19:00')] })); // 取り消して戻った
+  assert.equal(g.rows('予定').find((x) => x[0] === 'a')[11], '');
+  g.post(base({})); // 古いアプリ（予定を送らない）からは書き換えない
+  assert.equal(g.rows('予定').length, 3);
 });
 
-test('予定を足す・直す・消す（既定のカレンダー。繰り返し・招待された予定は変えない）', () => {
-  const store = {};
-  let n = 0;
-  const mk = (title, s, e, allDay, extra = {}) => {
-    const ev = { id: 'ev' + (++n), title, s, e, allDay, recurring: false, mine: true, deleted: false, ...extra };
-    store[ev.id] = ev;
-    return {
-      getId: () => ev.id, getTitle: () => ev.title, getStartTime: () => new Date(ev.s), getEndTime: () => new Date(ev.e),
-      isAllDayEvent: () => ev.allDay, isRecurringEvent: () => ev.recurring, isOwnedByMe: () => ev.mine,
-      setTitle: (t) => { ev.title = t; }, setTime: (a, b) => { ev.s = a.getTime(); ev.e = b.getTime(); ev.allDay = false; },
-      setAllDayDates: (a, b) => { ev.s = a.getTime(); ev.e = b.getTime(); ev.allDay = true; }, deleteEvent: () => { ev.deleted = true; },
-    };
-  };
-  const handles = {};
-  const cal = {
-    getId: () => 'me@example.com',
-    createEvent: (t, a, b) => { const h = mk(t, a.getTime(), b.getTime(), false); handles[h.getId()] = h; return h; },
-    createAllDayEvent: (t, a, b) => { const h = mk(t, a.getTime(), b.getTime(), true); handles[h.getId()] = h; return h; },
-    getEventById: (id) => handles[id] || null,
-  };
+test('Google カレンダーは使わない（D-164）：古いアプリの読み書きの頼みには断りを返し、シートにも書かない', () => {
   const g = loadGas();
-  g.ctx.CalendarApp = { getDefaultCalendar: () => cal, getCalendarById: (id) => (id === 'me@example.com' ? cal : null) };
-  const post = (b) => JSON.parse(JSON.stringify(g.post({ token: 'sync-secret', ...b })));
-  const a = post({ action: 'add', title: ' 歯医者 ', start: 1000, end: 2000, allDay: false });
-  assert.deepEqual(a.event, { id: 'ev1', calendarId: 'me@example.com', title: '歯医者', start: 1000, end: 2000, allDay: false, editable: true });
-  const b = post({ action: 'add', title: '旅行', start: 0, end: 2 * 86400000, allDay: true });
-  assert.equal(store[b.event.id].allDay, true);
-  assert.equal(post({ action: 'update', id: 'ev1', calendarId: 'me@example.com', title: '歯医者（変更）', start: 3000, end: 4000 }).event.title, '歯医者（変更）');
-  assert.deepEqual([store.ev1.s, store.ev1.e], [3000, 4000]);
-  assert.equal(post({ action: 'remove', id: 'ev1', calendarId: 'me@example.com' }).ok, true);
-  assert.equal(store.ev1.deleted, true);
-  // 入力の誤り・見つからない・繰り返し・招待
-  assert.match(post({ action: 'add', title: '', start: 1, end: 2 }).error, /名前/);
-  assert.match(post({ action: 'add', title: 'x', start: 2, end: 1 }).error, /日時/);
-  assert.match(post({ action: 'remove', id: 'nothing' }).error, /見つかりません/);
-  const r = cal.createEvent('毎週の会議', new Date(1), new Date(2)); store[r.getId()].recurring = true;
-  assert.match(post({ action: 'remove', id: r.getId() }).error, /直せません/);
-  assert.equal(store[r.getId()].deleted, false);
-  const i = cal.createEvent('招待', new Date(1), new Date(2)); store[i.getId()].mine = false;
-  assert.match(post({ action: 'update', id: i.getId(), title: 'x', start: 1, end: 2 }).error, /直せません/);
-  assert.match(g.post({ token: 'wrong', action: 'add', title: 'x', start: 1, end: 2 }).error, /合言葉/);
+  for (const action of ['events', 'add', 'update', 'remove']) assert.match(g.post({ token: 'sync-secret', action, title: 'x', start: 1, end: 2 }).error, /D-164/);
+  assert.deepEqual(g.sheets, {});
+  assert.match(g.post({ token: 'wrong', action: 'events' }).error, /合言葉/);
+  assert.equal(/CalendarApp|CALENDAR_IDS/.test(readFileSync(new URL('../gas/Code.gs', import.meta.url), 'utf8')), false);
 });
 
 test('タスクの見込み時間（分）とやる日は、優先度の後ろの列（D-105）。古いアプリからの行は空', () => {
