@@ -219,6 +219,7 @@ function showLine(key, { index, hash, vars, extra } = {}) {
   showAhau(ahau);
   document.getElementById('bubble-choices').hidden = true; // 選択肢は、それを出したセリフのときだけ
   document.getElementById('bubble-mood').hidden = true;
+  document.getElementById('bubble-review').hidden = true;
   if (typeof placeToast === 'function' && document.getElementById('toast').classList.contains('in-dialogue')) { homeToast.hide(); placeToast(); }
   bubble.classList.remove('line-enter'); void bubble.offsetWidth; bubble.classList.add('line-enter'); // CR-M01：入りの動きをやり直す
   return true;
@@ -495,7 +496,7 @@ const homeToast = makeToast(document.getElementById('toast'));
 const toastHome = { parent: document.getElementById('toast').parentNode, next: document.getElementById('toast').nextSibling };
 function placeToast() {
   const el = document.getElementById('toast');
-  const choices = [document.getElementById('bubble-choices'), document.getElementById('bubble-mood')].find((c) => !c.hidden);
+  const choices = [document.getElementById('bubble-choices'), document.getElementById('bubble-mood'), document.getElementById('bubble-review')].find((c) => !c.hidden);
   if (choices) {
     el.classList.add('in-dialogue');
     choices.after(el);

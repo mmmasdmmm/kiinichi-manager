@@ -5151,6 +5151,43 @@ class PwaTest(unittest.TestCase):
         page = self.clock_page(21, 0, "#summary", day=13)
         self.assertTrue(page.is_hidden("#routine-review"))
 
+    def test_routine_review_on_home(self):
+        """見直しの提案をホームのセリフでも（D-160）：夕食の予定（19:30）を過ぎて、その日はじめて開いたときに1回だけ。
+        「変える」「このまま」。疲れた日は出さない。このままは週次サマリーの方も消える"""
+        at = lambda d, h, m: int(datetime(2026, 11, d, h, m).timestamp() * 1000)
+        recs = {"2026-11-%02d" % d: {"bath": {"time": "21:%02d" % m, "at": at(d, 21, m)}} for d, m in ((9, 10), (10, 20), (11, 30))}
+        init = "localStorage.setItem('db.records', %s);" % json.dumps(json.dumps(recs))
+        # 夕食の前は出さない
+        page = self.clock_page(18, 0, day=13, init_script=init)
+        self.assertTrue(page.is_hidden("#bubble-review"))
+        self.assertNotIn("21:30", page.text_content("#bubble-text"))
+        # 夜：提案と選択肢
+        page = self.clock_page(21, 0, day=13, init_script=init)
+        self.assertTrue(page.is_visible("#bubble-review"))
+        self.assertIn("（平日の入浴 22:30 → 21:30）", page.text_content("#bubble-text"))
+        self.assertIn("21:30", page.text_content("#bubble-text"))
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.scenes')"))["shown"]["routine_review"], "2026-11-13")
+        page.click("#choice-review-change")
+        self.assertTrue(page.is_hidden("#bubble-review"))
+        self.assertEqual(page.evaluate("Routine.load().weekday.bath.start"), "21:30")
+        self.assertIn("平日の入浴を21:30にしました", page.text_content("#toast"))
+        self.assertIn("21:30", page.text_content("#bubble-text"))  # 変えたときの返事
+        page.click("#toast .undo")
+        self.assertEqual(page.evaluate("Routine.load().weekday.bath.start"), "22:30")
+        # その日はもう出さない（開き直しても）
+        page.evaluate("showIdle()")
+        self.assertTrue(page.is_hidden("#bubble-review"))
+        # このまま：その週は週次サマリーの方も出さない
+        page = self.clock_page(21, 0, day=13, init_script=init)
+        page.click("#choice-review-keep")
+        self.assertTrue(page.is_hidden("#bubble-review"))
+        self.assertEqual(page.evaluate("Routine.load().weekday.bath.start"), "22:30")
+        self.assertEqual(page.evaluate("Summary.suggestions()"), [])
+        # 疲れた日は出さない
+        tired = "localStorage.setItem('db.reports', JSON.stringify({ '2026-11-13': { mood: 'tired', savedAt: 1 } }));"
+        page = self.clock_page(21, 0, day=13, init_script=init + tired)
+        self.assertTrue(page.is_hidden("#bubble-review"))
+
     def test_routine_override_for_one_day(self):
         page = self.clock_page(6, 0, "#schedule")
         page.click(self.routine_row(page, "2026-11-09", "起床"))

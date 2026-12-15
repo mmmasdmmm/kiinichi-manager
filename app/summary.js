@@ -395,6 +395,21 @@ const Summary = (() => {
     return true;
   }
   const reviewNote = (s) => (s.id === 'wake' ? '（睡眠の長さを変えます）' : s.id === 'sleep' ? '（起床はそのまま）' : s.id === 'work_start' ? '（仕事終わりはそのまま）' : s.id === 'work_end' ? '（仕事の長さを変えます）' : '');
+  // 案を当てる。保存できたら取り消しの関数、できなければ null
+  function change(s) {
+    const prev = Routine.load();
+    const r = Routine.load();
+    if (!applyTo(r, s) || !Routine.save(r)) return null;
+    window.dispatchEvent(new Event('routinechange')); // 予定・ホーム・声掛けを決め直す
+    return () => { Routine.save(prev); window.dispatchEvent(new Event('routinechange')); if (location.hash === '#summary') renderSuggestions(); };
+  }
+  // このまま：その週はもう出さない（週次サマリーとホームの両方）
+  function keep(s) {
+    const k = keptNow(new Date());
+    return Store.write(DB.routineReview, { week: k.week, kept: [...new Set([...k.kept, reviewKey(s)])] });
+  }
+  const changedText = (s) => `${s.typeLabel}の${s.label}を${s.value}にしました`;
+  const reviewVars = (s) => ({ label: s.label, hour: s.hour, value: s.value });
   const reviewToast = makeToast($('routine-review-toast'));
   function renderSuggestions(now = new Date()) {
     const list = suggestions(now);
@@ -403,36 +418,69 @@ const Summary = (() => {
       const li = el('li', 'routine-review-item');
       li.dataset.review = reviewKey(s);
       const picked = pickLine('routine_review.suggest');
-      const line = el('p', 'line', picked ? kinichOnly(fillLine(picked.text, { label: s.label, hour: s.hour, value: s.value })) : `${s.label}、最近${s.hour}時台が多い。ルーティンを${s.value}に変える？`);
+      const line = el('p', 'line', picked ? kinichOnly(fillLine(picked.text, reviewVars(s))) : `${s.label}、最近${s.hour}時台が多い。ルーティンを${s.value}に変える？`);
       const what = el('p', 'routine-review-what', `${s.typeLabel}・${s.label} ${s.from} → ${s.value}${reviewNote(s)}`);
       const row = el('div', 'routine-review-actions');
-      const change = el('button', 'cut-btn quiet chip routine-review-change', '変える');
-      const keep = el('button', 'cut-btn quiet chip routine-review-keep', 'このまま');
-      change.type = 'button'; keep.type = 'button';
-      change.addEventListener('click', () => {
-        const prev = Routine.load();
-        const r = Routine.load();
-        if (!applyTo(r, s) || !Routine.save(r)) { reviewToast.show(SAVE_FAILED); return; }
+      const changeBtn = el('button', 'cut-btn quiet chip routine-review-change', '変える');
+      const keepBtn = el('button', 'cut-btn quiet chip routine-review-keep', 'このまま');
+      changeBtn.type = 'button'; keepBtn.type = 'button';
+      changeBtn.addEventListener('click', () => {
+        const undo = change(s);
+        if (!undo) { reviewToast.show(SAVE_FAILED); return; }
         Sound.play('decide');
-        window.dispatchEvent(new Event('routinechange')); // 予定・ホーム・声掛けを決め直す
         renderSuggestions();
-        reviewToast.show(`${s.typeLabel}の${s.label}を${s.value}にしました`, () => {
-          Routine.save(prev);
-          window.dispatchEvent(new Event('routinechange'));
-          renderSuggestions();
-        });
+        reviewToast.show(changedText(s), undo);
       });
-      keep.addEventListener('click', () => {
-        const k = keptNow(new Date());
-        if (!Store.write(DB.routineReview, { week: k.week, kept: [...new Set([...k.kept, reviewKey(s)])] })) { reviewToast.show(SAVE_FAILED); return; }
-        Sound.play('close');
+      keepBtn.addEventListener('click', () => {
+        if (!keep(s)) { reviewToast.show(SAVE_FAILED); return; }
+        Sound.play('decide'); // キィニチへの答え（D-145）
         renderSuggestions();
       });
-      row.append(change, keep);
+      row.append(changeBtn, keepBtn);
       li.append(line, what, row);
       return li;
     }));
   }
+
+  // ---------- ホームのセリフでも出す（D-160。利用者の依頼 2026-12-15） ----------
+  // 夕食の予定の時刻（なければ19時）を過ぎて、その日はじめてホームを開いたときに1回だけ（Scenes.show から。重さ3）。
+  // 今日の調子が「疲れた」の日は出さない。黙っている間は Scenes まで来ない。いちばん上の案を1つだけ、「変える」「このまま」と出す
+  const REVIEW_SHOWN = 'routine_review'; // db.scenes の shown のキー
+  let homeOffer = null;
+  function eveningNow(now) {
+    const t = Routine.timesFor(logicalDay(now)).dinner || '19:00';
+    return logicalMinutes(now) >= routineMinutes(t);
+  }
+  // 出したら true。shown は Scenes の「出した日」の控え（呼ぶ側で保存する）
+  function offerHome(now, shown) {
+    const today = todayKey(now);
+    if (shown[REVIEW_SHOWN] === today || !eveningNow(now) || todayMood(now) === 'tired') return false;
+    const s = suggestions(now)[0];
+    if (!s) return false;
+    if (!showLine('routine_review.suggest', { vars: reviewVars(s), extra: `（${s.typeLabel}の${s.label} ${s.from} → ${s.value}）` })) return false;
+    shown[REVIEW_SHOWN] = today;
+    homeOffer = s;
+    $('bubble-review').hidden = false;
+    return true;
+  }
+  $('choice-review-change').addEventListener('click', () => {
+    const s = homeOffer;
+    if (!s) return;
+    const undo = change(s);
+    if (!undo) { homeToast.show(SAVE_FAILED); return; }
+    homeOffer = null;
+    Sound.play('decide');
+    showLine('routine_review.changed', { vars: reviewVars(s) });
+    homeToast.show(changedText(s), undo);
+  });
+  $('choice-review-keep').addEventListener('click', () => {
+    const s = homeOffer;
+    if (!s) return;
+    if (!keep(s)) { homeToast.show(SAVE_FAILED); return; }
+    homeOffer = null;
+    Sound.play('decide'); // キィニチへの答え（D-145）
+    showLine('routine_review.kept', { vars: reviewVars(s) });
+  });
 
   // ホームの入口：日曜の16時から月曜の終わりまでは目立たせる（週の変わり目。仮の答え D1）
   function markEntry(now = new Date()) {
@@ -446,5 +494,5 @@ const Summary = (() => {
   window.addEventListener('calendarchange', () => { if (location.hash === '#summary') render(); });
   markEntry();
   setInterval(() => markEntry(), 60 * 1000);
-  return { analyze, review, render, markEntry, suggestions, applyTo };
+  return { analyze, review, render, markEntry, suggestions, applyTo, offerHome };
 })();

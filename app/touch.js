@@ -120,7 +120,7 @@ const Touch = (() => {
     if (document.body.dataset.state !== 'ready' || $('view-home').hidden) return null;
     const t = e.target;
     if (!(t instanceof Element) || t.closest('button, a, input, textarea, select, label, dialog, .dialogue, .next-strip, .record-dock, .toast, .portrait-editor')) return null;
-    if (!$('bubble-choices').hidden || !$('bubble-mood').hidden) return null; // 夕方の提案中
+    if (document.querySelector('#view-home .bubble-choices:not([hidden])')) return null; // 夕方の提案・見直しの提案の選択肢が出ている間
     const x = e.clientX, y = e.clientY;
     if (!$('portrait-layer').hidden) {
       const r = $('portrait-photo').getBoundingClientRect();
@@ -245,6 +245,7 @@ const Scenes = (() => {
       }
       const pattern = typeof Stats !== 'undefined' ? Stats.patternLine(now) : null; // 記録のくせ（D-060 ⑩）
       if (pattern && showLine(pattern)) { Stats.markShown(pattern, now); return true; }
+      if (typeof Summary !== 'undefined' && Summary.offerHome(now, s.shown)) return true; // 毎日の時刻の見直しの提案（D-160。夜に1日1回）
       const ms = milestone(s, now);
       if (ms && !s.shown[ms] && showLine(ms)) { s.shown[ms] = todayKey(now); return true; }
       const tp = tasksProgress(s, now);
@@ -258,7 +259,7 @@ const Scenes = (() => {
   // タスクの画面などからホームに戻ったとき：タスクの進み具合だけを見る（夕方の提案・通知の強調中は出さない）
   function backHome(now = new Date()) {
     if (Touch.showMuted(now.getTime())) return true; // 黙っている間は打ち切りの文のまま（D-089）
-    if (!document.getElementById('bubble-choices').hidden || !document.getElementById('bubble-mood').hidden) return false;
+    if (document.querySelector('#view-home .bubble-choices:not([hidden])')) return false; // 選択肢が出ている間はそのまま
     if (document.body.classList.contains('from-notification')) return false;
     const s = load();
     const tp = tasksProgress(s, now);
