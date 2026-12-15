@@ -193,7 +193,7 @@
           <button id="routine-mode-holiday" type="button" class="cut-btn quiet chip" aria-pressed="false">休日</button>
         </div>
         <div id="routine-strip" class="routine-strip" aria-hidden="true">
-          <div class="strip-cap"><span id="routine-strip-title">平日の1日</span><span>重なりもここで見える</span></div>
+          <div class="strip-cap"><span id="routine-strip-title">平日の1日</span></div>
           <div id="routine-strip-bar" class="strip-bar"></div>
           <div class="strip-ticks"><span data-at="0">0</span><span data-at="6">6</span><span data-at="12">12</span><span data-at="18">18</span><span data-at="24">24</span></div>
         </div>
@@ -203,12 +203,6 @@
         <div class="pref-row task-report-row">
           <span id="routine-public-label">祝日も休日にする</span>
           <button id="routine-public" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="routine-public-label">オン</button>
-        </div>
-        <span class="form-label" id="routine-view-label">予定の一覧での出し方</span>
-        <div id="routine-view" class="due-chips" role="group" aria-labelledby="routine-view-label">
-          <button type="button" class="cut-btn quiet chip" data-rview="all" aria-pressed="false">すべて</button>
-          <button type="button" class="cut-btn quiet chip" data-rview="compact" aria-pressed="true">まとめる</button>
-          <button type="button" class="cut-btn quiet chip" data-rview="hidden" aria-pressed="false">出さない</button>
         </div>
         <p id="routine-status" class="status" role="status"></p>
       </section>
@@ -463,7 +457,7 @@
           <button type="button" class="cut-btn quiet chip" data-tone="sweet" aria-pressed="false">甘やかし</button>
         </div>
         <p id="tone-note" class="note">-</p>
-        <details class="more"><summary>詳しく</summary><p class="note">ホームのセリフ・各画面の一言・声掛けの通知・先週のひとこと（AI）の話し方が変わります。その話し方の文がまだない場面は、依頼人の文を出します。この端末にだけ覚えます。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">ホームのセリフ・各画面の一言・声掛けの通知・週報の話し方が変わります。その話し方の文がまだない場面は、依頼人の文を出します。この端末にだけ覚えます。</p></details>
       </section>
       <section class="card">
         <h2>声掛けの通知</h2>
@@ -502,7 +496,7 @@
           <button id="pref-weekly" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="pref-weekly-label">オン</button>
         </div>
         <p class="note">日曜の夜から、その週の日報でキィニチが短く振り返ります（週次サマリー）。</p>
-        <details class="more"><summary>詳しく</summary><p class="note">週次サマリーか日報の画面を開いたときに作ります。日曜の日報を保存したらその週の分、それまでは先週の分です。日報に自由に書いた日がない週は、AI を使わず決まった一言を出します。作るときに、その週の日報の中身と記録の数、前の週の週報への返事が、送信サーバーを通して Anthropic の Claude（AI）に送られます（声掛けの通知の数・予定は送りません）。1週に1回だけ作ります。話し方を変えた週は、1回だけ書き直せます。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">週次サマリーか日報の画面を開いたときに作ります。日曜の日報を保存したらその週の分、それまでは先週の分です。日報に自由に書いた日がない週は、決まった一言を出します。作るときに、その週の日報の中身と記録の数、前の週の週報への返事が、送信サーバーに送られます（声掛けの通知の数・予定は送りません）。1週に1回だけ作ります。話し方を変えた週は、1回だけ書き直せます。</p></details>
       </section>
       <section class="card">
         <h2>キィニチの一言</h2>
@@ -718,7 +712,7 @@
         <button type="button" class="cut-btn quiet chip" data-day="5" aria-pressed="false">金</button>
         <button type="button" class="cut-btn quiet chip" data-day="6" aria-pressed="false">土</button>
       </div>
-      <p id="event-repeat-hint" class="form-hint">選ばなければ1回だけ。選んだ曜日に毎週入ります（日付の日から）</p>
+      <p id="event-repeat-hint" class="form-hint">曜日を選ぶと毎週入ります</p>
       <!-- メモ（D-165。任意。通知には入れない） -->
       <label for="event-memo" class="field-label field-label-row"><span>メモ</span><small class="field-label-aside">任意</small></label>
       <textarea id="event-memo" rows="2" maxlength="500"></textarea>
@@ -887,23 +881,16 @@
       <h2 id="routine-band-title"><span id="routine-band-mark" class="band-mark" aria-hidden="true"></span><span id="routine-band-name">-</span></h2>
       <button id="routine-band-close" type="button" class="cut-btn quiet chip">閉じる</button>
     </div>
-    <div class="band-field">
-      <label for="routine-band-start" class="band-key">始まり</label>
-      <input id="routine-band-start" type="time" class="band-start">
-    </div>
-    <div class="band-field top">
-      <span id="routine-band-len-label" class="band-key">長さ</span>
-      <div class="band-len-box">
-        <div id="routine-band-chips" class="seg band-chips" role="group" aria-labelledby="routine-band-len-label"></div>
-        <select id="routine-band-min" class="band-len" aria-labelledby="routine-band-len-label"></select>
-      </div>
-    </div>
-    <div class="band-field">
-      <span id="routine-band-end-label" class="band-key">終わり</span>
-      <strong id="routine-band-end" class="band-end-time" aria-labelledby="routine-band-end-label">-</strong>
+    <!-- 始まり → 終わり を1行に（予定の画面と同じ入れ方。睡眠は 就寝 → 起床）。データは今までどおり始まり＋長さ（D-169） -->
+    <span id="routine-band-time-label" class="field-label">始まり → 終わり</span>
+    <div class="event-times band-times" role="group" aria-labelledby="routine-band-time-label">
+      <input id="routine-band-start" type="time" aria-label="始まり">
+      <span class="event-arrow" aria-hidden="true">→</span>
+      <input id="routine-band-end" type="time" aria-label="終わり">
+      <p id="routine-band-len" class="form-hint event-dur"></p>
     </div>
     <div class="pref-row band-use-row">
-      <span id="routine-band-use-label">この時刻を使う</span>
+      <span id="routine-band-use-label">記録と声掛けに使う</span>
       <button id="routine-band-use" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="routine-band-use-label">オン</button>
     </div>
     <p class="note">変えるとすぐ保存されます。オフにすると、ホームの記録ボタンと声掛けから外れます。</p>

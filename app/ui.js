@@ -126,7 +126,7 @@ function onShow(view, render) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('button');
   if (!b || b.disabled) return;
-  if (b.getAttribute('role') === 'switch' || b.closest('.seg, .schedule-modes, #routine-view')) Sound.play('select');
+  if (b.getAttribute('role') === 'switch' || b.closest('.seg, .schedule-modes')) Sound.play('select');
 });
 
 // 押しただけで決まる操作の音（R8 の2回目。D-145）。押した所が合う最初の決まりの音を鳴らす。

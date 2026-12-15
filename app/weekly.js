@@ -323,7 +323,7 @@ const Weekly = (() => {
       else { showLine(null); $('weekly-line').textContent = saved.text || ''; } // 前の形（1段落。古い送信サーバー）
       const n = week.days.filter((d) => reports[dateStr(d)]).length;
       $('weekly-basis').hidden = false;
-      $('weekly-basis').textContent = `${week.label}の日報 ${n} 日分と記録から、Claude（AI）が書いています`; // CR-G05
+      $('weekly-basis').textContent = `${week.label}の日報 ${n} 日分と記録から書いています`; // CR-G05（AI の名前は出さない。D-169）
       // 話し方を変えた週は、今の話し方で1回だけ書き直せる（W-6）
       $('weekly-redo').hidden = !(saved.parts && saved.tone && saved.tone !== currentTone() && !saved.redone && token);
       renderReply(week.key, saved.reply);

@@ -40,9 +40,6 @@ TEST_EVENTS = [_ev(1, "2026-11-03", "読書会", "19:00", "20:30"), _ev(2, "2026
                _ev(5, "2026-11-14", "友人と夕食", "19:00", "21:00"), _ev(6, "2026-11-18", "定期点検"),
                _ev(7, "2026-11-20", "旅行", end_date="2026-11-21"), _ev(8, "2026-11-26", "美容院", "15:00", "16:00"),
                _ev(9, "2026-11-28", "大掃除"), _ev(10, "2026-12-03", "読書会", "19:00", "20:30")]
-# 予定の一覧の毎日の時刻は、はじめは「まとめる」（D-101）。それより前に書いたテストは「すべて」で確かめる（まとめる・出さないは専用のテスト）
-ROUTINE_ALL = """(() => { const p = JSON.parse(localStorage.getItem('db.prefs') || '{}');
-  if (!('routineView' in p)) { p.routineView = 'all'; localStorage.setItem('db.prefs', JSON.stringify(p)); } })()"""
 # 読み込んでよいものの決まり（CSP。D-076 ③）に反したら、その画面の JS エラーとして数える（どのテストでも見張る）。
 # テストで見た目を足すときは、style タグではなく CSSOM（setProperty・insertRule）を使う（CSP で止められるため）
 CSP_GUARD = """
@@ -413,7 +410,6 @@ class PwaTest(unittest.TestCase):
             ctx.route(pattern, handler)
         ctx.add_init_script(READY)
         ctx.add_init_script(VISIBILITY)
-        ctx.add_init_script(ROUTINE_ALL)
         if init_script:
             ctx.add_init_script(init_script)
         page = ctx.new_page()
@@ -1325,7 +1321,8 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.evaluate("!!document.querySelector('#view-summary #weekly')"))
         self.assertEqual(page.text_content("#summary-review-title"), "先週のふりかえり（11/9(月)〜11/15(日)）")
         self.assertIn("日報 3 日分", page.text_content("#weekly-basis"))
-        self.assertIn("Claude（AI）", page.text_content("#weekly-basis"))
+        self.assertNotIn("Claude", page.text_content("#weekly-basis"))  # AI の名前は出さない（D-169）
+        self.assertTrue(page.text_content("#weekly-basis").endswith("と記録から書いています"))
         self.assertEqual(len(calls), 1)
 
     def test_weekly_this_week_after_sunday_report(self):
@@ -2488,15 +2485,24 @@ class PwaTest(unittest.TestCase):
         """予定の「1日」でその日を見せる（リストはなくした。D-109）"""
         page.evaluate("(d) => Schedule.showDay(d)", date)
 
+    def open_routines(self, page, date):
+        """その日の「毎日の時刻 ◯件」の行を開く（毎日の時刻はいつも1行にまとめる。D-169）"""
+        btn = f"#schedule-days .schedule-day[data-date='{date}'] .routine-summary-btn"
+        if page.query_selector(btn) and page.get_attribute(btn, "aria-expanded") == "false":
+            page.click(btn)
+
     def schedule_rows(self, page, date):
+        """その日の行（毎日の時刻は開いた中身。まとめた行そのものは除く）"""
         self.show_day(page, date)
-        return page.eval_on_selector_all(f"#schedule-days .schedule-day[data-date='{date}'] .schedule-row", self.ROWS)
+        self.open_routines(page, date)
+        return page.eval_on_selector_all(f"#schedule-days .schedule-day[data-date='{date}'] .schedule-row:not(.routine-summary)", self.ROWS)
 
     def test_schedule_routine_rows_are_quieter_than_events(self):
         """毎日の時刻の行は細く小さく一段弱い色、予定は太く大きく。名前の頭はそろい、行の高さは変えない（D-064 ②、CR-G06）"""
         page = self.schedule_page(events=TEST_EVENTS)
         self.show_day(page, "2026-11-14")
-        rows = page.eval_on_selector_all("#schedule-days .schedule-day[data-date='2026-11-14'] .schedule-row", """els => els.map(e => {
+        self.open_routines(page, "2026-11-14")
+        rows = page.eval_on_selector_all("#schedule-days .schedule-day[data-date='2026-11-14'] .schedule-row:not(.routine-summary)", """els => els.map(e => {
           const t = getComputedStyle(e.querySelector('.schedule-time'));
           return [e.querySelector('.schedule-title').firstChild.textContent, e.classList.contains('routine-row-item'), t.fontWeight, parseFloat(t.fontSize), t.color,
             Math.round(e.querySelector('.schedule-title').getBoundingClientRect().left), e.getBoundingClientRect().height]; })""")
@@ -2508,7 +2514,8 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(event[2], "700")
         self.assertLess(routine[3], event[3])
         self.assertNotEqual(routine[4], event[4])  # 色も変える（太さ・大きさだけに頼らない）
-        self.assertEqual({r[5] for r in rows}, {routine[5]})  # 名前の頭がそろう（終日の行も）
+        self.assertEqual({r[5] for r in rows if not r[1]}, {event[5]})  # 名前の頭がそろう（終日の行も）
+        self.assertEqual({r[5] for r in rows if r[1]}, {routine[5]})  # 開いた毎日の時刻は、少し右に寄せてそろえる
         self.assertGreaterEqual(min(r[6] for r in rows), 52)  # 行の高さは変えない（詰めない）
         self.assertIsNotNone(allday)
 
@@ -2541,10 +2548,11 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(today[1], ["07:30", "朝食", True, False, None])  # 生活の時刻は設定の「毎日の時刻」（D-048）
         self.assertEqual(today[3], ["12:00", "昼食", False, True, "次 ・ あと2時間"])
         self.assertEqual(len(page.query_selector_all("#schedule-days .schedule-row.next")), 1)
-        # 予定のある日：終日が先、あとは時刻順に生活の時刻と混ざる
+        # 予定のある日：終日が先、次に毎日の時刻（開いた中身）、あとは時刻のある予定
         sat = [r[:2] for r in self.schedule_rows(page, "2026-11-14")]
         self.assertEqual(sat[0], ["終日", "部屋の片づけ"])
-        self.assertEqual(sat[2:4], [["07:30", "朝食"], ["10:00", "買い出し"]])
+        self.assertEqual(sat[2], ["07:30", "朝食"])
+        self.assertEqual(sat[-2:], [["10:00", "買い出し"], ["19:00", "友人と夕食"]])
         self.assertNotIn("仕事開始", [r[1] for r in sat])  # 休日（土日）は仕事の時刻なし
         self.assertIn(["19:00", "友人と夕食"], sat)
         self.assertNotIn("仮", page.text_content("#view-schedule h1"))  # 「仮」の印は外した（D-164）
@@ -3045,41 +3053,30 @@ class PwaTest(unittest.TestCase):
         page.click("#ring-color-reset")
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["ringColors"], {})
 
-    def test_routine_view_compact_hidden_all(self):
-        """予定の一覧での毎日の時刻の出し方（D-101）：はじめは「まとめる」（1行。押すと開く）。「出さない」「すべて」に切り替えられる。データは変えない"""
-        init = "localStorage.setItem('db.prefs', JSON.stringify({ voice: false }))"  # routineView なし＝はじめの状態
+    def test_routine_view_always_compact(self):
+        """予定の一覧の毎日の時刻は、いつも1行にまとめる（D-101・D-169。選ぶ所はなくした。前に「すべて」「出さない」を選んでいても同じ）。
+        右に「開く ▾」、開くと「閉じる ▴」。開いた行は右に「›」で、押すとその日だけ変えられる"""
+        init = "localStorage.setItem('db.prefs', JSON.stringify({ voice: false, routineView: 'hidden' }))"
         page = self.clock_page(10, 0, "#schedule", init_script=init)
         page.wait_for_selector("#view-schedule", state="visible")
-        rows = lambda d: [r[:2] for r in self.schedule_rows(page, d)]
-        today = rows("2026-11-09")
-        self.assertEqual(today[0], ["毎日", "毎日の時刻 8件07:00〜23:30 ・ 次 昼食 12:00"])
-        self.assertNotIn(["07:00", "起床"], today)
-        routine_before = page.evaluate("localStorage.getItem('db.routine')")
-        # 押すと開く・もう一度でたたむ
-        btn = "#schedule-days .schedule-day[data-date='2026-11-09'] .routine-summary-btn"
+        self.assertEqual(page.query_selector_all("#routine-view, [data-rview]"), [])
+        self.show_day(page, "2026-11-09")
+        day = "#schedule-days .schedule-day[data-date='2026-11-09']"
+        texts = page.eval_on_selector_all(day + " .schedule-row", "els => els.map((e) => e.textContent)")
+        self.assertEqual(texts[0], "毎日毎日の時刻 8件07:00〜23:30 ・ 次 昼食 12:00開く ▾")
+        self.assertFalse(any("起床" in t for t in texts))
+        btn = day + " .routine-summary-btn"
         page.click(btn)
-        self.assertEqual(page.get_attribute(btn, "aria-expanded"), "true")
-        self.assertIn(["07:00", "起床"], rows("2026-11-09"))
+        self.assertEqual([page.get_attribute(btn, "aria-expanded"), page.text_content(btn + " .routine-summary-mark")], ["true", "閉じる ▴"])
+        wake = day + " .routine-row-item:has-text('起床')"
+        self.assertEqual([page.text_content(wake + " .row-go"), page.query_selector(wake + " svg")], ["›", None])  # 鉛筆はやめた
         page.click(btn)
-        self.assertNotIn(["07:00", "起床"], rows("2026-11-09"))
-        # 毎日の時刻の欄で切り替える
-        page.click("#routine-open")
-        self.assertEqual(page.get_attribute("#routine-view [data-rview=compact]", "aria-pressed"), "true")
-        page.click("#routine-view [data-rview=hidden]")
-        texts = page.eval_on_selector_all("#schedule-days .schedule-day[data-date='2026-11-09'] .schedule-row", "els => els.map((e) => e.textContent)")
-        self.assertFalse(any("毎日" in t or "起床" in t for t in texts), texts)
-        page.click("#routine-view [data-rview=all]")
-        self.assertIn(["07:00", "起床"], rows("2026-11-09"))
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["routineView"], "all")
-        self.assertEqual(page.evaluate("localStorage.getItem('db.routine')"), routine_before)  # データはそのまま
-        # 出さない日でも、ほかの予定がなければ「予定なし」
-        page.click("#routine-view [data-rview=hidden]")
+        self.assertEqual(page.query_selector(wake), None)
+        # ほかの予定がなく毎日の時刻もない日は「予定なし」
         page.evaluate("""() => { const orig = SampleData.eventsOn;
-          SampleData.eventsOn = (d) => d.getDate() === 11 ? orig(d).filter((e) => e.kind === 'routine') : orig(d); Schedule.refresh(); }""")
+          SampleData.eventsOn = (d) => d.getDate() === 11 ? [] : orig(d); Schedule.refresh(); }""")
         self.show_day(page, "2026-11-11")
         self.assertEqual(page.text_content("#schedule-days .schedule-day[data-date='2026-11-11'] .schedule-row"), "予定なし")
-        sizes = page.eval_on_selector_all("#routine-view button", "els => els.map((b) => b.getBoundingClientRect().height)")
-        self.assertTrue(all(h >= 44 for h in sizes), sizes)
 
     def test_schedule_line_ignores_all_day_events(self):
         """終日の予定は「今日の分はまだ残っている」に数えない（D-093）"""
@@ -3787,7 +3784,7 @@ class PwaTest(unittest.TestCase):
         page.fill("#routine-band-start", "13:30")
         page.dispatch_event("#routine-band-start", "change")
         self.assertIn("保存しました", page.text_content("#routine-status"))
-        self.assertEqual(page.text_content("#routine-band-end"), "14:00")
+        self.assertEqual(page.input_value("#routine-band-end"), "14:00")
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routine')"))["weekday"]["lunch"], {"start": "13:30", "min": 30})  # 開始＋長さ（D-155）
         page.click("#routine-band-close")
         self.assertTrue(page.is_hidden("#routine-band"))
@@ -3796,18 +3793,21 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(self.docked(page), ["work_start", "lunch", "break"])  # 昼食の時間帯は 12:30〜16:30 になる
         self.assertEqual(page.text_content(".next-title"), "昼食")
         self.assertEqual(page.text_content(".next-time"), "13:30")
-        # 休日：仕事はなし。「この時刻を使う」をオフにすると「なし」
+        # 休日：仕事はなし。「記録と声掛けに使う」をオフにすると「なし」（D-169）
         page.evaluate("location.hash = '#schedule'")
         page.click("#routine-mode-holiday")
         self.assertEqual(page.text_content("#routine-list li[data-band=work] .band-time"), "なし")
         self.band(page, "work")
         self.assertEqual(page.get_attribute("#routine-band-use", "aria-checked"), "false")
         self.assertTrue(page.is_disabled("#routine-band-start"))
+        self.assertTrue(page.is_disabled("#routine-band-end"))
+        self.assertEqual(page.text_content("#routine-band-use-label"), "記録と声掛けに使う")
         page.click("#routine-band-close")
         self.band(page, "breakfast")
         page.click("#routine-band-use")  # 休日の朝食をなしに
         self.assertEqual(page.get_attribute("#routine-band-use", "aria-checked"), "false")
-        self.assertEqual(page.text_content("#routine-band-end"), "なし")
+        self.assertEqual(page.input_value("#routine-band-end"), "")
+        self.assertEqual(page.text_content("#routine-band-len"), "なし")
         page.click("#routine-band-close")
         days = page.eval_on_selector_all("#routine-holidays .cut-btn", "els => els.map(e => e.getAttribute('aria-pressed'))")
         self.assertEqual(days, ["true", "false", "false", "false", "false", "false", "true"])
@@ -3861,39 +3861,43 @@ class PwaTest(unittest.TestCase):
                                ["06:00", "23:00"]])  # 月：起床は平日
 
     def test_routine_band_length_changes_end(self):
-        """長さを変えると終わりの時刻が変わる（仕事の長さ → 仕事終わり、睡眠の長さ → 起床）。食事・入浴は帯で選び、「他…」で5分ごと。
-        オフにしてオンに戻すと前の値。スプレッドシートには8つの時刻で送る"""
+        """どの項目も「始まり → 終わり」の2つの時刻で入れる（D-169。睡眠は 就寝 → 起床）。始まりを変えても長さはそのまま、終わりを変えると長さが変わる。
+        長さの幅の外は知らせて戻す。オフにしてオンに戻すと前の値。スプレッドシートには8つの時刻で送る"""
         page = self.clock_page(12, 30, "#schedule")
         page.click("#routine-open")
         self.assertIn("翌朝が平日", page.text_content("#routine-list li[data-band=sleep]"))
+        set_end = lambda v: (page.fill("#routine-band-end", v), page.dispatch_event("#routine-band-end", "change"))
         self.band(page, "work")
-        self.assertEqual(page.text_content("#routine-band-end"), "18:30")
-        self.assertTrue(page.is_hidden("#routine-band-chips"))  # 睡眠・仕事は帯にしない
-        page.select_option("#routine-band-min", "480")
-        self.assertEqual(page.text_content("#routine-band-end"), "17:00")
+        self.assertEqual([page.input_value("#routine-band-start"), page.input_value("#routine-band-end")], ["09:00", "18:30"])
+        self.assertEqual(page.text_content("#routine-band-time-label"), "始まり → 終わり")
+        self.assertIn("9時間30分", page.text_content("#routine-band-len"))
+        set_end("17:00")
+        self.assertIn("8時間", page.text_content("#routine-band-len"))
         page.fill("#routine-band-start", "10:00")  # 開始を変えても長さはそのまま
         page.dispatch_event("#routine-band-start", "change")
-        self.assertEqual(page.text_content("#routine-band-end"), "18:00")
+        self.assertEqual(page.input_value("#routine-band-end"), "18:00")
         page.click("#routine-band-close")
         self.band(page, "sleep")
         self.assertEqual(page.text_content("#routine-band-name"), "睡眠（翌朝が平日）")
-        self.assertEqual(page.text_content("#routine-band-end-label"), "起床")
-        page.select_option("#routine-band-min", "420")
-        self.assertEqual(page.text_content("#routine-band-end"), "06:30")
+        self.assertEqual(page.text_content("#routine-band-time-label"), "就寝 → 起床")
+        self.assertEqual(page.get_attribute("#routine-band-end", "aria-label"), "起床")
+        set_end("06:30")  # 23:30 → 06:30（次の日）
+        self.assertIn("7時間", page.text_content("#routine-band-len"))
         page.click("#routine-band-close")
         self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-10'))")["wake"], "06:30")
         self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-09'))")["work_end"], "18:00")
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routine')"))["weekday"]["work"], {"start": "10:00", "min": 480})
-        # 食事・入浴：帯（15分・30分・45分・1時間・他…）
+        # 食事・入浴も同じ入れ方。長さの幅（5分〜3時間）の外は保存しない
         self.band(page, "bath")
-        self.assertTrue(page.is_hidden("#routine-band-min"))
-        self.assertEqual(page.get_attribute("#routine-band-chips [data-min='30']", "aria-pressed"), "true")
-        page.click("#routine-band-chips [data-min='60']")
-        self.assertEqual(page.text_content("#routine-band-end"), "23:30")
-        page.click("#routine-band-chips [data-min='other']")
-        self.assertTrue(page.is_visible("#routine-band-min"))
-        page.select_option("#routine-band-min", "50")
-        self.assertEqual(page.text_content("#routine-band-end"), "23:20")
+        self.assertEqual(page.query_selector_all("#routine-band select, #routine-band-chips"), [])
+        set_end("23:30")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routine')"))["weekday"]["bath"], {"start": "22:30", "min": 60})
+        set_end("02:30")
+        self.assertIn("5分〜3時間", page.text_content("#routine-band-status"))
+        self.assertEqual(page.input_value("#routine-band-end"), "23:30")  # 戻す
+        set_end("23:20")
+        self.assertEqual(page.text_content("#routine-band-status"), "")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routine')"))["weekday"]["bath"], {"start": "22:30", "min": 50})
         # オフ → オンで前の値に戻る
         page.click("#routine-band-use")
         self.assertIsNone(json.loads(page.evaluate("localStorage.getItem('db.routine')"))["weekday"]["bath"])
@@ -3909,6 +3913,7 @@ class PwaTest(unittest.TestCase):
         """1日の帯（D-157）：0時をまたぐ睡眠は両端に分け、仕事の中の昼食は上に細く。輪と同じ色"""
         page = self.clock_page(12, 30, "#schedule")
         page.click("#routine-open")
+        self.assertEqual(page.text_content("#routine-strip .strip-cap"), "平日の1日")  # 「重なりもここで見える」はなくした（D-169）
         segs = page.eval_on_selector_all("#routine-strip-bar .strip-seg", "els => els.map((e) => [e.dataset.band, e.classList.contains('on'), e.style.left, e.style.width])")
         self.assertIn(["sleep", False, "97.9167%", "2.08333%"], segs)
         self.assertIn(["sleep", False, "0%", "29.1667%"], segs)
@@ -4841,7 +4846,8 @@ class PwaTest(unittest.TestCase):
         self.assertFalse(page.evaluate("'ready' in Calendar || 'change' in Calendar"))
         page.evaluate("location.hash = '#schedule'")
         self.assertTrue(page.is_visible("#event-add-open"))
-        self.assertEqual([r for r in self.schedule_rows(page, "2026-11-12") if r[0] != "毎日"], [])  # 仮の予定は出さない（11/12 には 18:00 の仮の予定があった）
+        self.show_day(page, "2026-11-12")
+        self.assertEqual(page.eval_on_selector_all("#schedule-days .schedule-day[data-date='2026-11-12'] .schedule-row:not(.routine-summary):not(.routine-row-item)", "els => els.length"), 0)  # 仮の予定は出さない（11/12 には 18:00 の仮の予定があった）
         page.click("#day-today")
         page.click("#event-add-open")
         page.fill("#event-title", "歯医者")
@@ -4964,7 +4970,8 @@ class PwaTest(unittest.TestCase):
         page.click("#event-add-open")
         page.fill("#event-title", "合宿")
         page.click("#event-allday")
-        self.assertEqual(page.input_value("#event-date"), "2026-11-09")  # 足すときの日は、見ている日（11/12）でなく今日（D-168）
+        self.assertEqual(page.input_value("#event-date"), "2026-11-12")  # 足すときの日は「1日」で見ている日（D-169）
+        page.fill("#event-date", "2026-11-09")
         page.fill("#event-end-date", "2026-11-08")
         page.click("#event-save")
         self.assertIn("始まりの日と同じか後", page.text_content("#event-form-status"))
@@ -5084,15 +5091,34 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(sorted(e["date"] for e in self.stored_events(page) if e["seriesId"] == "s1")[-1], "2027-02-22")
 
     def test_event_sheet_layout(self):
-        """予定を足す・直すは下から出る画面（D-168）。輪と一覧は動かない。日付は1つの欄（初めは今日・「2026/11/09(月)」）。
+        """予定を足す・直すは下から出る画面（D-168）。輪と一覧は動かない。日付は1つの欄（「2026/11/09(月)」。今日なら「今日」）。
+        足すときの日付は、1日の表示なら見ている日、月の表示ならマス目で選んでいる日（D-169）。
         始まり → 終わりを1行に、初めは1時間で、始まりを変えると終わりも同じ長さで動く。SE でも「保存」が見える。一覧は行を押して直す"""
         page = self.schedule_page(hour=10, size=(375, 667))
-        page.click("#day-next")  # 11/10 を見ていても、足すときの日は今日
+        # 月の表示：選んでいる日（11/20）。足さずに閉じる
+        page.click("#schedule-mode-month")
+        page.click("#cal-grid .cal-cell[data-date='2026-11-20']")
+        page.click("#event-add-open")
+        self.assertEqual(page.input_value("#event-date"), "2026-11-20")
+        self.assertEqual(page.text_content("#event-date-text"), "2026/11/20(金)")
+        self.assertTrue(page.is_hidden("#event-date-today"))
+        page.click("#event-cancel")
+        page.wait_for_selector("#event-sheet", state="hidden", timeout=3_000)
+        # 1日の表示：見ている日（11/10）
+        page.click("#schedule-mode-day")
+        page.click("#day-today")
+        page.click("#day-next")
+        page.click("#event-add-open")
+        self.assertEqual(page.input_value("#event-date"), "2026-11-10")
+        page.click("#event-cancel")
+        page.wait_for_selector("#event-sheet", state="hidden", timeout=3_000)
+        page.click("#day-today")
         y = page.eval_on_selector(".schedule-bar", "e => e.getBoundingClientRect().top")
         page.click("#event-add-open")
         self.assertTrue(page.evaluate("document.getElementById('event-sheet').open"))
         self.assertEqual(page.eval_on_selector(".schedule-bar", "e => e.getBoundingClientRect().top"), y)  # ページは押し下げない
         self.assertEqual(page.input_value("#event-date"), "2026-11-09")
+        self.assertEqual(page.text_content("#event-repeat-hint"), "曜日を選ぶと毎週入ります")
         self.assertEqual(page.text_content("#event-date-text"), "2026/11/09(月)")
         self.assertTrue(page.is_visible("#event-date-today"))
         self.assertEqual([page.input_value("#event-start"), page.input_value("#event-end")], ["11:00", "12:00"])
@@ -5400,6 +5426,7 @@ class PwaTest(unittest.TestCase):
     # ---------- 毎日の時刻をその日だけ変える（D-060 ⑭） ----------
     def routine_row(self, page, date, title):
         self.show_day(page, date)
+        self.open_routines(page, date)
         return "#schedule-days .schedule-day[data-date='%s'] .routine-row-item:has-text('%s')" % (date, title)
 
     def test_actual_times_shown_when_far_from_plan(self):
@@ -5551,8 +5578,9 @@ class PwaTest(unittest.TestCase):
         page.evaluate("location.hash = '#schedule'")
         page.click(self.routine_row(page, "2026-11-09", "朝食"))
         page.click("#routine-day-none")
+        self.open_routines(page, "2026-11-09")
         skipped = page.eval_on_selector_all("#schedule-days .schedule-day[data-date='2026-11-09'] .routine-skipped", "els => els.map(e => e.textContent)")
-        self.assertEqual(skipped, ["なし朝食"])
+        self.assertEqual(skipped, ["なし朝食›"])  # 毎日の時刻の行も「›」（D-169）
         page.evaluate("location.hash = '#home'")
         self.assertNotIn("breakfast", self.docked(page))
         page.evaluate("location.hash = '#schedule'")

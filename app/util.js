@@ -187,7 +187,7 @@ migrateData();
 // ---------- 端末ごとの好み（D-047）。決まっていないものは既定値 ----------
 // callModes：毎日の時刻の項目ごとの声掛け 'on'（時刻ちょうど）・'late'（30分後、まだ記録がなければ）・'off'（D-098）。はじめは今までと同じ
 const CALL_DEFAULTS = { wake: 'off', breakfast: 'late', work_start: 'off', lunch: 'late', work_end: 'off', dinner: 'late', bath: 'off', sleep: 'on' };
-// routineView：予定の一覧での毎日の時刻の出し方 'all'（ほかの予定と同じ）・'compact'（1行にまとめ、押すと開く）・'hidden'（出さない）（D-101）
+// routineView：予定の一覧での毎日の時刻の出し方（D-101）。D-169 で選ぶ所をなくし、いつも1行にまとめる（前に選んだ値は読まない）
 // ringColors：1日の輪の項目ごとの色（D-111。{ sleep: 'c1', … }。ないものははじめの色）
 const PREF_DEFAULTS = { screenLines: true, voice: true, weekly: true, taskFolded: [], tone: 'client', callModes: CALL_DEFAULTS, routineView: 'compact', ringColors: {}, sound: { select: true, volume: 60 } }; // taskFolded：タスクのたたんだ優先度（D-070）。tone：話し方（D-082）。sound：効果音（D-139）
 const Prefs = {

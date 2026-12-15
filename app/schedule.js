@@ -71,7 +71,6 @@ const Schedule = (() => {
       }
     }
     li.append(when, title);
-    if (ev.kind === 'routine' && ev.day) routineRow(li, ev);
     if (past) { // 色だけで伝えない（V3-07）
       const done = document.createElement('span');
       done.className = 'sr-only';
@@ -84,6 +83,7 @@ const Schedule = (() => {
       rest.textContent = `次 ・ ${restText(ev.at - now)}`;
       li.append(rest);
     }
+    if (ev.kind === 'routine' && ev.day) routineRow(li, ev); // 「›」は行の右端（次の予定の「あと何分」の右）
     if (ev.ref && ev.ref.editable) eventRow(li, ev); // 予定は行のどこを押しても直す・消す画面が開く（D-054・D-168）
     return li;
   }
@@ -104,16 +104,16 @@ const Schedule = (() => {
     li.addEventListener('click', open);
     li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
   }
-  // 生活の時刻の行は、押すとその日だけ変えられる（D-060 ⑭）。鉛筆は押せることを示す印（行のどこを押してもよい）
+  // 生活の時刻の行は、押すとその日だけ変えられる（D-060 ⑭）。右の「›」は押せることを示す印（行のどこを押してもよい。予定の行とそろえた。D-169）
   function routineRow(li, ev) {
     li.classList.add('routine-row-item');
     li.tabIndex = 0;
     li.setAttribute('role', 'button');
     li.setAttribute('aria-label', `${ev.title}${ev.skipped ? '（この日はなし）' : ` ${hm(ev.at)}`}。この日だけ変える`);
     const mark = document.createElement('span');
-    mark.className = 'routine-edit';
+    mark.className = 'row-go';
     mark.setAttribute('aria-hidden', 'true');
-    mark.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>';
+    mark.textContent = '›';
     li.append(mark);
     const go = () => RoutineDay.open(ev);
     li.addEventListener('click', go);
@@ -202,9 +202,7 @@ const Schedule = (() => {
   }
 
   // ---------- リスト ----------
-  // 毎日の時刻の出し方（D-101）。表示だけの設定で、データ（毎日の時刻・その日だけの変更）は変えない
-  const ROUTINE_VIEWS = ['all', 'compact', 'hidden'];
-  function routineView() { const v = Prefs.get('routineView'); return ROUTINE_VIEWS.includes(v) ? v : 'compact'; }
+  // 毎日の時刻は、いつも「毎日の時刻 ◯件」の1行にまとめ、押すと開く（D-101。選ぶ所は D-169 でなくした）
   const openDays = new Set(); // まとめた行を開いている日（開き直すとたたむ）
   // まとめた1行：「毎日の時刻 ◯件」と、最初と最後、次の項目、その日だけの変更の有無。押すと開く・たたむ
   function routineSummaryRow(date, routines, skipped, now, next) {
@@ -235,10 +233,11 @@ const Schedule = (() => {
       title.append(s2);
     }
     const parts = [time, title];
+    // 押すと開くことが分かるように、右に「開く ▾」（開いているときは「閉じる ▴」。D-169）
     const mark = document.createElement('span');
     mark.className = 'routine-summary-mark';
     mark.setAttribute('aria-hidden', 'true');
-    mark.textContent = open ? '▴' : '▾';
+    mark.textContent = open ? '閉じる ▴' : '開く ▾';
     parts.push(mark);
     btn.append(...parts);
     btn.addEventListener('click', () => {
@@ -249,9 +248,8 @@ const Schedule = (() => {
     return li;
   }
 
-  // その日の予定の行（D-109。1日の輪の下の一覧）：期限・やる日のタスク → 終日の予定 → 毎日の時刻（出し方の設定に従う）→ 時刻のある予定
+  // その日の予定の行（D-109。1日の輪の下の一覧）：期限・やる日のタスク → 終日の予定 → 毎日の時刻（まとめた1行）→ 時刻のある予定
   function dayRows(date, now, next) {
-    const view = routineView();
     // 生活の時刻は記録の時刻を反映したもの（D-158。actual.js）
     const shownOf = new Map();
     const events = SampleData.eventsOn(date).map((e) => {
@@ -261,18 +259,17 @@ const Schedule = (() => {
     }).sort((a, b) => (a.allDay !== b.allDay ? (a.allDay ? -1 : 1) : a.at - b.at));
     const skipped = Routine.skippedFor(date);
     const routines = events.filter((e) => e.kind === 'routine');
-    const others = view === 'all' ? events : events.filter((e) => e.kind !== 'routine');
+    const others = events.filter((e) => e.kind !== 'routine');
     const rows = [...dueTasks(date).map(taskRow)];
-    if (view === 'compact') rows.push(...others.filter((e) => e.allDay).map((e) => row(e, now, next))); // 終日 → まとめた行 → 時刻のある予定
-    if (view === 'compact' && (routines.length || skipped.length)) {
+    rows.push(...others.filter((e) => e.allDay).map((e) => row(e, now, next))); // 終日 → まとめた行 → 時刻のある予定
+    if (routines.length || skipped.length) {
       rows.push(routineSummaryRow(date, routines, skipped, now, next));
       if (openDays.has(dateStr(date))) rows.push(...routines.map((e) => row(e, now, next)).map((li) => { li.classList.add('routine-open'); return li; }), ...skipped.map(skippedRow));
     }
     // 時刻のある予定と、輪に置いた時間（D-112）を時刻順に
-    const timed = [...(view === 'compact' ? others.filter((e) => !e.allDay) : others).map((e) => ({ at: e.allDay ? -1 : e.at.getTime(), li: row(e, now, next) })),
+    const timed = [...others.filter((e) => !e.allDay).map((e) => ({ at: e.allDay ? -1 : e.at.getTime(), li: row(e, now, next) })),
       ...Blocks.on(date).map((bl) => ({ at: Blocks.range(bl).start, li: blockRow(date, bl) }))].sort((x, y) => x.at - y.at);
     rows.push(...timed.map((x) => x.li));
-    if (view === 'all') rows.push(...skipped.map(skippedRow));
     if (!rows.length) rows.push(noneRow());
     return rows;
   }
@@ -974,7 +971,8 @@ const Schedule = (() => {
   $('event-start').addEventListener('change', followTime);
   $('event-end').addEventListener('input', keepLength);
   $('event-end').addEventListener('change', keepLength);
-  // 開く。ref は直す予定（足すときは null）。at は輪で選んだ日と時刻（{ date, start, end }）。足すときの日付は初めは今日（D-168）
+  // 開く。ref は直す予定（足すときは null）。at は輪で選んだ日と時刻（{ date, start, end }）。
+  // 足すときの日付：1日の表示なら見ている日、月の表示ならマス目で選んでいる日（選んでいなければ今日。D-169。D-168 の「初めは今日」を改める）
   function openForm(ref = null, at = null) {
     Sound.play('open'); // 下から出る画面を開ける（D-145）
     editing = ref;
@@ -993,7 +991,7 @@ const Schedule = (() => {
       setRepeat(ref.repeat);
       setAllDay(ref.allDay);
     } else {
-      const day = at ? at.date : dateStr(now);
+      const day = at ? at.date : dateStr(mode === 'month' ? selected || now : dayShown || now);
       const h = Math.min(22, now.getHours() + 1);
       $('event-title').value = '';
       $('event-memo').value = '';

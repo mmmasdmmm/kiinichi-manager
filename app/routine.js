@@ -213,15 +213,8 @@ Routine.prune();
     changed(`保存しました（${hm(new Date())}）`);
     return true;
   }
-  // 長さの選び方：睡眠・仕事は1〜16時間を15分ごと、食事・入浴は5分〜3時間を5分ごと。今の値が刻みから外れていても選べるように足す
+  // 長さの書き方。長さの幅は睡眠・仕事が1〜16時間、食事・入浴が5分〜3時間（BAND_RANGE）
   const durLabel = (m) => { const h = Math.floor(m / 60), r = m % 60; return h ? `${h}時間${r ? `${r}分` : ''}` : `${r}分`; };
-  function lengthOptions(id, current) {
-    const [lo, hi] = BAND_RANGE[id], step = id === 'sleep' || id === 'work' ? 15 : 5;
-    const list = [];
-    for (let m = lo; m <= hi; m += step) list.push(m);
-    if (current && !list.includes(current)) list.push(current);
-    return list.sort((x, y) => x - y);
-  }
   // ---------- 1行の帯と、押すと下から出る画面（D-157。docs/research/2026-12-15_routine_panel_ui/ の案A） ----------
   const BAND_KIND = { sleep: 'sleep', work: 'work', breakfast: 'meal', lunch: 'meal', dinner: 'meal', bath: 'bath' }; // 1日の輪と同じ色（D-111）
   const bandColor = (id) => `var(--ring-${typeof RingColors !== 'undefined' ? RingColors.of(BAND_KIND[id]) : 'c6'})`;
@@ -287,17 +280,15 @@ Routine.prune();
     }
     $('routine-strip-bar').replaceChildren(...segs);
   }
-  // 下から出る画面（始まり・長さ・この時刻を使う）。変えるとすぐ保存
-  const QUICK = [15, 30, 45, 60]; // 食事・入浴の長さの帯。ほかは「他…」で選ぶ
+  // 下から出る画面（始まり → 終わり・記録と声掛けに使う）。変えるとすぐ保存。どの項目も同じ入れ方（D-169）
   let editing = null; // 開いている帯の id
-  let other = false;  // 「他…」を選んで、5分ごとの選び方を出しているか
   const lastOn = {};  // オフにする前の値（同じ画面のうちにオンに戻したら戻す）
   const sheet = $('routine-band');
   function bandNow() { return Routine.load()[mode][editing]; }
   function sheetStatus(text) { $('routine-band-status').textContent = text; }
   function saveBand(value, sound) {
     const ok = update((x) => { x[mode][editing] = value; });
-    if (ok) Sound.play(sound); else sheetStatus(SAVE_FAILED);
+    if (ok) { Sound.play(sound); sheetStatus(''); } else sheetStatus(SAVE_FAILED);
     render();
     renderSheet();
     return ok;
@@ -309,51 +300,21 @@ Routine.prune();
     $('routine-band-name').textContent = `${label}（${id === 'sleep' ? `翌朝が${modeLabel()}` : modeLabel()}）`;
     $('routine-band-mark').style.setProperty('background', bandColor(id));
     const on = Boolean(band);
-    const start = $('routine-band-start');
+    const sleep = id === 'sleep';
+    const start = $('routine-band-start'), end = $('routine-band-end');
     start.value = on ? band.start : '';
-    start.disabled = !on;
-    const cur = on ? band.min : BAND_DEFAULT_MIN[id];
-    const chips = $('routine-band-chips');
-    const meal = id !== 'sleep' && id !== 'work';
-    chips.hidden = !meal;
-    if (meal) {
-      if (!QUICK.includes(cur)) other = true;
-      chips.replaceChildren(...[...QUICK, 'other'].map((m) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'cut-btn quiet chip';
-        b.dataset.min = String(m);
-        b.textContent = m === 'other' ? '他…' : durLabel(m);
-        b.disabled = !on;
-        b.setAttribute('aria-pressed', String(on && (m === 'other' ? other : !other && m === cur)));
-        b.addEventListener('click', () => {
-          if (m === 'other') { other = true; renderSheet(); $('routine-band-min').focus(); Sound.play('select'); return; }
-          other = false;
-          if (bandNow().min === m) { renderSheet(); return; }
-          saveBand({ start: bandNow().start, min: m }, 'decide');
-        });
-        return b;
-      }));
-    }
-    const sel = $('routine-band-min');
-    sel.hidden = meal && !other;
-    sel.disabled = !on;
-    sel.replaceChildren(...lengthOptions(id, cur).map((m) => {
-      const o = document.createElement('option');
-      o.value = String(m);
-      o.textContent = durLabel(m);
-      o.selected = m === cur;
-      return o;
-    }));
-    $('routine-band-end-label').textContent = id === 'sleep' ? '起床' : '終わり';
-    $('routine-band-end').textContent = on ? bandEnd(band) : 'なし';
+    end.value = on ? bandEnd(band) : '';
+    start.disabled = end.disabled = !on;
+    $('routine-band-time-label').textContent = sleep ? '就寝 → 起床' : '始まり → 終わり';
+    start.setAttribute('aria-label', sleep ? '就寝' : '始まり');
+    end.setAttribute('aria-label', sleep ? '起床' : '終わり');
+    $('routine-band-len').textContent = on ? `${durLabel(band.min)}（${sleep ? '就寝を変えると、起床' : '始まりを変えると、終わり'}も同じ長さで動く）` : 'なし';
     $('routine-band-use').setAttribute('aria-checked', String(on));
     $('routine-band-use').textContent = on ? 'オン' : 'オフ';
   }
   function openBand(id) {
     Sound.play('open'); // 画面を開ける（D-145）
     editing = id;
-    other = false;
     sheetStatus('');
     renderSheet();
     sheet.showModal();
@@ -364,12 +325,17 @@ Routine.prune();
     if (!band || !ROUTINE_TIME.test(v) || v === band.start) return;
     saveBand({ start: v, min: band.min }, 'decide'); // 時刻を変えた（D-145）
   });
-  $('routine-band-min').addEventListener('change', () => {
-    const m = Number($('routine-band-min').value), band = bandNow();
-    if (!band || !Number.isInteger(m) || m === band.min) return;
-    saveBand({ start: band.start, min: clampBandMin(editing, m) }, 'decide');
+  // 終わりを変えた：長さを決め直す（始まりはそのまま。終わりが始まりより前なら次の日）。長さの幅の外なら知らせて戻す
+  $('routine-band-end').addEventListener('change', () => {
+    const v = $('routine-band-end').value, band = bandNow();
+    if (!band || !ROUTINE_TIME.test(v)) return;
+    const m = (clockMin(v) - clockMin(band.start) + 1440) % 1440;
+    if (m === band.min) return;
+    const [lo, hi] = BAND_RANGE[editing];
+    if (m < lo || m > hi) { sheetStatus(`長さは${durLabel(lo)}〜${durLabel(hi)}にしてください`); renderSheet(); return; }
+    saveBand({ start: band.start, min: m }, 'decide');
   });
-  // この時刻を使う（前の「なし」）。オンに戻すときは、オフにする前の値 → 平日の値 → はじめの値
+  // 記録と声掛けに使う（前の「なし」。名前は D-169）。オンに戻すときは、オフにする前の値 → 平日の値 → はじめの値
   $('routine-band-use').addEventListener('click', () => {
     const band = bandNow();
     if (band) { lastOn[`${mode}:${editing}`] = band; saveBand(null, 'select'); return; }
@@ -404,19 +370,6 @@ Routine.prune();
     $('routine-public').textContent = r.publicHolidays ? 'オン' : 'オフ';
   }
   $('routine-public').addEventListener('click', () => { update((x) => { x.publicHolidays = !x.publicHolidays; }); render(); });
-  // 予定の一覧での出し方（D-101）。表示の好みだけを変え、毎日の時刻のデータは変えない
-  function renderView() {
-    const v = Prefs.get('routineView');
-    for (const b of document.querySelectorAll('#routine-view [data-rview]')) b.setAttribute('aria-pressed', String(b.dataset.rview === v));
-  }
-  for (const b of document.querySelectorAll('#routine-view [data-rview]')) {
-    b.addEventListener('click', () => {
-      if (!Prefs.set('routineView', b.dataset.rview)) { $('routine-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
-      renderView();
-      if (typeof Schedule !== 'undefined') Schedule.refresh();
-    });
-  }
-  renderView();
   $('routine-mode-weekday').addEventListener('click', () => { mode = 'weekday'; render(); });
   $('routine-mode-holiday').addEventListener('click', () => { mode = 'holiday'; render(); });
   // 予定の画面の「毎日の時刻」のボタンで開く・閉じる（D-060 ⑭）
