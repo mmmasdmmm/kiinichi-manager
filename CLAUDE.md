@@ -15,7 +15,7 @@
 | 通知 | PWAのWeb Push（主。送信はCloudflare Workers、予約はD1＋毎分のCron Trigger）＋ ntfy（予備）。経緯は `docs/decisions.md` D-008〜D-015 |
 | ローカル保存 | localStorage / IndexedDB（主）＋ GAS経由でGoogleスプレッドシートに同期（従） |
 | データ処理 | Google Apps Script（GAS） |
-| 予定管理 | Googleカレンダー連携（GASから読み書き） |
+| 予定管理 | アプリ内で管理（端末の localStorage が正本。スプレッドシートに控え）。Googleカレンダーは使わない（D-164） |
 | 送信サーバー | Cloudflare Workers（無料プラン）。購読情報・鍵はKV、通知予約はD1。コードは `worker/worker.js` |
 | 会話の作り方 | ハイブリッド：定型の挨拶・催促はセリフ集（`data/dialogue_template.yaml`）、相談・提案の場面のみLLM |
 | LLM呼び出し | 必ずサーバー経由。APIキーをクライアント（PWA）側に置かない |
@@ -58,7 +58,7 @@
 
 - iPhone実機での通知許可・ホーム画面追加・動作確認
 - 外部サービス（Cloudflare・ntfy等）のアカウント作成、設定変更（バインディング・シークレット・Cron）、コードの貼り付けとデプロイ
-- Google（スプレッドシート・カレンダー）の認証・権限設定
+- Google（スプレッドシート）の認証・権限設定
 - キャラクター素材（立ち絵・音声）の用意
 - 課金を伴う判断
 
