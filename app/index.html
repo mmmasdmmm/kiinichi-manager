@@ -597,6 +597,11 @@
           </div>
         </section>
         <p id="weekly-status" class="status" role="status"></p>
+        <!-- 毎日の時刻の見直しの提案（D-159。2026-12-14 の依頼 2・Q7 A）：直近7日で同じ向きに1時間以上ずれた記録が3回以上ある項目だけ。「変える」「このまま」 -->
+        <section id="routine-review" class="dialogue dialogue-mini routine-review" aria-label="毎日の時刻の見直し" hidden>
+          <div class="nameplate" aria-hidden="true">キィニチ</div>
+          <ul id="routine-review-list" class="routine-review-list"></ul>
+        </section>
         <!-- 記録の数（割合は出さない。P-11・D-150） -->
         <details class="more summary-facts-more"><summary>記録の数</summary><dl id="summary-facts" class="summary-facts"></dl></details>
       </section>
@@ -612,6 +617,8 @@
         <div id="summary-toast" class="toast" role="status" hidden></div>
         <details class="more"><summary>詳しく</summary><p class="note">来週の Google カレンダーの予定と毎日の時刻から、予定の重なり、予定の間が15分未満（移動や準備）、食事・入浴の時刻と重なる予定、就寝より遅い・起床より早い予定、仕事の時間に休憩をはさめないまま90分を超えて続く予定を探します。この端末の中だけで調べ、外には送りません。予定は変えません。</p></details>
       </section>
+      <!-- 見直しの提案を変えたときの知らせ（取り消せる）。カードの外に置く（カードの中だと次のカードの下に隠れる） -->
+      <div id="routine-review-toast" class="toast" role="status" hidden></div>
     </section>
 
     <!-- 仕様関連：起動状態（確認用）・通知の再設定・スプレッドシートへの控え。「‹ 設定」で戻る -->

@@ -5094,6 +5094,63 @@ class PwaTest(unittest.TestCase):
         # 次の日（記録なし）は予定のまま
         self.assertEqual(page.evaluate("Actual.shownFor(parseDay('2026-11-10')).moved"), {})
 
+    def test_routine_review_suggestion(self):
+        """毎日の時刻の見直しの提案（D-159）：直近7日で同じ向きに1時間以上ずれた記録が3回以上 → ふりかえりに案。
+        新しい時刻は真ん中を30分単位に。起床は睡眠の長さを変える。「変える」は取り消せる。「このまま」はその週はもう出さない"""
+        at = lambda d, h, m: int(datetime(2026, 11, d, h, m).timestamp() * 1000)
+        rec = lambda d, h, m: {"time": "%02d:%02d" % (h, m), "at": at(d, h, m)}
+        recs = {"2026-11-09": {"bath": rec(9, 21, 10), "wake": rec(9, 8, 10)},
+                "2026-11-10": {"bath": rec(10, 21, 20), "wake": rec(10, 8, 40)},
+                "2026-11-11": {"bath": rec(11, 21, 30), "wake": rec(11, 8, 20)},
+                "2026-11-12": {"bath": rec(12, 21, 50), "dinner": rec(12, 21, 0)},  # 40分だけ早い入浴・1回だけの夕食は数えない
+                "2026-11-13": {"bath": rec(13, 20, 50)},
+                "2026-11-07": {"wake": rec(7, 10, 0)}, "2026-11-08": {"wake": rec(8, 10, 0)}}  # 休日は2回だけ → 出さない
+        init = "localStorage.setItem('db.records', %s)" % json.dumps(json.dumps(recs))
+        page = self.clock_page(21, 0, "#summary", day=13, init_script=init)  # 金曜の夜
+        s = page.evaluate("Summary.suggestions()")
+        self.assertEqual([(x["type"], x["id"], x["from"], x["value"], x["count"]) for x in s],
+                         [("weekday", "wake", "07:00", "08:30", 3), ("weekday", "bath", "22:30", "21:30", 4)])
+        self.assertTrue(page.is_visible("#routine-review"))
+        items = page.query_selector_all("#routine-review-list .routine-review-item")
+        self.assertEqual(len(items), 2)
+        self.assertEqual(page.text_content("[data-review='weekday|bath'] .line"), "入浴、最近21時台が多い。ルーティンを21:30に変える？")
+        self.assertEqual(page.text_content("[data-review='weekday|bath'] .routine-review-what"), "平日・入浴 22:30 → 21:30")
+        self.assertEqual(page.text_content("[data-review='weekday|wake'] .routine-review-what"), "平日・起床 07:00 → 08:30（睡眠の長さを変えます）")
+        # 変える：起床は睡眠の始まりはそのまま、長さで合わせる
+        page.click("[data-review='weekday|wake'] .routine-review-change")
+        r = json.loads(page.evaluate("localStorage.getItem('db.routine')"))
+        self.assertEqual(r["weekday"]["sleep"], {"start": "23:30", "min": 540})
+        self.assertIn("平日の起床を08:30にしました", page.text_content("#routine-review-toast"))
+        self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-16')).wake"), "08:30")
+        self.assertEqual(len(page.query_selector_all("#routine-review-list .routine-review-item")), 1)
+        page.click("#routine-review-toast .undo")  # 取り消す
+        self.assertEqual(page.evaluate("Routine.load().weekday.sleep"), {"start": "23:30", "min": 450})
+        self.assertEqual(len(page.query_selector_all("#routine-review-list .routine-review-item")), 2)
+        # このまま：その週は出さない（覚える）。毎日の時刻は変えない
+        page.click("[data-review='weekday|bath'] .routine-review-keep")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routineReview')")), {"week": "2026-11-09", "kept": ["weekday|bath"]})
+        self.assertEqual(page.evaluate("Routine.load().weekday.bath.start"), "22:30")
+        self.assertEqual([x["id"] for x in page.evaluate("Summary.suggestions()")], ["wake"])
+        # 次の週になれば「このまま」は忘れる（直近7日（10〜16日）に3回あれば、また出る。起床は2回になるので出ない）
+        self.assertEqual([x["id"] for x in page.evaluate("Summary.suggestions(new Date(2026, 10, 16, 21, 0))")], ["bath"])
+        # 就寝・仕事・食事の当て方：記録した側の端だけ動かす
+        r = page.evaluate("""() => { const r = Routine.load();
+          Summary.applyTo(r, { type: 'weekday', id: 'sleep', value: '00:30' });
+          Summary.applyTo(r, { type: 'weekday', id: 'work_end', value: '19:30' });
+          Summary.applyTo(r, { type: 'weekday', id: 'work_start', value: '10:00' });
+          Summary.applyTo(r, { type: 'weekday', id: 'lunch', value: '13:00' });
+          return { ok: Summary.applyTo(r, { type: 'holiday', id: 'work_end', value: '19:00' }), w: r.weekday }; }""")
+        self.assertEqual(r["w"]["sleep"], {"start": "00:30", "min": 390})  # 起床 07:00 はそのまま
+        self.assertEqual(r["w"]["work"], {"start": "10:00", "min": 570})   # 仕事終わり 19:30 はそのまま
+        self.assertEqual(r["w"]["lunch"], {"start": "13:00", "min": 30})
+        self.assertFalse(r["ok"])  # 休日は仕事がないので当てない
+        # 黙らせている（一言を出さない）ときも、ボタンがあるので出す
+        page.evaluate("document.body.classList.add('no-screen-lines')")
+        self.assertTrue(page.is_visible("#routine-review"))
+        # 記録が少なければ出さない
+        page = self.clock_page(21, 0, "#summary", day=13)
+        self.assertTrue(page.is_hidden("#routine-review"))
+
     def test_routine_override_for_one_day(self):
         page = self.clock_page(6, 0, "#schedule")
         page.click(self.routine_row(page, "2026-11-09", "起床"))

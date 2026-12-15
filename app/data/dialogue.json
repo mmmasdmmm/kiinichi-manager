@@ -605,6 +605,27 @@
       }
     ]
   },
+  "routine_review": {
+    "description": "週次サマリーのふりかえりに出す、毎日の時刻の見直しの提案。{label} に項目（入浴など）、{hour} にずれた記録の多い時（21 など）、{value} に新しい時刻が入る。「変える」「このまま」と一緒に出す（D-159。2026-12-14 の依頼 2・Q7 A） 【文面】仮案（依頼人版の1つ目は依頼の例文。ほかは Claude の仮案。利用者の確認待ち）",
+    "conditions": [
+      {
+        "id": "suggest",
+        "when": "直近7日で、同じ項目が同じ向きに1時間以上ずれた記録が3回以上ある（平日・休日は分けて数える）",
+        "lines": [
+          "{label}、最近{hour}時台が多い。ルーティンを{value}に変える？",
+          "{label}は{hour}時台の日が続いている。毎日の時刻を{value}にしておくか？"
+        ],
+        "lines_friend": [
+          "{label}、ここのところ{hour}時台だな。{value}に変えとくか？",
+          "{label}の時刻、実際とずれてる。{value}にするなら押せ。"
+        ],
+        "lines_sweet": [
+          "{label}、最近は{hour}時台が多いな。{value}に合わせておこうか？",
+          "無理に元の時刻に合わせなくていい。{label}を{value}にするか、決めてくれ。"
+        ]
+      }
+    ]
+  },
   "weekly_empty": {
     "description": "週報（週次サマリーのふりかえり）で AI を使わないときの決まった一言（D-148。docs/research/2026-12-05_weekly_report/weekly_report_prompt.md §6） 【文面】仮案（資料の案のまま。利用者の確認待ち。H-039）",
     "conditions": [

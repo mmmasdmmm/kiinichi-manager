@@ -6,7 +6,8 @@
 // 調整案（D-103。段階4のうち今のデータでできる分）：食事・入浴の時刻と予定が重なる日は「この日だけ◯◯を（予定の終わり）にする」を出す。
 // 選んだ案だけを、確かめてから反映する（毎日の時刻の「その日だけの変更」。取り消せる）。カレンダーの予定は動かさない（仮の答え A1）。
 // Google カレンダーをつないでいないときは、仮の予定では判断しない。
-// util.js・routine.js・calendar.js・app.js（Records・RECORD_KINDS）・tasks.js・report.js・weekly.js の後に読み込む。
+// 毎日の時刻の見直しの提案（D-159）：直近7日の記録が毎日の時刻と同じ向きに1時間以上ずれた日が3回以上あれば、ふりかえりに変える案を出す（actual.js を使う）。
+// util.js・routine.js・calendar.js・app.js（Records・RECORD_KINDS）・actual.js・tasks.js・report.js・weekly.js の後に読み込む。
 
 const Summary = (() => {
   const $ = (id) => document.getElementById(id);
@@ -210,6 +211,7 @@ const Summary = (() => {
       return li;
     }));
     Weekly.render(now); // 週報（AI）。なければここで作ってもらう（D-114・D-148）
+    renderSuggestions(now); // 毎日の時刻の見直しの提案（D-159）
   }
   function dayRow(day, result, now) {
     const key = dateStr(day);
@@ -319,6 +321,119 @@ const Summary = (() => {
     });
   });
 
+  // ---------- 毎日の時刻の見直しの提案（D-159。2026-12-14 の依頼 2・確認事項 Q7 は A） ----------
+  // 直近7日（朝4時区切り。今日を含む）で、同じ項目が同じ向きに1時間以上ずれた記録が3回以上あれば、毎日の時刻を変える案を出す。
+  //   平日・休日は分けて数える（就寝は次の日の区分：睡眠は起きる日の区分で決めるため。D-155）
+  //   新しい時刻＝ずれた記録の時刻の真ん中（中央値）を30分単位に丸めたもの
+  //   動かすのは記録した側の端だけ：起床→睡眠の長さ、就寝→睡眠の始まり（起床はそのまま）、仕事開始→始まり（終わりはそのまま）、
+  //   仕事終わり→仕事の長さ、食事・入浴→始まり（長さはそのまま）
+  // 自動では変えない。「変える」「このまま」を選ぶ。「このまま」はその週（月曜はじまり）はもう出さない（db.routineReview）
+  const REVIEW_DAYS = 7, REVIEW_TIMES = 3;
+  const REVIEW_ITEMS = ['wake', 'sleep', 'work_start', 'work_end', 'breakfast', 'lunch', 'dinner', 'bath'];
+  const itemLabel = (id) => (ROUTINE_ITEMS.find(([k]) => k === id) || [id, id])[1];
+  const TYPE_LABEL = { weekday: '平日', holiday: '休日' };
+  const median = (list) => { const a = [...list].sort((x, y) => x - y); const n = a.length; return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2; };
+  const reviewKey = (s) => `${s.type}|${s.id}`;
+  function keptNow(now) {
+    const v = Store.read(DB.routineReview, null);
+    const week = dateStr(weekStart(logicalDay(now)));
+    return { week, kept: v && v.week === week && Array.isArray(v.kept) ? v.kept : [] };
+  }
+  // 帯の今の値から、その項目の今の時刻（区分の中の8つの時刻）
+  const currentOf = (r, s) => Routine.pointsOf(r[s.type])[s.id];
+  function suggestions(now = new Date()) {
+    const today = logicalDay(now);
+    const groups = {};
+    for (let i = REVIEW_DAYS - 1; i >= 0; i--) {
+      const day = addDays(today, -i);
+      const plan = Routine.timesFor(day);
+      const rec = Actual.recorded(day);
+      for (const id of REVIEW_ITEMS) {
+        const d = Actual.diff(plan[id], rec[id]);
+        if (d === null || Math.abs(d) < Actual.GAP) continue;
+        const type = Routine.typeOf(id === 'sleep' ? addDays(day, 1) : day);
+        const k = `${type}|${id}|${d > 0 ? 'later' : 'earlier'}`;
+        (groups[k] = groups[k] || []).push(routineMinutes(rec[id]));
+      }
+    }
+    const { kept } = keptNow(now);
+    const r = Routine.load();
+    const out = [];
+    for (const [k, mins] of Object.entries(groups)) {
+      if (mins.length < REVIEW_TIMES) continue;
+      const [type, id, dir] = k.split('|');
+      const s = { type, id, dir, count: mins.length };
+      if (kept.includes(reviewKey(s))) continue;
+      const from = currentOf(r, s);
+      if (!from) continue; // その区分に帯がない（休日の仕事など）
+      const mid = median(mins);
+      const value = clockHm(Math.round(mid / 30) * 30);
+      if (value === from) continue;
+      out.push({ ...s, label: itemLabel(id), typeLabel: TYPE_LABEL[type], from, value, hour: Number(clockHm(Math.floor(mid)).slice(0, 2)) });
+    }
+    // 平日を先に、1日の中の順（REVIEW_ITEMS の順ではなく毎日の時刻の並び）
+    const order = ROUTINE_ITEMS.map(([id]) => id);
+    return out.sort((a, b) => (a.type === b.type ? 0 : a.type === 'weekday' ? -1 : 1) || order.indexOf(a.id) - order.indexOf(b.id));
+  }
+  // 案を毎日の時刻に当てた帯（r を変える）。当てられなければ false
+  function applyTo(r, s) {
+    const p = r[s.type];
+    const v = clockMin(s.value);
+    const span = (a, b) => ((b - a) % 1440 + 1440) % 1440;
+    if (s.id === 'wake' || s.id === 'sleep') {
+      if (!p.sleep) return false;
+      const end = clockMin(bandEnd(p.sleep));
+      p.sleep = s.id === 'wake' ? { start: p.sleep.start, min: clampBandMin('sleep', span(clockMin(p.sleep.start), v)) } : { start: s.value, min: clampBandMin('sleep', span(v, end)) };
+    } else if (s.id === 'work_start' || s.id === 'work_end') {
+      if (!p.work) return false;
+      const end = clockMin(bandEnd(p.work));
+      p.work = s.id === 'work_end' ? { start: p.work.start, min: clampBandMin('work', span(clockMin(p.work.start), v)) } : { start: s.value, min: clampBandMin('work', span(v, end)) };
+    } else {
+      if (!p[s.id]) return false;
+      p[s.id] = { start: s.value, min: p[s.id].min };
+    }
+    return true;
+  }
+  const reviewNote = (s) => (s.id === 'wake' ? '（睡眠の長さを変えます）' : s.id === 'sleep' ? '（起床はそのまま）' : s.id === 'work_start' ? '（仕事終わりはそのまま）' : s.id === 'work_end' ? '（仕事の長さを変えます）' : '');
+  const reviewToast = makeToast($('routine-review-toast'));
+  function renderSuggestions(now = new Date()) {
+    const list = suggestions(now);
+    $('routine-review').hidden = !list.length;
+    $('routine-review-list').replaceChildren(...list.map((s) => {
+      const li = el('li', 'routine-review-item');
+      li.dataset.review = reviewKey(s);
+      const picked = pickLine('routine_review.suggest');
+      const line = el('p', 'line', picked ? kinichOnly(fillLine(picked.text, { label: s.label, hour: s.hour, value: s.value })) : `${s.label}、最近${s.hour}時台が多い。ルーティンを${s.value}に変える？`);
+      const what = el('p', 'routine-review-what', `${s.typeLabel}・${s.label} ${s.from} → ${s.value}${reviewNote(s)}`);
+      const row = el('div', 'routine-review-actions');
+      const change = el('button', 'cut-btn quiet chip routine-review-change', '変える');
+      const keep = el('button', 'cut-btn quiet chip routine-review-keep', 'このまま');
+      change.type = 'button'; keep.type = 'button';
+      change.addEventListener('click', () => {
+        const prev = Routine.load();
+        const r = Routine.load();
+        if (!applyTo(r, s) || !Routine.save(r)) { reviewToast.show(SAVE_FAILED); return; }
+        Sound.play('decide');
+        window.dispatchEvent(new Event('routinechange')); // 予定・ホーム・声掛けを決め直す
+        renderSuggestions();
+        reviewToast.show(`${s.typeLabel}の${s.label}を${s.value}にしました`, () => {
+          Routine.save(prev);
+          window.dispatchEvent(new Event('routinechange'));
+          renderSuggestions();
+        });
+      });
+      keep.addEventListener('click', () => {
+        const k = keptNow(new Date());
+        if (!Store.write(DB.routineReview, { week: k.week, kept: [...new Set([...k.kept, reviewKey(s)])] })) { reviewToast.show(SAVE_FAILED); return; }
+        Sound.play('close');
+        renderSuggestions();
+      });
+      row.append(change, keep);
+      li.append(line, what, row);
+      return li;
+    }));
+  }
+
   // ホームの入口：日曜の16時から月曜の終わりまでは目立たせる（週の変わり目。仮の答え D1）
   function markEntry(now = new Date()) {
     const d = logicalDay(now).getDay(); // 深夜0〜4時は前の日（日曜の夜の続き）
@@ -331,5 +446,5 @@ const Summary = (() => {
   window.addEventListener('calendarchange', () => { if (location.hash === '#summary') render(); });
   markEntry();
   setInterval(() => markEntry(), 60 * 1000);
-  return { analyze, review, render, markEntry };
+  return { analyze, review, render, markEntry, suggestions, applyTo };
 })();
