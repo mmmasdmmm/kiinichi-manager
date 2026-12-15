@@ -231,6 +231,76 @@ const Scenes = (() => {
     const left = list.filter((t) => !t.done && t.due && t.due <= today).length;
     return { key: left ? 'home.tasks_some' : 'home.tasks_all', vars: { done, left } };
   }
+  const W = LINE_WEIGHT; // 一言の重さ（app.js。D-161）
+
+  // ---------- 明日へのメモ（D-161。2026-12-14 の依頼 1・確認事項 Q4・Q5 は A） ----------
+  // 前の日（朝4時区切り）の日報の「明日へのメモ」を、朝4〜10時に、その日はじめてホームを開いたとき1回だけ読む（重さ1）。
+  // その前に「起きた」を押したら、起きたの返事に添える。1行を1件と数え、時刻のある行のうち一番早いものを取り上げる（項目名は16文字まで）。
+  // 時刻のある行がなければ最初の行。残りは「他にも◯件ある」。メモの中身はこの端末の中だけで読む（外には送らない）
+  const MEMO_FROM = DAY_STARTS_AT, MEMO_UNTIL = 10, MEMO_CUT = 16, MEMO_SHOWN = 'memo';
+  const ZEN = (t) => t.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/：/g, ':');
+  const cut = (t) => { const a = [...t]; return a.length > MEMO_CUT ? a.slice(0, MEMO_CUT).join('') + '…' : t; };
+  // 時刻：「10時」「10:00」「10時半」「10時15分」「午後3時」。「3時間」は時刻にしない
+  const TIME_RE = /(午前|午後)?\s*(\d{1,2})(?:時(?!間)(?:(半)|(\d{1,2})分)?|:([0-5]\d))/;
+  // 件に分ける：改行のほか「、」「。」「／」でも区切る（日報の欄は1行の入力なので）。時刻だけの切れ端（「10時、歯医者」の「10時」）は次とつなぐ
+  function memoItems(text) {
+    const parts = String(text || '').split(/[\r\n、，,。．／/]+/).map((l) => l.replace(/^[\s　]*[・\-*•●○◯□■☐]+/, '').trim()).filter(Boolean);
+    const out = [];
+    for (const p of parts) {
+      const last = out[out.length - 1];
+      if (last !== undefined && ZEN(last).replace(TIME_RE, '').replace(/[\s　]|から|〜|～|~/g, '') === '' && TIME_RE.test(ZEN(last))) out[out.length - 1] = `${last} ${p}`;
+      else out.push(p);
+    }
+    return out;
+  }
+  function memoTime(line) {
+    const m = TIME_RE.exec(ZEN(line));
+    if (!m) return null;
+    let h = Number(m[2]);
+    const min = m[3] ? 30 : Number(m[4] || m[5] || 0);
+    if (m[1] === '午後' && h < 12) h += 12;
+    if (h > 24 || min > 59) return null;
+    // 項目名：時刻の後ろ（「から」「〜」は除く）。なければ前
+    const after = ZEN(line).slice(m.index + m[0].length).replace(/^[\s　]*(から|〜|～|~|ー|-)?[\s　、,：:]*/, '');
+    const before = ZEN(line).slice(0, m.index).replace(/[\s　、,は]+$/, '');
+    const item = (after || before).replace(/(の予定|予定)?[。．.！!]*$/, '').trim();
+    return { at: h * 60 + min, time: `${h}時${min === 30 ? '半' : min ? `${min}分` : ''}`, item };
+  }
+  // 前の日のメモから、読むセリフ { key, vars, more }（more は「他にも◯件ある」の文）。なければ null
+  function memoLine(now) {
+    const r = Report.load()[yesterdayKey(now)];
+    const lines = memoItems(r && r.memo);
+    if (!lines.length) return null;
+    const timed = lines.map((l, i) => ({ i, t: memoTime(l) })).filter((x) => x.t && x.t.item).sort((a, b) => a.t.at - b.t.at || a.i - b.i)[0];
+    const p = lines.length > 1 ? pickLine('morning_memo.more') : null;
+    const more = p ? kinichOnly(fillLine(p.text, { n: lines.length - 1 })) : '';
+    return timed ? { key: 'morning_memo.timed', vars: { time: timed.t.time, item: cut(timed.t.item) }, more }
+      : { key: 'morning_memo.plain', vars: { item: cut(lines[0]) }, more };
+  }
+  // 文だけ（起きたの返事に添える・確かめる用）
+  function memoText(now = new Date()) {
+    const m = memoLine(now);
+    const p = m && pickLine(m.key);
+    return p ? kinichOnly(fillLine(p.text, m.vars)) + m.more : '';
+  }
+  const memoHour = (now) => now.getHours() >= MEMO_FROM && now.getHours() < MEMO_UNTIL;
+  // ホームを開いたとき（Scenes.show から）
+  function memo(s, now) {
+    if (!memoHour(now) || s.shown[MEMO_SHOWN] === todayKey(now)) return false;
+    const m = memoLine(now);
+    if (!m || !showLine(m.key, { vars: m.vars, extra: m.more, weight: W.notice })) return false;
+    s.shown[MEMO_SHOWN] = todayKey(now);
+    return true;
+  }
+  // 「起きた」を押したとき：まだ出していなければ、返事に添える文（'' はなし）
+  function memoForWake(now = new Date()) {
+    const s = load();
+    if (!memoHour(now) || s.shown[MEMO_SHOWN] === todayKey(now)) return '';
+    const text = memoText(now);
+    if (text) { s.shown[MEMO_SHOWN] = todayKey(now); save(s); }
+    return text;
+  }
+
   const shownToday = (s, key, now) => s.shown[key] === todayKey(now);
   function mark(s, key, now) { s.shown[key] = todayKey(now); }
 
@@ -239,18 +309,19 @@ const Scenes = (() => {
     const s = load();
     try {
       const first = firstLaunch(s, now);
-      if (first && showLine(first)) return true;
+      if (memo(s, now)) return true; // 明日へのメモ（重さ1。D-161）
+      if (first && showLine(first, { weight: W.carry })) return true;
       for (const key of careKeys(now)) {
-        if (!shownToday(s, key, now) && showLine(key)) { mark(s, key, now); return true; }
+        if (!shownToday(s, key, now) && showLine(key, { weight: W.carry })) { mark(s, key, now); return true; }
       }
       const pattern = typeof Stats !== 'undefined' ? Stats.patternLine(now) : null; // 記録のくせ（D-060 ⑩）
-      if (pattern && showLine(pattern)) { Stats.markShown(pattern, now); return true; }
+      if (pattern && showLine(pattern, { weight: W.carry })) { Stats.markShown(pattern, now); return true; }
       if (typeof Summary !== 'undefined' && Summary.offerHome(now, s.shown)) return true; // 毎日の時刻の見直しの提案（D-160。夜に1日1回）
       const ms = milestone(s, now);
-      if (ms && !s.shown[ms] && showLine(ms)) { s.shown[ms] = todayKey(now); return true; }
+      if (ms && !s.shown[ms] && showLine(ms, { weight: W.normal })) { s.shown[ms] = todayKey(now); return true; }
       const tp = tasksProgress(s, now);
-      if (tp && showLine(tp.key, { vars: tp.vars })) return true;
-      if (!shownToday(s, 'rare.open', now) && Math.random() < RARE && showLine('rare.open')) { mark(s, 'rare.open', now); return true; }
+      if (tp && showLine(tp.key, { vars: tp.vars, weight: W.after })) return true;
+      if (!shownToday(s, 'rare.open', now) && Math.random() < RARE && showLine('rare.open', { weight: W.normal })) { mark(s, 'rare.open', now); return true; }
       return false;
     } finally {
       save(s);
@@ -264,8 +335,8 @@ const Scenes = (() => {
     const s = load();
     const tp = tasksProgress(s, now);
     save(s);
-    return Boolean(tp && showLine(tp.key, { vars: tp.vars }));
+    return Boolean(tp && showLine(tp.key, { vars: tp.vars, weight: W.after }));
   }
   window.addEventListener('hashchange', () => { if (location.hash === '#home' || location.hash === '') backHome(); });
-  return { show, backHome, load };
+  return { show, backHome, load, memoForWake, memoText };
 })();

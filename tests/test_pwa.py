@@ -806,6 +806,70 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(self.bubble(page), "全部片づいた")
         self.assertNotEqual(first, None)
 
+    MEMO_REPORT = staticmethod(lambda memo, day="2026-11-08": "localStorage.setItem('db.reports', %s);" % json.dumps(json.dumps({day: {"mood": "normal", "memo": memo, "savedAt": 1}})))
+
+    def test_morning_memo_reading(self):
+        """明日へのメモの読み方（D-161・Q4 A）：1行1件、時刻のある行のうち一番早いもの。項目名は16文字まで。時刻がなければ最初の行"""
+        page = self.scene_page(11, 0)
+        cases = [
+            ("・買い物\n10時半から歯医者\n午後3時 打ち合わせ", "今日は10時半から歯医者の予定があるな。他にも2件ある。"),
+            ("10:00 会議の予定。", "今日は10時から会議の予定があるな。"),
+            ("１５：００　面談\n9時15分〜朝礼", "今日は9時15分から朝礼の予定があるな。他にも1件ある。"),
+            ("3時間作業\n資料を作る", "昨日のメモに『3時間作業』とある。他にも1件ある。"),  # 「3時間」は時刻ではない
+            ("14時から とても長い名前の打ち合わせを本社の会議室で", "今日は14時からとても長い名前の打ち合わせを本社…の予定があるな。"),
+            ("10時、歯医者。午後2時から会議／買い物", "今日は10時から歯医者の予定があるな。他にも2件ある。"),  # 1行の欄なので「、」「。」「／」でも分ける
+            ("", ""),
+        ]
+        for memo, want in cases:
+            got = page.evaluate("""(m) => { localStorage.setItem('db.reports', JSON.stringify({ '2026-11-08': { memo: m, savedAt: 1 } }));
+                                          return Scenes.memoText(new Date(2026, 10, 9, 7, 0)); }""", memo)
+            self.assertEqual(got, want, memo)
+
+    def test_morning_memo_on_home_once(self):
+        """明日へのメモ（D-161・Q5 A）：朝4〜10時に、その日はじめてホームを開いたとき1回だけ。10時を過ぎたら出さない。前の日の日報だけ"""
+        init = self.MEMO_REPORT("10時から歯医者")
+        page = self.scene_page(7, 0, init=init)
+        self.assertEqual(self.bubble(page), "今日は10時から歯医者の予定があるな。")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.scenes')"))["shown"]["memo"], "2026-11-09")
+        page.reload()  # 開き直しても、その日はもう出さない
+        page.wait_for_function("document.getElementById('bubble-text').textContent !== '…'")
+        self.assertNotIn("歯医者", self.bubble(page))
+        page = self.scene_page(10, 30, init=init)  # 10時を過ぎたら出さない
+        self.assertNotIn("歯医者", self.bubble(page))
+        page = self.scene_page(7, 0, init=self.MEMO_REPORT("10時から歯医者", day="2026-11-07"))  # おとといの日報は読まない
+        self.assertNotIn("歯医者", self.bubble(page))
+
+    def test_morning_memo_added_to_wake(self):
+        """ホームで出す前に「起きた」を押したら、起きたの返事に添える（1回だけ）"""
+        page = self.scene_page(7, 0, init=self.MEMO_REPORT("10時から歯医者"))
+        page.evaluate("localStorage.setItem('db.scenes', JSON.stringify({ ...JSON.parse(localStorage.getItem('db.scenes')), shown: {} }))")  # まだ出していないことにする
+        page.click(".act[data-record=wake]")
+        self.assertTrue(self.bubble(page).endswith("今日は10時から歯医者の予定があるな。"))
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.scenes')"))["shown"]["memo"], "2026-11-09")
+        self.assertEqual(page.evaluate("Scenes.memoForWake(new Date(2026, 10, 9, 7, 30))"), "")
+
+    def test_home_line_weights(self):
+        """一言の重さ（D-161）：自動の一言は、今の一言より重いか同じときだけ入れ替える。押した操作の返事はいつでも。開き直したら数え直す。
+        明日へのメモ（重さ1）は、戻ったときのタスクの進み具合（重さ2）で消さない"""
+        tasks = [{"id": "a", "title": "見積もり", "due": "2026-11-09", "done": False, "createdAt": 1},
+                 {"id": "b", "title": "請求書", "due": "2026-11-09", "done": False, "createdAt": 2}]
+        init = "localStorage.setItem('db.tasks', %s);" % json.dumps(json.dumps(tasks)) + self.MEMO_REPORT("10時から歯医者")
+        page = self.scene_page(7, 0, init=init)
+        self.assertEqual(self.bubble(page), "今日は10時から歯医者の予定があるな。")
+        page.evaluate("location.hash = '#tasks'")
+        page.click("#task-list .task-item[data-id=a] .task-done-btn")
+        page.evaluate("location.hash = '#home'")
+        self.assertEqual(self.bubble(page), "今日は10時から歯医者の予定があるな。")  # 軽いもので上書きしない
+        r = page.evaluate("""() => [
+            showLine('home.tasks_all', { weight: LINE_WEIGHT.carry }),   // 3 は 1 を上書きしない
+            showLine('home.tasks_all', { weight: LINE_WEIGHT.notice }),  // 同じ重さは入れ替える
+            showLine('home.tasks_all'),                                  // 押した操作の返事はいつでも（あとは 2 として覚える）
+            showLine('home.tasks_all', { weight: LINE_WEIGHT.idle }),    // 4 は 2 を上書きしない
+            showLine('home.tasks_all', { weight: LINE_WEIGHT.after }),
+            (resetHomeLine(), showLine('home.tasks_all', { weight: LINE_WEIGHT.normal })),  // 開き直したら何でも
+        ]""")
+        self.assertEqual(r, [False, True, True, False, True, True])
+
     def test_scene_rare_once_a_day(self):
         """レア：開いたときに低い確率で、1日1回まで"""
         init = MOOD_NORMAL + "localStorage.setItem('db.tasks', '[]'); Math.random = () => 0;"

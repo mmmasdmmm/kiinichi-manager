@@ -457,7 +457,7 @@ const Summary = (() => {
     if (shown[REVIEW_SHOWN] === today || !eveningNow(now) || todayMood(now) === 'tired') return false;
     const s = suggestions(now)[0];
     if (!s) return false;
-    if (!showLine('routine_review.suggest', { vars: reviewVars(s), extra: `（${s.typeLabel}の${s.label} ${s.from} → ${s.value}）` })) return false;
+    if (!showLine('routine_review.suggest', { vars: reviewVars(s), extra: `（${s.typeLabel}の${s.label} ${s.from} → ${s.value}）`, weight: LINE_WEIGHT.carry })) return false;
     shown[REVIEW_SHOWN] = today;
     homeOffer = s;
     $('bubble-review').hidden = false;

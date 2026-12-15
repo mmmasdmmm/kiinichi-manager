@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v51';
+const APP_VERSION = 'phase3-v52';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -209,10 +209,21 @@ function applyPeriod(now = new Date()) {
 }
 
 // ---------- セリフ（選び方は dialogue.js） ----------
-// セリフを表示する（声の再生は見送り。D-023）
-function showLine(key, { index, hash, vars, extra } = {}) {
+// ホームの一言の重さ（D-161。2026-12-14 の依頼 8・docs/research/2026-12-14_life_and_character/README.md §4）。数が小さいほど重い。
+//   press：本人が押した操作への返事（記録・選択肢の答え・触ったとき）。いつでも出す。出したあとは after と同じ重さで覚える
+//   notice 1：通知から開いた・夕方の提案・明日へのメモ ／ after 2：事後反応（戻ったときのタスクの進み具合など）
+//   carry 3：初回起動・前日の引き継ぎ・記録のくせ・見直しの提案 ／ idle 4：放置 ／ normal 5：節目・レア・時間帯の一言
+// 自動で出す一言（press 以外）は、今出ている一言より重いか同じときだけ入れ替える。開き直したとき（読み込み・通知・10分以上裏にあった）は数え直す
+const LINE_WEIGHT = { press: 0, notice: 1, after: 2, carry: 3, idle: 4, normal: 5 };
+let homeWeight = null; // 今出ている一言の重さ（null：まだ何も出していない・開き直した）
+function resetHomeLine() { homeWeight = null; }
+function canShowLine(weight) { return weight === LINE_WEIGHT.press || homeWeight === null || weight <= homeWeight; }
+// セリフを表示する（声の再生は見送り。D-023）。weight を渡さなければ押した操作への返事
+function showLine(key, { index, hash, vars, extra, weight = LINE_WEIGHT.press } = {}) {
+  if (!canShowLine(weight)) return false;
   const picked = pickLine(key, { index, hash });
   if (!picked) return false;
+  homeWeight = weight === LINE_WEIGHT.press ? LINE_WEIGHT.after : weight;
   const bubble = document.getElementById('bubble-text');
   const { kinich, ahau } = splitAhau(fillLine(picked.text, vars));
   bubble.textContent = kinich + (extra || '');
@@ -237,7 +248,7 @@ function showIdle(now = new Date()) {
   // 初回起動・翌日の再訪・疲れた日・記録のくせ（D-060 ⑩）・節目・タスクの進み具合・レア（D-083。touch.js の Scenes）。
   // どれも出なければ時間帯の一言
   if (typeof Scenes !== 'undefined' && Scenes.show(now)) return;
-  if (showLine('idle_greeting.' + periodOf(now))) return;
+  if (showLine('idle_greeting.' + periodOf(now), { weight: LINE_WEIGHT.normal })) return;
   document.getElementById('bubble-text').textContent = '…';
 }
 
@@ -260,6 +271,7 @@ function endNotificationState() {
 // 触る段階の打ち切りで黙っている間は、ほかのどの一言よりも先に打ち切りの文を出す（D-089。touch.js）
 const showMuted = (now = new Date()) => typeof Touch !== 'undefined' && Touch.showMuted(now.getTime());
 function applyOpenParams(params, now = new Date()) {
+  resetHomeLine(); // 開き直した：一言の重さを数え直す（D-161）
   if (openToRecord(params, now)) return;
   if (showMuted(now)) { markPrimary(now); return; }
   const trigger = params.get('trigger');
@@ -267,7 +279,7 @@ function applyOpenParams(params, now = new Date()) {
   const hash = params.get('h') || undefined; // 通知の文の印（D-081）。古い通知にはない
   const fromPush = params.get('source') === 'webpush';
   const vars = { title: params.get('title') || '' }; // 予定の前の声掛けは予定の名前を差し込む（D-054）
-  if (trigger && showLine(trigger, { index, hash, vars })) {
+  if (trigger && showLine(trigger, { index, hash, vars, weight: LINE_WEIGHT.notice })) {
     if (fromPush) startNotificationState(); else markPrimary(now);
     return;
   }
@@ -524,7 +536,9 @@ function recordNow(kind) {
   const now = new Date();
   if (!Records.set(kind, now)) return false;
   if (document.body.classList.contains('from-notification')) endNotificationState(); // 記録に移ったら通知の強調は終える（D-020）
-  showLine(kind === 'wake' ? wakeTrigger(now) : kindOf(kind).trigger, { extra: kind === 'wake' ? todayPlansLine(now) : '' }); // 反応のセリフ
+  // 反応のセリフ。起きたは今日の予定と、まだ出していない明日へのメモ（D-161。朝4〜10時）を添える
+  const wakeExtra = kind === 'wake' ? todayPlansLine(now) + (typeof Scenes !== 'undefined' ? Scenes.memoForWake(now) : '') : '';
+  showLine(kind === 'wake' ? wakeTrigger(now) : kindOf(kind).trigger, { extra: wakeExtra });
   if (kind === 'work_end') offerWorkEnd(now);
   applyRecords(now);
   return true;
@@ -544,7 +558,7 @@ function todayMood(now = new Date()) {
 function offerPostpone(now = new Date(), key = null) {
   const n = Tasks.dueLeft(now);
   if (!n) return false;
-  showLine(todayMood(now) === 'tired' ? 'work_end_check.tired' : key || 'work_end_check.left', { vars: { n } });
+  if (!showLine(todayMood(now) === 'tired' ? 'work_end_check.tired' : key || 'work_end_check.left', { vars: { n }, weight: key ? LINE_WEIGHT.notice : LINE_WEIGHT.press })) return false;
   document.getElementById('bubble-choices').hidden = false;
   Store.write(DB.evening, { date: todayKey(now) }); // ホームを開いたときにもう一度は出さない
   return true;
@@ -734,6 +748,7 @@ function onResume(away) {
   if (away >= RESUME_REFRESH_MS) { // 長く裏にあった：通知から開いた状態を終え、今の時間帯の一言に戻す
     homeToast.hide();
     endNotificationState();
+    resetHomeLine(); // 開き直した：一言の重さを数え直す（D-161）
     if (!showMuted(now) && !offerEvening(now)) showIdle(now);
     checkPush(); // 購読が切れていないか確かめ直す
   }
