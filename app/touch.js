@@ -169,7 +169,8 @@ const Touch = (() => {
   // 長押しで文字の選択や画像の保存の一覧が出ないように（iPhone）
   home.addEventListener('contextmenu', (e) => { if (hit(e)) e.preventDefault(); });
 
-  return { touch, partAt, PARTS, showMuted };
+  const isMuted = (now = Date.now()) => now < mutedUntil;
+  return { touch, partAt, PARTS, showMuted, isMuted };
 })();
 
 // ---------- ホームを開いたときの場面（D-083 ④の優先順） ----------
@@ -203,16 +204,24 @@ const Scenes = (() => {
     s.first = todayKey(now);
     return used ? null : 'first_launch.default';
   }
-  // 翌日の再訪・疲れた日（それぞれ1日1回）
+  // 前日の引き継ぎ（D-083 ④・D-162。2026-12-14 の依頼 7・Q11 A）と疲れた日。それぞれ1日1回。前日の分だけ見る。
+  // 前日の引き継ぎ（after_◯◯）は、同じ場面を2日続けて出さない。自由に書いた文は中身を読まない（「楽しみ」の言葉があるかだけ）
   function careKeys(now) {
     const keys = [];
     const y = yesterdayKey(now);
-    const yr = Report.load()[y];
-    if (yr && yr.mood === 'tired') keys.push('home.after_tired');
+    const yr = Report.load()[y] || null;
+    if (yr && yr.mood === 'tired') keys.push({ key: 'home.after_tired' });
     const sleep = Records.all()[y] && Records.all()[y].sleep;
     const planned = Routine.timesFor(parseDay(y)).sleep;
-    if (sleep && sleep.time && planned && routineMinutes(sleep.time) > routineMinutes(planned) + LATE_MIN) keys.push('home.after_late');
-    if (todayMood(now) === 'tired') keys.push('home.tired_today');
+    if (sleep && sleep.time && planned && routineMinutes(sleep.time) > routineMinutes(planned) + LATE_MIN) keys.push({ key: 'home.after_late' });
+    const left = Tasks.load().filter((t) => !t.done && t.due === y).length;
+    if (left) keys.push({ key: 'home.after_tasks_left', vars: { n: left } });
+    if (yr && String(yr.concern || '').trim()) keys.push({ key: 'home.after_concern' });
+    const ready = typeof Calendar !== 'undefined' && Calendar.ready();
+    const looking = yr && [yr.log, yr.concern, yr.memo].some((t) => String(t || '').includes('楽しみ'));
+    if (looking && ready && Calendar.eventsOn(logicalDay(now)).length) keys.push({ key: 'home.after_looking_forward' });
+    if (ready && Calendar.eventsOn(parseDay(y)).some((e) => !e.allDay)) keys.push({ key: 'home.after_event' });
+    if (todayMood(now) === 'tired') keys.push({ key: 'home.tired_today' });
     return keys;
   }
   // 節目：使い始めて 7・30・100 日目（その日1回）
@@ -311,8 +320,9 @@ const Scenes = (() => {
       const first = firstLaunch(s, now);
       if (memo(s, now)) return true; // 明日へのメモ（重さ1。D-161）
       if (first && showLine(first, { weight: W.carry })) return true;
-      for (const key of careKeys(now)) {
-        if (!shownToday(s, key, now) && showLine(key, { weight: W.carry })) { mark(s, key, now); return true; }
+      for (const { key, vars } of careKeys(now)) {
+        if (shownToday(s, key, now) || (key.startsWith('home.after_') && s.shown[key] === yesterdayKey(now))) continue; // 2日続けて出さない
+        if (showLine(key, { vars, weight: W.carry })) { mark(s, key, now); return true; }
       }
       const pattern = typeof Stats !== 'undefined' ? Stats.patternLine(now) : null; // 記録のくせ（D-060 ⑩）
       if (pattern && showLine(pattern, { weight: W.carry })) { Stats.markShown(pattern, now); return true; }
@@ -335,8 +345,43 @@ const Scenes = (() => {
     const s = load();
     const tp = tasksProgress(s, now);
     save(s);
+    // 日報を保存して戻ったら1回だけ「今日のことは把握した」（D-162。重さ2）。タスクの進み具合より先
+    if (reportSaved) { reportSaved = false; if (showLine('home.after_report', { weight: W.after })) return true; }
     return Boolean(tp && showLine(tp.key, { vars: tp.vars, weight: W.after }));
   }
+  let reportSaved = false; // 日報を保存してから、まだホームに戻っていない
+  window.addEventListener('reportsaved', () => { reportSaved = true; });
   window.addEventListener('hashchange', () => { if (location.hash === '#home' || location.hash === '') backHome(); });
   return { show, backHome, load, memoForWake, memoText };
+})();
+
+// ---------- 放置セリフ（D-162。2026-12-14 の依頼 5・Q10 A） ----------
+// ホームで IDLE_MS のあいだ押す・触る・スクロールがなければ、その滞在で1回だけ（home_idle.default。一言の重さ4）。
+// 滞在：ホームを出す（開く・ほかの画面から戻る・裏から戻る）から、ほかの画面へ移る・裏に回すまで。戻ったら新しい滞在。
+// 選択肢が出ているとき・黙っている間は出さない。今の一言のほうが重いとき（記録の返事・明日へのメモ・前日の引き継ぎなど）も入れ替えない（D-161）。
+// タイマーなどほかの動きは止めない（見張るだけ）
+const IdleLine = (() => {
+  const IDLE_MS = 60 * 1000;
+  let timer = null;
+  let done = false; // この滞在で出した
+  const onHome = () => (location.hash === '' || location.hash === '#home') && document.visibilityState === 'visible' && document.body.dataset.state === 'ready';
+  function stop() { clearTimeout(timer); timer = null; }
+  function arm() {
+    stop();
+    if (!done && onHome()) timer = setTimeout(fire, IDLE_MS);
+  }
+  function fire() {
+    timer = null;
+    if (!onHome() || done) return;
+    const blocked = document.querySelector('#view-home .bubble-choices:not([hidden])') || Touch.isMuted() || !canShowLine(LINE_WEIGHT.idle);
+    if (blocked) { arm(); return; } // 今は出さない。もう一度待つ
+    if (showLine('home_idle.default', { weight: LINE_WEIGHT.idle })) done = true; else arm();
+  }
+  function startStay() { done = false; arm(); }
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(type, () => { if (timer) arm(); }, { capture: true, passive: true });
+  document.addEventListener('scroll', () => { if (timer) arm(); }, { capture: true, passive: true });
+  window.addEventListener('hashchange', () => { if (onHome()) startStay(); else stop(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (onHome()) startStay(); } else stop(); });
+  dialogueReady.then(() => startStay());
+  return { IDLE_MS, startStay };
 })();

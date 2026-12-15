@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v52';
+const APP_VERSION = 'phase3-v53';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -368,6 +368,21 @@ function todayPlansLine(now = new Date()) {
   const picked = (plans.length === 1 && pickLine('calendar_today.one')) || pickLine('calendar_today.some');
   return picked ? fillLine(picked.text, { n: plans.length, first }) : '';
 }
+// 記録したときの一言（D-162。2026-12-14 の依頼 6・Q9 A）。起きたは wakeTrigger。食事・入浴は予定との差で分ける：
+// 1時間以上早い → record_done.◯◯_early、1時間以上遅い → ◯◯_late、それ以外（予定がない・文がない）→ 今までの文
+const AGAIN_MS = 10 * 60 * 1000; // 同じ項目をこの間にもう一度記録したら短い確認（record_done.again）
+let lastRecord = { kind: null, at: 0 };
+const DEVIATION_KINDS = ['breakfast', 'lunch', 'dinner', 'bath'];
+function recordTrigger(kind, now = new Date()) {
+  if (kind === 'wake') return wakeTrigger(now);
+  const base = kindOf(kind).trigger;
+  if (!DEVIATION_KINDS.includes(kind)) return base;
+  const planned = plannedMinutes(now)[kind];
+  if (planned === null) return base;
+  const diff = logicalMinutes(now) - planned;
+  const key = diff <= -60 ? `record_done.${kind}_early` : diff >= 60 ? `record_done.${kind}_late` : null;
+  return key && candidates(key) ? key : base;
+}
 // 起きたときの一言は、予定の起床時刻との差で分ける（spec：±15分以内は定刻）
 function wakeTrigger(now) {
   const planned = plannedMinutes(now).wake;
@@ -536,9 +551,12 @@ function recordNow(kind) {
   const now = new Date();
   if (!Records.set(kind, now)) return false;
   if (document.body.classList.contains('from-notification')) endNotificationState(); // 記録に移ったら通知の強調は終える（D-020）
-  // 反応のセリフ。起きたは今日の予定と、まだ出していない明日へのメモ（D-161。朝4〜10時）を添える
-  const wakeExtra = kind === 'wake' ? todayPlansLine(now) + (typeof Scenes !== 'undefined' ? Scenes.memoForWake(now) : '') : '';
-  showLine(kind === 'wake' ? wakeTrigger(now) : kindOf(kind).trigger, { extra: wakeExtra });
+  // 反応のセリフ。起きたは今日の予定と、まだ出していない明日へのメモ（D-161。朝4〜10時）を添える。
+  // 同じ項目を10分以内にもう一度記録したら、短い確認にする（同じ文をくり返さない。D-162）
+  const again = lastRecord.kind === kind && now - lastRecord.at < AGAIN_MS && candidates('record_done.again');
+  lastRecord = { kind, at: now.getTime() };
+  const wakeExtra = kind === 'wake' && !again ? todayPlansLine(now) + (typeof Scenes !== 'undefined' ? Scenes.memoForWake(now) : '') : '';
+  showLine(again ? 'record_done.again' : recordTrigger(kind, now), { extra: wakeExtra });
   if (kind === 'work_end') offerWorkEnd(now);
   applyRecords(now);
   return true;

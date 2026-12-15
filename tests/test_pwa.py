@@ -628,7 +628,8 @@ class PwaTest(unittest.TestCase):
         "touch": ["rapid:連続", "warn:注意", "after_warn:注意後", "stop:打ち切り", "return:再訪", "morning:朝のタッチ", "day:昼のタッチ", "night:夜のタッチ", "head:頭"],
         "hold": ["head:頭の長押し"],
         "first_launch": ["default:初回"],
-        "home": ["tasks_some:{done}つ片づいた。残り{left}", "tasks_all:全部片づいた", "tired_today:疲れた日", "after_tired:疲れた翌日", "after_late:遅寝の翌日"],
+        "home": ["tasks_some:{done}つ片づいた。残り{left}", "tasks_all:全部片づいた", "tired_today:疲れた日", "after_tired:疲れた翌日", "after_late:遅寝の翌日",
+                 "after_report:把握した", "after_tasks_left:昨日のタスク{n}件", "after_concern:気にしていたこと", "after_looking_forward:楽しみの予定", "after_event:昨日の予定"],
         "rare": ["open:レア", "day7:7日目", "day30:30日目", "day100:100日目"],
     }
 
@@ -869,6 +870,91 @@ class PwaTest(unittest.TestCase):
             (resetHomeLine(), showLine('home.tasks_all', { weight: LINE_WEIGHT.normal })),  // 開き直したら何でも
         ]""")
         self.assertEqual(r, [False, True, True, False, True, True])
+
+    def test_record_reaction_by_gap_and_again(self):
+        """記録の返事（D-162・Q9 A）：食事・入浴は予定との差で分ける（1時間以上早い・遅い・それ以外）。
+        同じ項目を10分以内にもう一度記録したら短い確認。押した直後の返事はいつでも出す"""
+        page = self.clock_page(21, 0, init_script=MOOD_NORMAL)  # 入浴の予定 22:30 → 1時間半早い
+        page.evaluate("recordNow('bath')")
+        self.assertIn(page.text_content("#bubble-text"), ["今日は早めに済ませたんだな。"])
+        page.evaluate("recordNow('bath')")  # 10分以内にもう一度
+        self.assertIn(page.text_content("#bubble-text"), ["記録した。", "確かに付けた。"])
+        page = self.clock_page(14, 0, init_script=MOOD_NORMAL)  # 昼食の予定 12:00 → 2時間遅い
+        page.evaluate("recordNow('lunch')")
+        self.assertEqual(page.text_content("#bubble-text"), "昼は食べられたようだな。")
+        page = self.clock_page(12, 20, init_script=MOOD_NORMAL)  # 20分だけ遅い → 今までの文
+        normal = page.evaluate("dialogue.record_done.conditions.find((c) => c.id === 'lunch').lines")
+        page.evaluate("recordNow('lunch')")
+        self.assertIn(page.text_content("#bubble-text"), normal)
+        self.assertEqual(page.evaluate("recordTrigger('brush', new Date(2026, 10, 9, 20, 0))"), "record_done.brush")  # 歯磨きは分けない
+
+    def test_after_report_line_when_back_home(self):
+        """日報を保存してホームに戻ったら1回だけ「今日のことは把握した」（重さ2）"""
+        page = self.scene_page(21, 0, init=MOOD_NORMAL)
+        page.evaluate("location.hash = '#report'")
+        page.fill("#report-log", "資料をまとめた")
+        page.click("#report-save")
+        page.evaluate("location.hash = '#home'")
+        self.assertEqual(self.bubble(page), "把握した")
+        page.evaluate("location.hash = '#tasks'")
+        page.evaluate("location.hash = '#home'")
+        self.assertEqual(self.bubble(page), "把握した")  # 2回目は出さない（変えない）
+        self.assertEqual(page.evaluate("Scenes.backHome()"), False)
+
+    def test_scene_carry_over_from_yesterday(self):
+        """前日の引き継ぎ（D-162・Q11 A）：前日が期限のタスクが残っている・気になったことに何か書いた・「楽しみ」と今日の予定・昨日の時刻のある予定。
+        1日1回で、同じ場面は2日続けて出さない"""
+        tasks = [{"id": "a", "title": "見積もり", "due": "2026-11-08", "done": False, "createdAt": 1}]
+        reports = {"2026-11-08": {"mood": "normal", "concern": "締め切りが不安", "log": "明日の映画が楽しみ", "savedAt": 1}}
+        events = [{"title": "歯医者", "start": int(datetime(2026, 11, 8, 10, 0).timestamp() * 1000), "end": int(datetime(2026, 11, 8, 11, 0).timestamp() * 1000), "allDay": False},
+                  {"title": "映画", "start": int(datetime(2026, 11, 9, 18, 0).timestamp() * 1000), "end": int(datetime(2026, 11, 9, 20, 0).timestamp() * 1000), "allDay": False}]
+        init = ("localStorage.setItem('db.tasks', %s); localStorage.setItem('db.reports', %s); localStorage.setItem('db.calendar', %s);"
+                % (json.dumps(json.dumps(tasks)), json.dumps(json.dumps(reports)), json.dumps(json.dumps({"fetchedAt": 1, "events": events}))))
+        page = self.scene_page(8, 0, init=init)
+        opens = [self.bubble(page)]
+        for _ in range(4):
+            page.reload()
+            page.wait_for_function("dialogue !== null")
+            page.wait_for_timeout(150)
+            opens.append(self.bubble(page))
+        self.assertEqual(opens[:4], ["昨日のタスク1件", "気にしていたこと", "楽しみの予定", "昨日の予定"])
+        self.assertNotIn(opens[4], opens[:4])
+        self.assertNotIn("締め切り", "".join(opens))  # 中身は読み上げない
+        # 次の日：同じ場面は2日続けて出さない（前の日に出したものは飛ばす）
+        shown = json.loads(page.evaluate("localStorage.getItem('db.scenes')"))["shown"]
+        self.assertEqual(shown["home.after_concern"], "2026-11-09")
+        reports2 = {"2026-11-09": {"mood": "normal", "concern": "まだ不安", "savedAt": 1}}
+        init2 = ("localStorage.setItem('db.reports', %s); localStorage.setItem('db.scenes', %s);"
+                 % (json.dumps(json.dumps(reports2)), json.dumps(json.dumps({"first": "2026-11-01", "since": "2026-11-01", "shown": shown}))))
+        page = self.scene_page(8, 0, init=init2, day=10)
+        self.assertNotEqual(self.bubble(page), "気にしていたこと")
+
+    def test_idle_line_once_per_stay(self):
+        """放置セリフ（D-162・Q10 A）：ホームで60秒触らなければ1回だけ。触ると数え直す。ほかの画面に移って戻ったら新しい滞在。
+        重い一言（記録の返事など）は入れ替えない"""
+        page = self.clock_page(14, 0, init_script=MOOD_NORMAL)
+        idle = page.evaluate("dialogue.home_idle.conditions[0].lines")
+        page.evaluate("resetHomeLine(); showLine('idle_greeting.day', { weight: LINE_WEIGHT.normal }); IdleLine.startStay()")
+        page.clock.run_for(40_000)
+        page.mouse.click(5, 300)  # 触ったら数え直す
+        page.clock.run_for(40_000)
+        self.assertNotIn(page.text_content("#bubble-text"), idle)
+        page.clock.run_for(25_000)
+        self.assertIn(page.text_content("#bubble-text"), idle)
+        page.evaluate("resetHomeLine(); showLine('idle_greeting.day', { weight: LINE_WEIGHT.normal })")
+        page.clock.run_for(120_000)  # 同じ滞在では2回目を出さない
+        self.assertNotIn(page.text_content("#bubble-text"), idle)
+        page.evaluate("location.hash = '#tasks'")
+        page.evaluate("location.hash = '#home'")
+        page.evaluate("resetHomeLine(); showLine('idle_greeting.day', { weight: LINE_WEIGHT.normal })")
+        page.clock.run_for(61_000)  # 戻ったら新しい滞在
+        self.assertIn(page.text_content("#bubble-text"), idle)
+        # 記録の返事（重さ2）は放置セリフ（4）で入れ替えない
+        page.evaluate("location.hash = '#tasks'"); page.evaluate("location.hash = '#home'")
+        page.evaluate("recordNow('brush')")
+        reply = page.text_content("#bubble-text")
+        page.clock.run_for(120_000)
+        self.assertEqual(page.text_content("#bubble-text"), reply)
 
     def test_scene_rare_once_a_day(self):
         """レア：開いたときに低い確率で、1日1回まで"""
@@ -3565,7 +3651,7 @@ class PwaTest(unittest.TestCase):
         page.click(row % "breakfast" + " button:text-is('なしをやめる')")
         page.click("#records-sheet-close")
         self.assertEqual(self.docked(page), ["wake", "breakfast", "work_start"])
-        self.assertEqual(page.text_content("#bubble-text"), "上がったか。体を冷やすなよ。")  # 一覧から記録してもセリフで応える
+        self.assertEqual(page.text_content("#bubble-text"), "今日は早めに済ませたんだな。")  # 一覧から記録してもセリフで応える（8時は入浴の予定より1時間以上早い。D-162）
 
     def test_records_sheet_fits_and_touch_sizes(self):
         page = self.clock_page(8, 0, size=(375, 667), safe=(20, 0))

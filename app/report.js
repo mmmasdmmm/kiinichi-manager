@@ -191,6 +191,7 @@ const Report = (() => {
       return;
     }
     Sound.play('decide'); // 初めての保存も更新も決定ボタン（D-146）
+    window.dispatchEvent(new Event('reportsaved')); // ホームに戻ったときの一言（D-162。touch.js の Scenes）
     Store.remove(DRAFT_KEY);
     $('report-status').textContent = `保存済み（${hm(now)}）`;
     $('report-status').className = 'status ok';

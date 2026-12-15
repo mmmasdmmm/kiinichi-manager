@@ -35,7 +35,8 @@ class DialogueTest(unittest.TestCase):
         ids = lambda t: [c["id"] for c in data[t]["conditions"]]
         self.assertEqual(ids("touch"), ["rapid", "warn", "after_warn", "stop", "return", "morning", "day", "evening", "night", "head", "face", "neck", "hand", "body", "foot"])
         self.assertEqual(ids("hold"), ["head", "face", "neck", "hand", "body", "foot"])
-        self.assertEqual(ids("home"), ["tasks_some", "tasks_all", "tired_today", "after_tired", "after_late"])
+        self.assertEqual(ids("home"), ["tasks_some", "tasks_all", "tired_today", "after_tired", "after_late",
+                                       "after_report", "after_tasks_left", "after_concern", "after_looking_forward", "after_event"])  # 後ろの5つは D-162
         self.assertEqual(ids("rare"), ["open", "day7", "day30", "day100"])
         self.assertEqual(ids("first_launch"), ["default"])
         text = json.dumps(data, ensure_ascii=False)
