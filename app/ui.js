@@ -20,20 +20,24 @@ function confirmDialog(message, okLabel = '削除する', danger = true) {
 document.getElementById('confirm').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
 // くり返しの予定を直す・消すときの範囲（D-166 ③）。'one'（この回だけ）・'after'（これ以降すべて）・null（やめる）。
-// one を false にすると「この回だけ」を出さない（くり返しの曜日を変えたとき）。danger は消すとき（注意の色）。「やめる」に最初のフォーカス
-function scopeDialog(message, { one = true, danger = false, okLabel = '保存' } = {}) {
-  const dlg = document.getElementById('event-scope');
-  document.getElementById('event-scope-text').textContent = message;
-  const btnOne = document.getElementById('event-scope-one'), btnAfter = document.getElementById('event-scope-after');
-  btnOne.hidden = !one;
-  btnOne.textContent = `この回だけ${okLabel}`;
-  btnAfter.textContent = `これ以降すべて${okLabel}`;
-  for (const b of [btnOne, btnAfter]) b.classList.toggle('danger', danger);
+// 下から出る画面に、2つの選び方を「何が変わるか」の説明つきの行で出す（D-168）。one に null を渡すと「この回だけ」を出さない（くり返しの曜日を変えたとき）。
+// danger は消すとき（選び方の名前を注意の色に）。「やめる」に最初のフォーカス
+function scopeDialog({ title, name, one = null, after, note = '', danger = false }) {
+  const $ = (id) => document.getElementById(id);
+  const dlg = $('event-scope');
+  $('event-scope-title').textContent = title;
+  $('event-scope-text').textContent = name;
+  $('event-scope-note').textContent = note;
+  $('event-scope-note').hidden = !note;
+  $('event-scope-one').hidden = !one;
+  $('event-scope-one-sub').textContent = one || '';
+  $('event-scope-after-sub').textContent = after;
+  for (const b of [$('event-scope-one'), $('event-scope-after')]) b.classList.toggle('danger', danger);
   return new Promise((resolve) => {
     dlg.returnValue = '';
     dlg.addEventListener('close', () => resolve(['one', 'after'].includes(dlg.returnValue) ? dlg.returnValue : null), { once: true });
     dlg.showModal();
-    document.getElementById('event-scope-cancel').focus();
+    $('event-scope-cancel').focus();
   });
 }
 document.getElementById('event-scope').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });

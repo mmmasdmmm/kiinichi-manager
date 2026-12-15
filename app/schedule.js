@@ -31,6 +31,15 @@ const Schedule = (() => {
     const time = document.createElement('span');
     time.className = 'schedule-time' + (ev.allDay ? ' allday' : '');
     time.textContent = ev.allDay ? '終日' : hm(ev.at);
+    let when = time;
+    if (ev.ref && !ev.allDay && ev.ref.endHm) { // 予定は始まりの下に終わりの時刻を小さく（D-168）
+      when = document.createElement('span');
+      when.className = 'schedule-when';
+      const end = document.createElement('small');
+      end.className = 'schedule-end';
+      end.textContent = `〜${ev.ref.endHm}`;
+      when.append(time, end);
+    }
     const title = document.createElement('span');
     title.className = 'schedule-title';
     title.textContent = ev.title;
@@ -40,16 +49,28 @@ const Schedule = (() => {
       note.textContent = `（予定 ${ev.plan}）`;
       title.append(note);
     }
-    if (ev.ref) { // 予定のくり返しとメモ（D-165 ③・D-166 ⑥）。名前の下に小さく
-      const sub = [Calendar.repeatText(ev.ref.repeat), ev.ref.memo].filter(Boolean).join(' ・ ');
-      if (sub) {
+    if (ev.ref) { // 予定のくり返しとメモ（D-165 ③・D-166 ⑥）。名前の下に小さく。くり返しは印つき（D-168）
+      const every = Calendar.repeatText(ev.ref.repeat);
+      if (every || ev.ref.memo) {
         const small = document.createElement('small');
         small.className = 'event-sub';
-        small.textContent = sub;
+        if (every) {
+          const rep = document.createElement('span');
+          rep.className = 'event-repeat-mark';
+          rep.innerHTML = REPEAT_ICON;
+          rep.append(every);
+          small.append(rep);
+        }
+        if (ev.ref.memo) {
+          const memo = document.createElement('span');
+          memo.className = 'event-memo';
+          memo.textContent = ev.ref.memo;
+          small.append(memo);
+        }
         title.append(small);
       }
     }
-    li.append(time, title);
+    li.append(when, title);
     if (ev.kind === 'routine' && ev.day) routineRow(li, ev);
     if (past) { // 色だけで伝えない（V3-07）
       const done = document.createElement('span');
@@ -63,16 +84,25 @@ const Schedule = (() => {
       rest.textContent = `次 ・ ${restText(ev.at - now)}`;
       li.append(rest);
     }
-    if (ev.ref && ev.ref.editable) { // 予定は鉛筆から直す・消す（D-054）
-      const edit = document.createElement('button');
-      edit.type = 'button';
-      edit.className = 'event-edit';
-      edit.setAttribute('aria-label', `「${ev.title}」を直す`);
-      edit.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>';
-      edit.addEventListener('click', () => openForm(ev.ref));
-      li.append(edit);
-    }
+    if (ev.ref && ev.ref.editable) eventRow(li, ev); // 予定は行のどこを押しても直す・消す画面が開く（D-054・D-168）
     return li;
+  }
+  // 予定の行：行全体が「直す」のボタン。右に「›」（鉛筆はやめた。D-168）
+  const REPEAT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/></svg>';
+  function eventRow(li, ev) {
+    li.classList.add('event-row');
+    li.tabIndex = 0;
+    li.setAttribute('role', 'button');
+    const when = ev.allDay ? '終日' : `${hm(ev.at)}〜${ev.ref.endHm}`;
+    li.setAttribute('aria-label', `${ev.title} ${when}${ev.ref.repeat.length ? `（${Calendar.repeatText(ev.ref.repeat)}）` : ''}。直す`);
+    const go = document.createElement('span');
+    go.className = 'row-go';
+    go.setAttribute('aria-hidden', 'true');
+    go.textContent = '›';
+    li.append(go);
+    const open = () => openForm(ev.ref);
+    li.addEventListener('click', open);
+    li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
   }
   // 生活の時刻の行は、押すとその日だけ変えられる（D-060 ⑭）。鉛筆は押せることを示す印（行のどこを押してもよい）
   function routineRow(li, ev) {
@@ -837,11 +867,7 @@ const Schedule = (() => {
       const date = dateStr(day);
       if (kind === 'event') { // 予定は「予定を足す」のフォームへ（名前・くり返し・メモを入れる）
         dlg.close();
-        openForm();
-        $('event-date').value = date;
-        $('event-end-date').value = date;
-        $('event-start').value = start;
-        $('event-end').value = end;
+        openForm(null, { date, start, end });
         return;
       }
       let title = BLOCK_KINDS[kind];
@@ -864,17 +890,26 @@ const Schedule = (() => {
     return { open };
   })();
 
-  // ---------- 予定を足す・直す・消す（D-054。アプリの中の予定：D-164〜D-167） ----------
+  // ---------- 予定を足す・直す・消す（D-054。アプリの中の予定：D-164〜D-167）。下から出る画面で開く（D-168） ----------
   let editing = null; // 直している予定（Calendar の ref）。足すときは null
   let allDay = false;
+  const sheet = $('event-sheet');
   const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
   const daysBetween = (a, b) => Math.round((parseDay(b) - parseDay(a)) / 86400000);
   const toast = makeToast($('schedule-toast'));
-  // くり返しの曜日（D-166）。タスクのくり返しと同じ帯。くり返す終日の予定は1日だけなので、終わりの日の欄を隠す
+  // 日付の欄の見た目：「2026/12/15(火)」。今日なら右に小さく「今日」（D-168）
+  function fullDate(key) { const d = parseDay(key); return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}(${WEEKDAYS[d.getDay()]})`; }
+  function drawDates() {
+    const start = $('event-date').value, end = $('event-end-date').value;
+    $('event-date-text').textContent = isDay(start) ? fullDate(start) : '日付を選ぶ';
+    $('event-date-today').hidden = start !== dateStr(new Date());
+    $('event-end-date-text').textContent = isDay(end) ? fullDate(end) : '日付を選ぶ';
+  }
+  // くり返しの曜日（D-166）。タスクのくり返しと同じ帯。見出しの右に今の選び方。くり返す終日の予定は1日だけなので、終わりの日の欄を隠す
   let repeat = [];
   function drawRepeat() {
     for (const b of document.querySelectorAll('#event-repeat [data-day]')) b.setAttribute('aria-pressed', String(repeat.includes(Number(b.dataset.day))));
-    $('event-repeat-hint').hidden = repeat.length === 0;
+    $('event-repeat-now').textContent = Calendar.repeatText(repeat);
     $('event-days').hidden = !allDay || repeat.length > 0;
   }
   function setRepeat(days) { repeat = [...(days || [])].sort(); drawRepeat(); }
@@ -894,6 +929,7 @@ const Schedule = (() => {
     const start = $('event-date').value;
     if (on && isDay(start) && (!isDay($('event-end-date').value) || $('event-end-date').value < start)) $('event-end-date').value = start;
     drawRepeat();
+    drawDates();
   }
   // 始まりの日を動かしたら、終わりの日も同じ日数だけ動かす（期間の長さを保つ）
   let shownStart = '';
@@ -902,12 +938,45 @@ const Schedule = (() => {
     const end = $('event-end-date').value;
     if (isDay(start) && isDay(shownStart) && isDay(end)) $('event-end-date').value = dateStr(addDays(parseDay(end), daysBetween(shownStart, start)));
     if (isDay(start)) shownStart = start;
+    drawDates();
   }
   // iPhone は選んでいる途中に input、閉じたときに change が来る。両方で呼んでも、2回目は動かす日数が 0 になる
   $('event-date').addEventListener('input', followStart);
   $('event-date').addEventListener('change', followStart);
-  function openForm(ref = null) {
-    Sound.play('open'); // 画面・欄を開ける（D-145）
+  $('event-end-date').addEventListener('input', drawDates);
+  $('event-end-date').addEventListener('change', drawDates);
+  // 時間の長さ（D-168）：初めは1時間。始まりを変えると、終わりも同じ長さのまま動く。終わりを自分で直したら、その長さを保つ。
+  // 終わりが始まりより前（同じ時刻は除く）なら次の日に終わる（D-165。データは今までと同じ start・end）
+  const toMin = (v) => (/^\d{2}:\d{2}$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : null);
+  const fromMin = (m) => { const n = ((m % 1440) + 1440) % 1440; return `${pad(Math.floor(n / 60))}:${pad(n % 60)}`; };
+  let length = 60; // 分
+  function lengthNow() {
+    const s = toMin($('event-start').value), e = toMin($('event-end').value);
+    return s === null || e === null ? null : (e - s + 1440) % 1440;
+  }
+  function drawLength() {
+    const n = lengthNow();
+    const end = $('event-end').value;
+    $('event-dur').textContent = n === null ? '' : n === 0 ? '始まりと終わりが同じ時刻です'
+      : `${durText(n * 60000)}${toMin(end) < toMin($('event-start').value) ? `・次の日の ${end} まで` : ''}（始まりを変えると、終わりも同じ長さで動く）`;
+  }
+  function followTime() {
+    const s = toMin($('event-start').value);
+    if (s !== null && length > 0) $('event-end').value = fromMin(s + length);
+    drawLength();
+  }
+  function keepLength() {
+    const n = lengthNow();
+    if (n) length = n;
+    drawLength();
+  }
+  $('event-start').addEventListener('input', followTime);
+  $('event-start').addEventListener('change', followTime);
+  $('event-end').addEventListener('input', keepLength);
+  $('event-end').addEventListener('change', keepLength);
+  // 開く。ref は直す予定（足すときは null）。at は輪で選んだ日と時刻（{ date, start, end }）。足すときの日付は初めは今日（D-168）
+  function openForm(ref = null, at = null) {
+    Sound.play('open'); // 下から出る画面を開ける（D-145）
     editing = ref;
     const now = new Date();
     $('event-form-title').textContent = ref ? '予定を直す' : '予定を足す';
@@ -924,28 +993,28 @@ const Schedule = (() => {
       setRepeat(ref.repeat);
       setAllDay(ref.allDay);
     } else {
-      const day = mode === 'month' && selected ? selected : mode === 'day' && dayShown ? dayShown : now;
+      const day = at ? at.date : dateStr(now);
       const h = Math.min(22, now.getHours() + 1);
       $('event-title').value = '';
       $('event-memo').value = '';
-      $('event-date').value = dateStr(day);
-      $('event-end-date').value = dateStr(day);
-      $('event-start').value = `${pad(h)}:00`;
-      $('event-end').value = `${pad(h + 1)}:00`;
+      $('event-date').value = day;
+      $('event-end-date').value = day;
+      $('event-start').value = at ? at.start : `${pad(h)}:00`;
+      $('event-end').value = at ? at.end : `${pad(h + 1)}:00`;
       setRepeat([]);
       setAllDay(false);
     }
+    length = lengthNow() || 60; // 終日の予定を直して時刻を入れるときも1時間から
+    drawLength();
     shownStart = $('event-date').value;
-    $('event-add-open').hidden = true;
-    $('event-form').hidden = false;
+    drawDates();
+    sheet.showModal();
+    sheet.scrollTop = 0;
     $('event-title').focus();
-    $('event-form').scrollIntoView({ block: 'end' });
   }
-  function closeForm() {
-    editing = null;
-    $('event-form').hidden = true;
-    $('event-add-open').hidden = false;
-  }
+  function closeForm() { if (sheet.open) sheet.close(); }
+  sheet.addEventListener('close', () => { editing = null; });
+  sheet.addEventListener('click', (e) => { if (e.target === e.currentTarget) { Sound.play('close'); closeForm(); } }); // 枠の外を押すと「やめる」と同じ
   // 入力から予定の中身を作る（確かめるのは Calendar.add・update。だめなら理由の文で例外）
   function formData() {
     return { title: $('event-title').value, memo: $('event-memo').value, allDay, date: $('event-date').value,
@@ -956,6 +1025,11 @@ const Schedule = (() => {
     $('event-form-status').className = 'status ng';
     $('event-form-status').textContent = message;
     if (message === SAVE_FAILED) Sound.play('open'); // 保存・削除できなかった（R8。入力の誤りでは鳴らさない）
+  }
+  // くり返しの予定の範囲を選ぶ画面の文（D-168）：その回の日付と、何が変わるか
+  function scopeTexts(target, s) {
+    const d = labelShort(parseDay(target.date));
+    return { d, every: Calendar.repeatText(s.days), name: `「${target.title}」（${Calendar.repeatText(s.days)}）` };
   }
   $('event-add-open').addEventListener('click', () => openForm());
   $('event-cancel').addEventListener('click', closeForm);
@@ -968,8 +1042,12 @@ const Schedule = (() => {
     const s = target ? Calendar.seriesOf(target) : null;
     if (s) { // くり返しの予定：この回だけ／これ以降すべて（曜日を変えたときは、これ以降すべてだけ。D-166 ③）
       const changed = !sameDays(data.repeat, s.days);
-      scope = await scopeDialog(changed ? `「${target.title}」のくり返しを、この回から変えます。` : `「${target.title}」はくり返しの予定です。どれを直しますか？`,
-        { one: !changed, okLabel: '保存' });
+      const { d, every, name } = scopeTexts(target, s);
+      const nextEvery = Calendar.repeatText(data.repeat);
+      scope = await scopeDialog(changed
+        ? { title: 'くり返しの予定を直す', name, note: '曜日を変えるときは、この回から先をまとめて変えます',
+          after: nextEvery ? `${d} から先を、${nextEvery}にします` : `${d} から先のくり返しをやめて、この回だけにします` }
+        : { title: 'くり返しの予定を直す', name, one: `${d} の${target.title}だけを直します`, after: `${d} から先の、${every}の${target.title}を直します` });
       if (!scope) return;
     }
     let out;
@@ -992,8 +1070,11 @@ const Schedule = (() => {
     if (!editing) return;
     const target = editing;
     let scope = 'one';
-    if (Calendar.seriesOf(target)) {
-      scope = await scopeDialog(`「${target.title}」はくり返しの予定です。どれを消しますか？`, { danger: true, okLabel: '削除' });
+    const s = Calendar.seriesOf(target);
+    if (s) {
+      const { d, every, name } = scopeTexts(target, s);
+      scope = await scopeDialog({ title: 'くり返しの予定を消す', name, danger: true,
+        one: `${d} の${target.title}だけを消します`, after: `${d} から先の、${every}の${target.title}を消します` });
       if (!scope) return;
     } else if (!(await confirmDialog(`「${target.title}」を消しますか？`))) return;
     const snap = Calendar.snapshot();

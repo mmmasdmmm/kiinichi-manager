@@ -4878,7 +4878,7 @@ class PwaTest(unittest.TestCase):
         """足す・直す（終日にする）・消す。消すときは確かめ、消したあと5秒は取り消せる（D-165 ⑥）"""
         page = self.schedule_page(hour=10)
         page.click("#event-add-open")
-        self.assertEqual(page.evaluate(self.GOLD_FILLS.replace("#view-timer", "#view-schedule")), ["event-save"])  # 金の塗りは「保存」だけ
+        self.assertEqual(page.evaluate(self.GOLD_FILLS.replace("#view-timer *", "#view-schedule *, #event-sheet *")), ["event-save"])  # 金の塗りは「保存」だけ（下から出る画面を含む）
         self.assertEqual([page.input_value("#event-date"), page.input_value("#event-start"), page.input_value("#event-end")], ["2026-11-09", "11:00", "12:00"])
         page.click("#event-save")
         self.assertIn("名前", page.text_content("#event-form-status"))
@@ -4894,7 +4894,7 @@ class PwaTest(unittest.TestCase):
         self.assertIn(["17:30", "歯医者"], [r[:2] for r in self.schedule_rows(page, "2026-11-09")])
         first = self.stored_events(page)[0]
         # 直す：終日にする（id はそのまま）
-        page.click("#schedule-days .schedule-day[data-date='2026-11-09'] .event-edit")
+        page.click("#schedule-days .schedule-day[data-date='2026-11-09'] .event-row")
         self.assertEqual(page.text_content("#event-form-title"), "予定を直す")
         self.assertEqual(page.input_value("#event-title"), "歯医者")
         page.click("#event-allday")
@@ -4907,7 +4907,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual([r[:2] for r in self.schedule_rows(page, "2026-11-10")][0], ["終日", "歯医者"])
         # 消す：確認してから。取り消すと戻る
         self.show_day(page, "2026-11-10")
-        page.click("#schedule-days .schedule-day[data-date='2026-11-10'] .event-edit")
+        page.click("#schedule-days .schedule-day[data-date='2026-11-10'] .event-row")
         page.click("#event-delete")
         self.assertIn("消しますか", page.text_content("#confirm-text"))
         page.click("#confirm-cancel")
@@ -4923,7 +4923,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual([e["id"] for e in self.stored_events(page)], [first["id"]])
         self.assertIn("歯医者", page.text_content("#schedule-days"))
         # もう一度消して、5秒たつと取り消せない
-        page.click("#schedule-days .schedule-day[data-date='2026-11-10'] .event-edit")
+        page.click("#schedule-days .schedule-day[data-date='2026-11-10'] .event-row")
         page.click("#event-delete")
         page.click("#confirm-ok")
         page.wait_for_selector("#schedule-toast:not([hidden])", timeout=3_000)
@@ -4953,7 +4953,7 @@ class PwaTest(unittest.TestCase):
         self.assertNotIn(["終日", "帰省"], [r[:2] for r in self.schedule_rows(page, "2026-11-14")])
         # 直す：終わりの日が戻り、始まりを1日後ろにすると期間ごと動く
         self.show_day(page, "2026-11-12")
-        page.click("#schedule-days .schedule-day[data-date='2026-11-12'] .event-edit")
+        page.click("#schedule-days .schedule-day[data-date='2026-11-12'] .event-row")
         self.assertEqual([page.input_value("#event-date"), page.input_value("#event-end-date")], ["2026-11-11", "2026-11-13"])
         page.fill("#event-date", "2026-11-12")
         self.assertEqual(page.input_value("#event-end-date"), "2026-11-14")
@@ -4964,7 +4964,7 @@ class PwaTest(unittest.TestCase):
         page.click("#event-add-open")
         page.fill("#event-title", "合宿")
         page.click("#event-allday")
-        page.fill("#event-date", "2026-11-09")  # 足すときの日は「1日」で見ている日（11/12）なので、始まりを決めておく
+        self.assertEqual(page.input_value("#event-date"), "2026-11-09")  # 足すときの日は、見ている日（11/12）でなく今日（D-168）
         page.fill("#event-end-date", "2026-11-08")
         page.click("#event-save")
         self.assertIn("始まりの日と同じか後", page.text_content("#event-form-status"))
@@ -5005,12 +5005,15 @@ class PwaTest(unittest.TestCase):
         self.assertIn("毎週 月・水", page.text_content("#schedule-days .schedule-day[data-date='2026-11-09'] .event-sub"))
         # この回だけ直す
         self.show_day(page, "2026-11-11")
-        page.click("#schedule-days .schedule-day[data-date='2026-11-11'] .event-edit")
+        page.click("#schedule-days .schedule-day[data-date='2026-11-11'] .event-row")
         page.fill("#event-title", "英会話（休講）")
         page.click("#event-save")
         page.wait_for_selector("#event-scope[open]", timeout=3_000)
         self.assertTrue(page.is_visible("#event-scope-one"))
-        self.assertEqual(page.text_content("#event-scope-one"), "この回だけ保存")
+        self.assertEqual(page.text_content("#event-scope-title"), "くり返しの予定を直す")
+        self.assertEqual(page.text_content("#event-scope-text"), "「英会話」（毎週 月・水）")
+        self.assertEqual(page.text_content("#event-scope-one"), "この回だけ11/11(水) の英会話だけを直します")  # 何が変わるかを添える（D-168）
+        self.assertEqual(page.text_content("#event-scope-after-sub"), "11/11(水) から先の、毎週 月・水の英会話を直します")
         page.click("#event-scope-cancel")  # やめると何も変えない
         self.assertTrue(page.is_visible("#event-form"))
         self.assertEqual(len([e for e in self.stored_events(page) if e["title"] == "英会話"]), 24)
@@ -5020,11 +5023,13 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(sorted(e["date"] for e in self.stored_events(page) if e["title"] != "英会話"), ["2026-11-11"])
         # 曜日を変える：これ以降すべてだけ。前の回はくり返しから外れて残る
         self.show_day(page, "2026-11-16")
-        page.click("#schedule-days .schedule-day[data-date='2026-11-16'] .event-edit")
+        page.click("#schedule-days .schedule-day[data-date='2026-11-16'] .event-row")
         page.click("#event-repeat [data-day='3']")  # 水を外す
         page.click("#event-save")
         page.wait_for_selector("#event-scope[open]", timeout=3_000)
         self.assertTrue(page.is_hidden("#event-scope-one"))
+        self.assertEqual(page.text_content("#event-scope-after-sub"), "11/16(月) から先を、毎週 月にします")
+        self.assertTrue(page.is_visible("#event-scope-note"))
         page.click("#event-scope-after")
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
         ev = self.stored_events(page)
@@ -5036,10 +5041,11 @@ class PwaTest(unittest.TestCase):
         # これ以降すべて消す → 取り消すと戻る
         before = page.evaluate("localStorage.getItem('db.events')")
         self.show_day(page, "2026-11-23")
-        page.click("#schedule-days .schedule-day[data-date='2026-11-23'] .event-edit")
+        page.click("#schedule-days .schedule-day[data-date='2026-11-23'] .event-row")
         page.click("#event-delete")
         page.wait_for_selector("#event-scope[open]", timeout=3_000)
-        self.assertEqual(page.text_content("#event-scope-after"), "これ以降すべて削除")
+        self.assertEqual(page.text_content("#event-scope-title"), "くり返しの予定を消す")
+        self.assertEqual(page.text_content("#event-scope-after-sub"), "11/23(月) から先の、毎週 月の英会話を消します")
         page.click("#event-scope-after")
         page.wait_for_selector("#schedule-toast:not([hidden])", timeout=3_000)
         self.assertIn("この回から消しました", page.text_content("#schedule-toast"))
@@ -5076,6 +5082,59 @@ class PwaTest(unittest.TestCase):
         page.clock.run_for(61_000)
         page.wait_for_function("JSON.parse(localStorage.getItem('db.eventSeries'))[0].through === '2027-02-28'", timeout=3_000)
         self.assertEqual(sorted(e["date"] for e in self.stored_events(page) if e["seriesId"] == "s1")[-1], "2027-02-22")
+
+    def test_event_sheet_layout(self):
+        """予定を足す・直すは下から出る画面（D-168）。輪と一覧は動かない。日付は1つの欄（初めは今日・「2026/11/09(月)」）。
+        始まり → 終わりを1行に、初めは1時間で、始まりを変えると終わりも同じ長さで動く。SE でも「保存」が見える。一覧は行を押して直す"""
+        page = self.schedule_page(hour=10, size=(375, 667))
+        page.click("#day-next")  # 11/10 を見ていても、足すときの日は今日
+        y = page.eval_on_selector(".schedule-bar", "e => e.getBoundingClientRect().top")
+        page.click("#event-add-open")
+        self.assertTrue(page.evaluate("document.getElementById('event-sheet').open"))
+        self.assertEqual(page.eval_on_selector(".schedule-bar", "e => e.getBoundingClientRect().top"), y)  # ページは押し下げない
+        self.assertEqual(page.input_value("#event-date"), "2026-11-09")
+        self.assertEqual(page.text_content("#event-date-text"), "2026/11/09(月)")
+        self.assertTrue(page.is_visible("#event-date-today"))
+        self.assertEqual([page.input_value("#event-start"), page.input_value("#event-end")], ["11:00", "12:00"])
+        self.assertIn("1時間", page.text_content("#event-dur"))
+        page.fill("#event-start", "19:00")
+        self.assertEqual(page.input_value("#event-end"), "20:00")  # 同じ長さで動く
+        page.fill("#event-end", "20:30")
+        self.assertIn("1時間30分", page.text_content("#event-dur"))
+        page.fill("#event-start", "23:00")
+        self.assertEqual(page.input_value("#event-end"), "00:30")  # 自分で直した長さを保つ。次の日にまたぐ
+        self.assertIn("次の日の 00:30 まで", page.text_content("#event-dur"))
+        page.fill("#event-date", "2026-11-12")
+        self.assertEqual(page.text_content("#event-date-text"), "2026/11/12(木)")
+        self.assertTrue(page.is_hidden("#event-date-today"))
+        page.click("#event-repeat [data-day='4']")
+        self.assertEqual(page.text_content("#event-repeat-now"), "毎週 木")
+        # SE：中だけスクロールし、「やめる」「保存」はいつも画面の中
+        inside = """() => { const v = innerHeight; return ['event-cancel', 'event-save'].every((id) => {
+          const r = document.getElementById(id).getBoundingClientRect(); return r.top >= 0 && r.bottom <= v; }); }"""
+        self.assertTrue(page.evaluate(inside))
+        page.evaluate("document.getElementById('event-sheet').scrollTop = 0")
+        self.assertTrue(page.evaluate(inside))
+        page.click("#event-repeat [data-day='4']")
+        page.fill("#event-title", "夜の電話")
+        page.fill("#event-start", "18:00")
+        page.click("#event-save")
+        page.wait_for_selector("#event-sheet", state="hidden", timeout=3_000)
+        self.assertEqual([(e["date"], e["start"], e["end"]) for e in self.stored_events(page)], [("2026-11-12", "18:00", "19:30")])
+        # 一覧：鉛筆はなく、行全体を押すと直す画面。始まりの下に終わりの時刻、右に「›」
+        self.show_day(page, "2026-11-12")
+        row = "#schedule-days .schedule-day[data-date='2026-11-12'] .event-row"
+        self.assertEqual(page.query_selector_all("#view-schedule .event-edit"), [])
+        self.assertEqual([page.text_content(row + " .schedule-time"), page.text_content(row + " .schedule-end"), page.text_content(row + " .row-go")], ["18:00", "〜19:30", "›"])
+        self.assertEqual(page.get_attribute(row, "role"), "button")
+        page.click(row + " .schedule-title")
+        self.assertEqual(page.text_content("#event-form-title"), "予定を直す")
+        self.assertEqual(page.input_value("#event-title"), "夜の電話")
+        page.click("#event-cancel")
+        page.wait_for_selector("#event-sheet", state="hidden", timeout=3_000)
+        page.focus(row)
+        page.keyboard.press("Enter")  # キーボードでも開く
+        self.assertTrue(page.is_visible("#event-sheet"))
 
     def test_event_save_failure_keeps_form(self):
         """保存できなかったら（容量がいっぱいなど）、知らせて入力を残す"""
@@ -5703,7 +5762,7 @@ class PwaTest(unittest.TestCase):
         page.click("#event-save")
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
         self.wait_played(page, 2)
-        page.click("#schedule-days .schedule-day[data-date='2026-11-09'] .event-edit")
+        page.click("#schedule-days .schedule-day[data-date='2026-11-09'] .event-row")
         page.fill("#event-title", "歯医者（検診）")
         page.wait_for_timeout(100)
         page.click("#event-save")
@@ -5711,7 +5770,7 @@ class PwaTest(unittest.TestCase):
         self.wait_played(page, 4)
         self.assertEqual([e["title"] for e in json.loads(page.evaluate("localStorage.getItem('db.events')"))], ["歯医者（検診）"])
         self.assertEqual(page.evaluate("Sound.history.slice()"), ["open", "decide", "open", "open"])  # 開ける → 足した（決定。D-146）→ 開ける → 直した
-        page.click("#schedule-days .schedule-day[data-date='2026-11-09'] .event-edit")
+        page.click("#schedule-days .schedule-day[data-date='2026-11-09'] .event-row")
         page.wait_for_timeout(100)  # 同じ音は 80ms あけないと鳴らさない（S-07）
         page.click("#event-delete")
         page.click("#confirm-ok")

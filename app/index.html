@@ -165,52 +165,9 @@
         <p id="schedule-say-line" class="line" role="status">…</p>
       </section>
 
-      <!-- 予定を足す・直す・消す（D-054。アプリの中の予定：D-164〜D-166）。金の塗りはフォームを開いたときの「保存」1つ -->
-      <div id="event-add" class="task-add event-add">
+      <!-- 予定を足した・直した知らせ。フォームは下から出る画面（#event-sheet。D-168） -->
+      <div id="event-add" class="event-add">
         <p id="event-status" class="status ok" role="status"></p>
-        <form id="event-form" class="task-form" hidden>
-          <p id="event-form-title" class="form-title">予定を足す</p>
-          <label for="event-title">予定の名前</label>
-          <input id="event-title" type="text" maxlength="200" autocomplete="off" enterkeyhint="done">
-          <label for="event-date" id="event-date-label">日付</label>
-          <input id="event-date" type="date">
-          <div class="pref-row event-allday-row">
-            <span id="event-allday-label">終日</span>
-            <button id="event-allday" type="button" class="cut-btn quiet chip" role="switch" aria-checked="false" aria-labelledby="event-allday-label">オフ</button>
-          </div>
-          <!-- 終日の予定は、日をまたぐ期間で入れられる（終わりの日を含む。31日まで。D-077） -->
-          <div id="event-days" class="event-days" hidden>
-            <label for="event-end-date">終わりの日</label>
-            <input id="event-end-date" type="date">
-          </div>
-          <div id="event-times" class="event-times">
-            <label for="event-start">始まり</label>
-            <input id="event-start" type="time">
-            <label for="event-end">終わり</label>
-            <input id="event-end" type="time">
-          </div>
-          <!-- くり返し（D-166）：曜日を選ぶ（タスクのくり返しと同じ帯）。くり返す終日の予定は1日だけ -->
-          <span class="form-label" id="event-repeat-label">くり返し</span>
-          <div id="event-repeat" class="seg repeat-chips routine-days" role="group" aria-labelledby="event-repeat-label">
-            <button type="button" class="cut-btn quiet chip" data-day="0" aria-pressed="false">日</button>
-            <button type="button" class="cut-btn quiet chip" data-day="1" aria-pressed="false">月</button>
-            <button type="button" class="cut-btn quiet chip" data-day="2" aria-pressed="false">火</button>
-            <button type="button" class="cut-btn quiet chip" data-day="3" aria-pressed="false">水</button>
-            <button type="button" class="cut-btn quiet chip" data-day="4" aria-pressed="false">木</button>
-            <button type="button" class="cut-btn quiet chip" data-day="5" aria-pressed="false">金</button>
-            <button type="button" class="cut-btn quiet chip" data-day="6" aria-pressed="false">土</button>
-          </div>
-          <p id="event-repeat-hint" class="form-hint" hidden>選んだ曜日に毎週入ります（日付の日から）</p>
-          <!-- メモ（D-165。任意。通知には入れない） -->
-          <label for="event-memo">メモ <small class="form-hint">任意</small></label>
-          <textarea id="event-memo" rows="2" maxlength="500"></textarea>
-          <div class="form-actions">
-            <button id="event-cancel" type="button" class="cut-btn quiet">やめる</button>
-            <button id="event-save" type="submit" class="cut-btn primary">保存</button>
-          </div>
-          <button id="event-delete" type="button" class="cut-btn quiet danger" hidden>この予定を消す</button>
-          <p id="event-form-status" class="status ng" role="status"></p>
-        </form>
       </div>
 
       <!-- 表示の切り替えと「追加」を 1 行に（CR-F10） -->
@@ -710,13 +667,81 @@
     </form>
   </dialog>
 
-  <!-- くり返しの予定を直す・消すときの範囲（D-166 ③）。「やめる」に最初のフォーカス -->
-  <dialog id="event-scope" class="confirm" aria-labelledby="event-scope-text">
+  <!-- 予定を足す・直す・消す（D-054。アプリの中の予定：D-164〜D-166）。下から出る画面で、「やめる」「保存」はいちばん下に固定（D-168）。金の塗りは「保存」1つ -->
+  <dialog id="event-sheet" class="sheet event-sheet" aria-labelledby="event-form-title">
+    <form id="event-form" class="task-form">
+      <div class="sheet-head">
+        <h2 id="event-form-title">予定を足す</h2>
+      </div>
+      <label for="event-title" class="field-label">予定の名前</label>
+      <input id="event-title" type="text" maxlength="200" autocomplete="off" enterkeyhint="done">
+      <!-- 日付は1つの欄。見た目は「2026/12/15(火)」で、押すと端末の日付の選び方が開く（上に透明の日付の欄を重ねる） -->
+      <span class="field-label" id="event-date-label">日付</span>
+      <label class="date-field">
+        <span class="date-field-text" id="event-date-text" aria-hidden="true">-</span>
+        <small class="date-field-today" id="event-date-today" aria-hidden="true" hidden>今日</small>
+        <input id="event-date" type="date" aria-labelledby="event-date-label">
+      </label>
+      <div class="field-label field-label-row">
+        <span id="event-time-label">時間</span>
+        <span class="event-allday-switch">
+          <span id="event-allday-label">終日</span>
+          <button id="event-allday" type="button" class="cut-btn quiet chip" role="switch" aria-checked="false" aria-labelledby="event-allday-label">オフ</button>
+        </span>
+      </div>
+      <!-- 始まり → 終わり を1行に。初めは1時間で、始まりを変えると終わりも同じ長さで動く（D-168） -->
+      <div id="event-times" class="event-times" role="group" aria-labelledby="event-time-label">
+        <input id="event-start" type="time" aria-label="始まり">
+        <span class="event-arrow" aria-hidden="true">→</span>
+        <input id="event-end" type="time" aria-label="終わり">
+        <p id="event-dur" class="form-hint event-dur"></p>
+      </div>
+      <!-- 終日の予定は、日をまたぐ期間で入れられる（終わりの日を含む。31日まで。D-077） -->
+      <div id="event-days" class="event-days" hidden>
+        <span class="field-label" id="event-end-date-label">終わりの日</span>
+        <label class="date-field">
+          <span class="date-field-text" id="event-end-date-text" aria-hidden="true">-</span>
+          <input id="event-end-date" type="date" aria-labelledby="event-end-date-label">
+        </label>
+      </div>
+      <!-- くり返し（D-166）：曜日を選ぶ（タスクのくり返しと同じ帯）。くり返す終日の予定は1日だけ -->
+      <div class="field-label field-label-row">
+        <span id="event-repeat-label">くり返し</span>
+        <small id="event-repeat-now" class="field-label-aside"></small>
+      </div>
+      <div id="event-repeat" class="seg repeat-chips routine-days" role="group" aria-labelledby="event-repeat-label">
+        <button type="button" class="cut-btn quiet chip" data-day="0" aria-pressed="false">日</button>
+        <button type="button" class="cut-btn quiet chip" data-day="1" aria-pressed="false">月</button>
+        <button type="button" class="cut-btn quiet chip" data-day="2" aria-pressed="false">火</button>
+        <button type="button" class="cut-btn quiet chip" data-day="3" aria-pressed="false">水</button>
+        <button type="button" class="cut-btn quiet chip" data-day="4" aria-pressed="false">木</button>
+        <button type="button" class="cut-btn quiet chip" data-day="5" aria-pressed="false">金</button>
+        <button type="button" class="cut-btn quiet chip" data-day="6" aria-pressed="false">土</button>
+      </div>
+      <p id="event-repeat-hint" class="form-hint">選ばなければ1回だけ。選んだ曜日に毎週入ります（日付の日から）</p>
+      <!-- メモ（D-165。任意。通知には入れない） -->
+      <label for="event-memo" class="field-label field-label-row"><span>メモ</span><small class="field-label-aside">任意</small></label>
+      <textarea id="event-memo" rows="2" maxlength="500"></textarea>
+      <button id="event-delete" type="button" class="cut-btn quiet danger event-delete" hidden>この予定を消す</button>
+      <div class="form-actions event-actions">
+        <p id="event-form-status" class="status ng" role="status"></p>
+        <button id="event-cancel" type="button" class="cut-btn quiet">やめる</button>
+        <button id="event-save" type="submit" class="cut-btn primary">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- くり返しの予定を直す・消すときの範囲（D-166 ③）。2つの選び方に「何が変わるか」を添える。下から出る画面（D-168） -->
+  <dialog id="event-scope" class="sheet scope-sheet" aria-labelledby="event-scope-title">
     <form method="dialog">
-      <p id="event-scope-text"></p>
+      <div class="sheet-head">
+        <h2 id="event-scope-title">くり返しの予定を直す</h2>
+      </div>
+      <p id="event-scope-text" class="scope-name"></p>
+      <p id="event-scope-note" class="form-hint" hidden></p>
       <div class="scope-actions">
-        <button id="event-scope-one" type="submit" value="one" class="cut-btn quiet">この回だけ保存</button>
-        <button id="event-scope-after" type="submit" value="after" class="cut-btn quiet">これ以降すべて保存</button>
+        <button id="event-scope-one" type="submit" value="one" class="scope-opt"><b>この回だけ</b><span id="event-scope-one-sub" class="scope-opt-sub"></span></button>
+        <button id="event-scope-after" type="submit" value="after" class="scope-opt"><b>これ以降すべて</b><span id="event-scope-after-sub" class="scope-opt-sub"></span></button>
         <button id="event-scope-cancel" type="submit" value="cancel" class="cut-btn quiet">やめる</button>
       </div>
     </form>
