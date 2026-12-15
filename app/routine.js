@@ -75,31 +75,47 @@ const JpHoliday = (() => {
 })();
 
 const Routine = {
-  // 既定値：平日は今までの仮データの時刻。休日は同じ時刻で仕事なし。休日は土日
+  // 既定値（D-155。版 3 の既定の時刻から逆算）：睡眠 23:30 から7時間30分（起床 7:00）・仕事 9:00 から9時間30分（18:30 まで）。
+  // 休日は同じで仕事なし。休日は土日
   defaults() {
-    const weekday = { wake: '07:00', breakfast: '07:30', work_start: '09:00', lunch: '12:00', work_end: '18:30', dinner: '19:30', bath: '22:30', sleep: '23:30' };
-    return { weekday, holiday: { ...weekday, work_start: null, work_end: null }, holidays: [0, 6], publicHolidays: true }; // publicHolidays：祝日も休日にする（D-094）
+    const weekday = routineBandsFromPoints({ wake: '07:00', breakfast: '07:30', work_start: '09:00', lunch: '12:00', work_end: '18:30', dinner: '19:30', bath: '22:30', sleep: '23:30' });
+    return { weekday, holiday: { ...weekday, work: null }, holidays: [0, 6], publicHolidays: true }; // publicHolidays：祝日も休日にする（D-094）
+  },
+  // 帯の値を確かめる。null は「なし」、形が違えば既定値
+  band(id, v, base) {
+    if (v === null) return null;
+    if (v && typeof v === 'object' && typeof v.start === 'string' && ROUTINE_TIME.test(v.start) && Number.isFinite(v.min)) return { start: v.start, min: clampBandMin(id, v.min) };
+    return base;
+  },
+  // 1つの区分（平日・休日）。版 3 までの8つの時刻の形も読む（引っ越しで古いデータを読み込んだとき）
+  pattern(p, base, oldBase) {
+    if (isPointRoutine(p)) p = routineBandsFromPoints({ ...oldBase, ...p });
+    const out = {};
+    for (const [id] of ROUTINE_BANDS) out[id] = p && Object.prototype.hasOwnProperty.call(p, id) ? this.band(id, p[id], base[id]) : base[id];
+    return out;
   },
   load() {
     const d = this.defaults();
     const r = Store.read(DB.routine);
     if (!r || typeof r !== 'object') return d;
-    const pattern = (p, base) => {
-      const out = {};
-      for (const [id] of ROUTINE_ITEMS) {
-        if (p && Object.prototype.hasOwnProperty.call(p, id)) out[id] = p[id] === null || ROUTINE_TIME.test(p[id]) ? p[id] : base[id];
-        else out[id] = base[id];
-      }
-      return out;
-    };
+    const old = { wake: '07:00', breakfast: '07:30', work_start: '09:00', lunch: '12:00', work_end: '18:30', dinner: '19:30', bath: '22:30', sleep: '23:30' };
     return {
-      weekday: pattern(r.weekday, d.weekday),
-      holiday: pattern(r.holiday, d.holiday),
+      weekday: this.pattern(r.weekday, d.weekday, old),
+      holiday: this.pattern(r.holiday, d.holiday, { ...old, work_start: null, work_end: null }),
       holidays: Array.isArray(r.holidays) ? [...new Set(r.holidays.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort() : d.holidays,
       publicHolidays: typeof r.publicHolidays === 'boolean' ? r.publicHolidays : d.publicHolidays,
     };
   },
   save(r) { return Store.write(DB.routine, { ...r, updatedAt: Date.now() }); },
+  // 1つの区分の帯を、8つの時刻で（その区分の中だけで見る：就寝＝睡眠の始まり、起床＝睡眠の終わり）。スプレッドシートへの控え・設定の表示に使う
+  pointsOf(p) {
+    return {
+      wake: bandEnd(p.sleep), breakfast: p.breakfast ? p.breakfast.start : null,
+      work_start: p.work ? p.work.start : null, lunch: p.lunch ? p.lunch.start : null,
+      work_end: bandEnd(p.work), dinner: p.dinner ? p.dinner.start : null,
+      bath: p.bath ? p.bath.start : null, sleep: p.sleep ? p.sleep.start : null,
+    };
+  },
   // その日（0時の Date。1日の区切りは朝4時なので logicalDay() の値を渡す）が平日か休日か
   // 「祝日も休日にする」がオンなら、日本の祝日も休日（D-094）
   typeOf(day) {
@@ -124,14 +140,19 @@ const Routine = {
     if (Object.keys(o).length) all[key] = o; else delete all[key];
     return Store.write(DB.routineOverrides, all);
   },
-  // 食事・入浴の長さ（分）をその日だけ変えたもの（D-129）。その日だけの変更に「lunch_min: 60」の形で持つ。変えていなければ null
+  // 食事・入浴の長さ（分）。その日だけ変えたもの（D-129。「lunch_min: 60」の形）があればそれ、なければ平日・休日の長さ（D-155）。帯がなければ null
   lengthFor(day, id) {
     const o = this.overrides()[dateStr(day)];
     const v = o ? o[`${id}_min`] : undefined;
-    return Number.isInteger(v) && v >= 5 && v <= 720 ? v : null;
+    if (Number.isInteger(v) && v >= 5 && v <= 720) return v;
+    const b = this.load()[this.typeOf(day)][id];
+    return b ? b.min : null;
   },
-  // 長さを変える（undefined で元に戻す）
-  setLength(day, id, minutes) { return this.setOverride(day, `${id}_min`, minutes); },
+  // その日だけ長さを変える（undefined で元に戻す）。平日・休日の長さと同じなら覚えない（差だけ覚える）
+  setLength(day, id, minutes) {
+    const b = this.load()[this.typeOf(day)][id];
+    return this.setOverride(day, `${id}_min`, b && minutes === b.min ? undefined : minutes);
+  },
   // 60日より前の上書きを消す
   prune(now = new Date()) {
     const all = this.overrides();
@@ -140,7 +161,14 @@ const Routine = {
     if (keys.length) { keys.forEach((k) => delete all[k]); Store.write(DB.routineOverrides, all); }
   },
   // 平日・休日の時刻（その日だけの変更を入れない）
-  baseTimesFor(day) { return this.load()[this.typeOf(day)]; },
+  // 睡眠は「起きる日の区分」で決める（D-155。Q1）：その日の起床＝その日の区分の睡眠の終わり、
+  // その日の就寝（夜）＝次の日の区分の睡眠の始まり。月曜の朝は必ず平日の睡眠、金曜の夜は休日の睡眠になる
+  baseTimesFor(day) {
+    const r = this.load();
+    const p = r[this.typeOf(day)];
+    const next = r[this.typeOf(addDays(day, 1))];
+    return { ...this.pointsOf(p), sleep: next.sleep ? next.sleep.start : null };
+  },
   // その日の予定時刻 { wake: '07:00', work_start: null, … }。その日だけの変更を先に見る
   timesFor(day) {
     const base = this.baseTimesFor(day);
@@ -185,41 +213,97 @@ Routine.prune();
     changed(`保存しました（${hm(new Date())}）`);
     return true;
   }
+  // 長さの選び方：睡眠・仕事は1〜16時間を15分ごと、食事・入浴は5分〜3時間を5分ごと。今の値が刻みから外れていても選べるように足す
+  const durLabel = (m) => { const h = Math.floor(m / 60), r = m % 60; return h ? `${h}時間${r ? `${r}分` : ''}` : `${r}分`; };
+  function lengthOptions(id, current) {
+    const [lo, hi] = BAND_RANGE[id], step = id === 'sleep' || id === 'work' ? 15 : 5;
+    const list = [];
+    for (let m = lo; m <= hi; m += step) list.push(m);
+    if (current && !list.includes(current)) list.push(current);
+    return list.sort((x, y) => x - y);
+  }
+  // 1つの帯の行（D-155）：名前・終わりの時刻・なし／開始の時刻・長さ
+  function bandRow(id, label, band, r) {
+    const li = document.createElement('li');
+    li.className = 'routine-row band-row';
+    li.dataset.band = id;
+    const head = document.createElement('div');
+    head.className = 'band-head';
+    const name = document.createElement('label');
+    name.htmlFor = 'routine-' + id;
+    name.className = 'band-name';
+    name.textContent = label;
+    if (id === 'sleep') { // 睡眠は起きる日の区分で決める（Q1）
+      const k = document.createElement('span');
+      k.className = 'band-kind';
+      k.textContent = mode === 'weekday' ? '（翌朝が平日）' : '（翌朝が休日）';
+      name.append(k);
+    }
+    const end = document.createElement('span');
+    end.className = 'band-end';
+    end.id = 'routine-' + id + '-end';
+    end.textContent = band ? `${id === 'sleep' ? '起床' : '終わり'} ${bandEnd(band)}` : '';
+    const none = document.createElement('button');
+    none.type = 'button';
+    none.className = 'cut-btn quiet chip';
+    none.textContent = 'なし';
+    none.setAttribute('aria-pressed', String(!band));
+    none.setAttribute('aria-label', `${mode === 'weekday' ? '平日' : '休日'}の${label}をなしにする`);
+    none.addEventListener('click', () => {
+      if (!band) { input.focus(); return; } // なしのときは時刻を入れてもらう
+      if (update((x) => { x[mode][id] = null; })) Sound.play('select'); // なしにした（D-145）
+      render();
+    });
+    head.append(name, end, none);
+    const body = document.createElement('div');
+    body.className = 'band-body';
+    const input = document.createElement('input');
+    input.type = 'time';
+    input.id = 'routine-' + id;
+    input.value = band ? band.start : '';
+    input.setAttribute('aria-label', `${label}の始まり`);
+    input.addEventListener('change', () => {
+      const v = input.value || null;
+      if (v !== null && !ROUTINE_TIME.test(v)) return;
+      const ok = update((x) => {
+        const cur = x[mode][id];
+        x[mode][id] = v === null ? null : { start: v, min: cur ? cur.min : BAND_DEFAULT_MIN[id] };
+      });
+      if (ok) Sound.play('decide'); // 時刻を変えた（D-145）
+      render();
+    });
+    const from = document.createElement('span');
+    from.className = 'band-from';
+    from.textContent = 'から';
+    const len = document.createElement('select');
+    len.id = 'routine-' + id + '-min';
+    len.className = 'band-len';
+    len.setAttribute('aria-label', `${label}の長さ`);
+    len.disabled = !band;
+    const cur = band ? band.min : BAND_DEFAULT_MIN[id];
+    for (const m of lengthOptions(id, cur)) {
+      const o = document.createElement('option');
+      o.value = String(m);
+      o.textContent = durLabel(m);
+      o.selected = m === cur;
+      len.append(o);
+    }
+    len.addEventListener('change', () => {
+      const m = Number(len.value);
+      if (!band || !Number.isInteger(m)) return;
+      if (update((x) => { x[mode][id] = { start: x[mode][id].start, min: clampBandMin(id, m) }; })) Sound.play('decide');
+      render();
+    });
+    body.append(input, from, len);
+    li.append(head, body);
+    return li;
+  }
   function render() {
     const r = Routine.load();
     const times = r[mode];
     $('routine-mode-weekday').setAttribute('aria-pressed', String(mode === 'weekday'));
     $('routine-mode-holiday').setAttribute('aria-pressed', String(mode === 'holiday'));
-    $('routine-list').replaceChildren(...ROUTINE_ITEMS.map(([id, label]) => {
-      const li = document.createElement('li');
-      li.className = 'routine-row';
-      const name = document.createElement('label');
-      name.htmlFor = 'routine-' + id;
-      name.textContent = label;
-      const input = document.createElement('input');
-      input.type = 'time';
-      input.id = 'routine-' + id;
-      input.value = times[id] || '';
-      input.addEventListener('change', () => {
-        const v = input.value || null;
-        if (v !== null && !ROUTINE_TIME.test(v)) return;
-        if (update((x) => { x[mode][id] = v; })) Sound.play('decide'); // 時刻を変えた（D-145）
-        render();
-      });
-      const none = document.createElement('button');
-      none.type = 'button';
-      none.className = 'cut-btn quiet chip';
-      none.textContent = 'なし';
-      none.setAttribute('aria-pressed', String(!times[id]));
-      none.setAttribute('aria-label', `${mode === 'weekday' ? '平日' : '休日'}の${label}をなしにする`);
-      none.addEventListener('click', () => {
-        if (!times[id]) { input.focus(); return; } // なしのときは時刻を入れてもらう
-        if (update((x) => { x[mode][id] = null; })) Sound.play('select'); // なしにした（D-145）
-        render();
-      });
-      li.append(name, input, none);
-      return li;
-    }));
+    $('routine-list').replaceChildren(...ROUTINE_BANDS.map(([id, label]) => bandRow(id, label, times[id], r)));
     $('routine-holidays').replaceChildren(...WEEK_LABELS.map((w, n) => {
       const b = document.createElement('button');
       b.type = 'button';

@@ -75,9 +75,37 @@ const DB = {
   blocks: 'db.blocks',           // [ { id, date, start, end, kind, title, taskId, color } ] … 1日の輪に置いた時間（D-112。スプレッドシートに控え）
   notify: 'db.notify',           // { 予約したキー: { at, body } } … 送信サーバーに予約した声掛け（D-049。この端末だけ）
 };
-const SCHEMA = 3;
+const SCHEMA = 4;
 // スプレッドシートに控えるデータ（D-050）
 const SYNCED = [DB.tasks, DB.reports, DB.records, DB.routine, DB.routineOverrides, DB.timer, DB.blocks, DB.timerLog]; // blocks：1日の輪に置いた時間（D-112）。timerLog：タイマーの記録（D-117）
+// ---------- 毎日の時刻の形（D-155）：開始＋長さ ----------
+// 帯は睡眠・朝食・仕事・昼食・夕食・入浴の6つ。{ start: 'HH:MM', min: 分 } か null（なし）。終わり＝開始＋長さ。
+// 版 3 までは8つの時刻（起床・朝食・仕事開始・昼食・仕事終わり・夕食・入浴・就寝）で持っていた。routineBandsFromPoints がそこから逆算する
+const ROUTINE_BANDS = [['sleep', '睡眠'], ['breakfast', '朝食'], ['work', '仕事'], ['lunch', '昼食'], ['dinner', '夕食'], ['bath', '入浴']];
+const BAND_DEFAULT_MIN = { sleep: 450, work: 480, breakfast: 30, lunch: 30, dinner: 30, bath: 30 };
+const BAND_RANGE = { sleep: [60, 960], work: [60, 960], breakfast: [5, 180], lunch: [5, 180], dinner: [5, 180], bath: [5, 180] };
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const clockMin = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+const clockHm = (min) => { const v = ((min % 1440) + 1440) % 1440; return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
+const bandEnd = (b) => (b ? clockHm(clockMin(b.start) + b.min) : null);
+function clampBandMin(id, min) { const [lo, hi] = BAND_RANGE[id]; return Math.min(hi, Math.max(lo, Math.round(min))); }
+// 8つの時刻の1区分 → 6つの帯。睡眠＝その区分の就寝 → 起床、仕事＝仕事開始 → 仕事終わり。片方だけのときは既定の長さで補う
+function routineBandsFromPoints(p) {
+  const t = (id) => (p && typeof p[id] === 'string' && HHMM.test(p[id]) ? p[id] : null);
+  const span = (a, b) => { const d = ((clockMin(b) - clockMin(a)) % 1440 + 1440) % 1440; return d || null; };
+  const pair = (id, s, e) => {
+    if (s && e) return { start: s, min: clampBandMin(id, span(s, e) || BAND_DEFAULT_MIN[id]) };
+    if (s) return { start: s, min: BAND_DEFAULT_MIN[id] };
+    if (e) return { start: clockHm(clockMin(e) - BAND_DEFAULT_MIN[id]), min: BAND_DEFAULT_MIN[id] };
+    return null;
+  };
+  const out = { sleep: pair('sleep', t('sleep'), t('wake')), work: pair('work', t('work_start'), t('work_end')) };
+  for (const id of ['breakfast', 'lunch', 'dinner', 'bath']) out[id] = t(id) ? { start: t(id), min: BAND_DEFAULT_MIN[id] } : null;
+  return out;
+}
+// 版 3 までの形か（起床・仕事開始などの時刻を持つ）
+const isPointRoutine = (p) => Boolean(p && typeof p === 'object' && ['wake', 'work_start', 'work_end'].some((k) => k in p) || (p && typeof p.sleep === 'string'));
+
 const MIGRATIONS = {
   // 1（フェーズ1の仮の保存先）→ 2：キーを db.* に移す。記録は当日分だけだったものを、日付ごとの履歴にする
   2() {
@@ -122,6 +150,18 @@ const MIGRATIONS = {
       if (!Store.write(DB.reportDraft, move(draft))) return false; // 書きかけの「やり残したこと」も残す（保存するときに日報へ入る）
     }
     return true;
+  },
+  // 3 → 4：毎日の時刻を「開始＋長さ」に（D-155）。平日・休日それぞれの8つの時刻から長さを逆算する（利用者の入力なし）。
+  // 時刻がないものは版 3 の既定の時刻で補う（版 3 の読み方と同じ）。その日だけの変更（db.routineOverrides）はそのまま使う
+  4() {
+    const r = Store.read(DB.routine);
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return true;
+    const old = { wake: '07:00', breakfast: '07:30', work_start: '09:00', lunch: '12:00', work_end: '18:30', dinner: '19:30', bath: '22:30', sleep: '23:30' };
+    const next = { ...r };
+    for (const [kind, base] of [['weekday', old], ['holiday', { ...old, work_start: null, work_end: null }]]) {
+      if (isPointRoutine(r[kind])) next[kind] = routineBandsFromPoints({ ...base, ...r[kind] });
+    }
+    return Store.write(DB.routine, next);
   },
 };
 // 起動のたびに呼ぶ。済んでいれば何もしない。途中で保存に失敗したら版を上げず、次に開いたときにやり直す（元のデータは消さない）

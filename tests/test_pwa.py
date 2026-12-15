@@ -2788,7 +2788,7 @@ class PwaTest(unittest.TestCase):
         drag((13, 30), (14, 0))
         self.assertEqual(center(), ["12:30〜13:30", "昼食（1時間）"])
         self.assertEqual(overrides(), {"2026-11-30": {"lunch": "12:30", "lunch_min": 60}})
-        self.assertEqual(page.evaluate("Routine.lengthFor(parseDay('2026-12-01'), 'lunch')"), None)
+        self.assertEqual(page.evaluate("Routine.lengthFor(parseDay('2026-12-01'), 'lunch')"), 30)  # ほかの日は設定の長さのまま（D-155）
         # 輪の外（日付の見出し）を押すと、選ぶのをやめる。動かした時刻は保存したまま（D-131）
         page.click("#day-title")
         self.assertEqual(handles(), [])
@@ -3321,7 +3321,7 @@ class PwaTest(unittest.TestCase):
         init = "if (!localStorage.getItem('db.meta')) { %s }" % " ".join(
             "localStorage.setItem(%s, %s);" % (json.dumps(k), json.dumps(json.dumps(v))) for k, v in old.items())
         page = self.clock_page(10, 0, init_script=init)
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 3)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 4)
         for key in old:
             self.assertIsNone(page.evaluate("localStorage.getItem(%s)" % json.dumps(key)), key)  # 古い場所は片づける
         self.assertEqual(page.evaluate("Records.day().wake.time"), "07:12")
@@ -3346,7 +3346,7 @@ class PwaTest(unittest.TestCase):
                 "localStorage.setItem('db.reports', %s); localStorage.setItem('db.reportDraft', %s); localStorage.setItem('db.tasks', %s);"
                 % tuple(json.dumps(json.dumps(x)) for x in (reports, draft, tasks)))
         page = self.clock_page(10, 0, "#report", init_script=init)
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 3)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 4)
         r = json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-08"]
         self.assertEqual(r, {"mood": "good", "log": "資料\n・見積もり", "left": "請求書", "memo": "確認", "savedAt": 1})
         self.assertEqual((page.input_value("#report-log"), page.input_value("#report-memo")), ("書きかけ", "朝いち"))
@@ -3625,7 +3625,7 @@ class PwaTest(unittest.TestCase):
         page.fill("#routine-lunch", "13:30")
         page.dispatch_event("#routine-lunch", "change")
         self.assertIn("保存しました", page.text_content("#routine-status"))
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routine')"))["weekday"]["lunch"], "13:30")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routine')"))["weekday"]["lunch"], {"start": "13:30", "min": 30})  # 開始＋長さ（D-155）
         page.evaluate("location.hash = '#home'")
         self.assertEqual(self.docked(page), ["work_start", "lunch", "break"])  # 昼食の時間帯は 12:30〜16:30 になる
         self.assertEqual(page.text_content(".next-title"), "昼食")
@@ -3633,7 +3633,8 @@ class PwaTest(unittest.TestCase):
         # 休日：「なし」と曜日
         page.evaluate("location.hash = '#schedule'")
         page.click("#routine-mode-holiday")
-        self.assertEqual(page.input_value("#routine-work_start"), "")
+        self.assertEqual(page.input_value("#routine-work"), "")  # 休日は仕事なし
+        self.assertTrue(page.is_disabled("#routine-work-min"))
         self.assertEqual(page.get_attribute("#routine-list li:nth-child(3) .cut-btn", "aria-pressed"), "true")
         page.click("#routine-list li:nth-child(2) .cut-btn")  # 休日の朝食をなしに
         self.assertEqual(page.input_value("#routine-breakfast"), "")
@@ -3643,15 +3644,78 @@ class PwaTest(unittest.TestCase):
         page.reload()
         page.wait_for_function("dialogue !== null")
         r = json.loads(page.evaluate("localStorage.getItem('db.routine')"))
-        self.assertEqual([r["holidays"], r["holiday"]["breakfast"], r["weekday"]["lunch"]], [[0, 1, 6], None, "13:30"])
+        self.assertEqual([r["holidays"], r["holiday"]["breakfast"], r["weekday"]["lunch"]["start"]], [[0, 1, 6], None, "13:30"])
         page.evaluate("location.hash = '#home'")
         self.assertNotIn("work_start", self.docked(page))  # 11/9 は月曜＝休日になった
         page.evaluate("location.hash = '#schedule'")
         page.click("#routine-open")
         page.wait_for_selector("#routine-panel", state="visible")
-        sizes = page.eval_on_selector_all("#routine-list button, #routine-holidays button",
+        sizes = page.eval_on_selector_all("#routine-list button, #routine-list select, #routine-holidays button",
                                           "els => els.map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })")
         self.assertTrue(all(w >= 44 and h >= 44 for w, h in sizes), sizes)
+
+    def test_routine_bands_migrate_from_points(self):
+        """毎日の時刻を開始＋長さに（D-155）。版 3 の8つの時刻から長さを逆算し、利用者の入力なしで引き継ぐ。片方だけのものは既定の長さ"""
+        old = {"weekday": {"wake": "06:30", "breakfast": "07:00", "work_start": "08:45", "lunch": "12:00", "work_end": "17:30",
+                           "dinner": "19:00", "bath": "21:00", "sleep": "23:00"},
+               "holiday": {"wake": "09:00", "breakfast": None, "work_start": None, "lunch": "12:30", "work_end": "15:00",
+                           "dinner": "19:30", "bath": "22:00", "sleep": "00:30"},
+               "holidays": [0, 6], "publicHolidays": True}
+        init = "localStorage.setItem('db.meta', JSON.stringify({schema: 3})); localStorage.setItem('db.routine', %s)" % json.dumps(json.dumps(old))
+        page = self.clock_page(10, 0, init_script=init)
+        r = json.loads(page.evaluate("localStorage.getItem('db.routine')"))
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 4)
+        self.assertEqual(r["weekday"], {"sleep": {"start": "23:00", "min": 450}, "breakfast": {"start": "07:00", "min": 30},
+                                        "work": {"start": "08:45", "min": 525}, "lunch": {"start": "12:00", "min": 30},
+                                        "dinner": {"start": "19:00", "min": 30}, "bath": {"start": "21:00", "min": 30}})
+        self.assertEqual(r["holiday"]["sleep"], {"start": "00:30", "min": 510})
+        self.assertEqual(r["holiday"]["work"], {"start": "07:00", "min": 480})  # 終わりだけ → 既定の8時間で始まりを補う
+        self.assertIsNone(r["holiday"]["breakfast"])
+        # 前と同じ8つの時刻が計算で出る（11/9 は月曜＝平日）
+        times = page.evaluate("Routine.timesFor(parseDay('2026-11-10'))")
+        self.assertEqual(times, {"wake": "06:30", "breakfast": "07:00", "work_start": "08:45", "lunch": "12:00", "work_end": "17:30",
+                                 "dinner": "19:00", "bath": "21:00", "sleep": "23:00"})
+
+    def test_sleep_follows_the_wake_day(self):
+        """睡眠は起きる日の区分で決める（D-155。Q1）：金曜の夜は休日の睡眠、日曜の夜は平日の睡眠。月曜の起床は平日の時刻"""
+        routine = {"weekday": {"sleep": {"start": "23:00", "min": 420}}, "holiday": {"sleep": {"start": "01:00", "min": 540}, "work": None},
+                   "holidays": [0, 6], "publicHolidays": False}
+        init = "localStorage.setItem('db.routine', %s)" % json.dumps(json.dumps(routine))
+        page = self.clock_page(10, 0, day=13, init_script=init)  # 11/13 金曜
+        got = page.evaluate("""() => ['2026-11-13', '2026-11-14', '2026-11-15', '2026-11-16']
+          .map((d) => { const t = Routine.timesFor(parseDay(d)); return [t.wake, t.sleep]; })""")
+        self.assertEqual(got, [["06:00", "01:00"],   # 金：起床は平日、夜は土曜の朝の睡眠（休日）
+                               ["10:00", "01:00"],   # 土：起床は休日
+                               ["10:00", "23:00"],   # 日：夜は月曜の朝の睡眠（平日）
+                               ["06:00", "23:00"]])  # 月：起床は平日
+
+    def test_routine_band_length_changes_end(self):
+        """長さを変えると終わりの時刻が変わる（仕事の長さ → 仕事終わり、睡眠の長さ → 起床）。スプレッドシートには8つの時刻で送る"""
+        page = self.clock_page(12, 30, "#schedule")
+        page.click("#routine-open")
+        self.assertEqual(page.text_content("#routine-work-end"), "終わり 18:30")
+        self.assertIn("翌朝が平日", page.text_content("#routine-list li[data-band=sleep]"))
+        page.select_option("#routine-work-min", "480")
+        self.assertEqual(page.text_content("#routine-work-end"), "終わり 17:00")
+        page.select_option("#routine-sleep-min", "420")
+        self.assertEqual(page.text_content("#routine-sleep-end"), "起床 06:30")
+        self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-10'))")["wake"], "06:30")
+        self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-09'))")["work_end"], "17:00")
+        r = json.loads(page.evaluate("localStorage.getItem('db.routine')"))
+        self.assertEqual(r["weekday"]["work"], {"start": "09:00", "min": 480})
+        # 開始を変えても長さはそのまま
+        page.fill("#routine-work", "10:00")
+        page.dispatch_event("#routine-work", "change")
+        self.assertEqual(page.text_content("#routine-work-end"), "終わり 18:00")
+        # なし → 時刻を入れると既定の長さ
+        page.click("#routine-list li[data-band=bath] .cut-btn")
+        self.assertTrue(page.is_disabled("#routine-bath-min"))
+        page.fill("#routine-bath", "21:00")
+        page.dispatch_event("#routine-bath", "change")
+        self.assertEqual(page.input_value("#routine-bath-min"), "30")
+        rows = page.evaluate("Routine.pointsOf(Routine.load().weekday)")
+        self.assertEqual(rows, {"wake": "06:30", "breakfast": "07:30", "work_start": "10:00", "lunch": "12:00", "work_end": "18:00",
+                                "dinner": "19:30", "bath": "21:00", "sleep": "23:30"})
 
     def test_public_holidays_use_holiday_times(self):
         """祝日も休日の時刻（D-094）。決まりで計算した祝日・振替休日・国民の休日。設定でオフにできる"""

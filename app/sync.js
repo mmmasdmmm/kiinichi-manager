@@ -49,7 +49,8 @@ const Sync = (() => {
     })));
     const r = Routine.load();
     const row = (name, times) => [name, ...ROUTINE_ITEMS.map(([id]) => times[id] || 'なし')];
-    const routine = [row('平日', r.weekday), row('休日', r.holiday), ['休日の曜日', r.holidays.map((n) => WEEK_LABELS[n]).join('・')], ['祝日', r.publicHolidays ? '休日' : '平日のまま']];
+    // 毎日の時刻は帯（D-155）から8つの時刻にして、今までの列で送る（GAS は変えない）
+    const routine = [row('平日', Routine.pointsOf(r.weekday)), row('休日', Routine.pointsOf(r.holiday)), ['休日の曜日', r.holidays.map((n) => WEEK_LABELS[n]).join('・')], ['祝日', r.publicHolidays ? '休日' : '平日のまま']];
     // その日だけ変えた時刻（今日以降。D-060 ⑭）。変えていない項目は空
     const today = todayKey();
     for (const [date, o] of Object.entries(Routine.overrides()).filter(([d, o]) => d >= today && ROUTINE_ITEMS.some(([id]) => id in o)).sort()) { // 長さだけ変えた日（D-129）は送らない

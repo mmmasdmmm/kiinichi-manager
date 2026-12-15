@@ -284,7 +284,7 @@ const Schedule = (() => {
   const colorOf = (b) => (b.kind === 'other' ? (RING_COLORS[b.block && b.block.color] ? b.block.color : 'c6') : RingColors.of(b.kind));
   const SVG = 'http://www.w3.org/2000/svg';
   const RING = { c: 160, r0: 86, r1: 134, label: 150 }; // 輪の太さ 48（D-133）
-  const LIFE_MIN = 30; // 食事・入浴は終わりの時刻がないので30分として描く
+  const LIFE_MIN = 30; // 食事・入浴の長さが取れないときの長さ（ふだんは設定の長さ。D-155）
   function svg(tag, attrs = {}) {
     const e = document.createElementNS(SVG, tag);
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
@@ -325,7 +325,7 @@ const Schedule = (() => {
     if (ws !== null && we !== null && we > ws) push({ kind: 'work', title: '仕事', start: ws, end: we, rt: { key: 'work', start: { day: key, id: 'work_start' }, end: { day: key, id: 'work_end' } } });
     for (const [id, title] of [['breakfast', '朝食'], ['lunch', '昼食'], ['dinner', '夕食'], ['bath', '入浴']]) {
       const at = routineAt(startOfDay(date), t[id]);
-      const len = Routine.lengthFor(startOfDay(date), id) || LIFE_MIN; // 長さはその日だけ変えられる（D-129）
+      const len = Routine.lengthFor(startOfDay(date), id) || LIFE_MIN; // 設定の長さ（D-155）。その日だけ変えられる（D-129）
       if (at !== null) push({ kind: id === 'bath' ? 'bath' : 'meal', title, start: at, end: at + len * 60000, routine: { id, title, day: key }, rt: { key: id, start: { day: key, id }, end: { day: key, id, len: true } } });
     }
     for (const b of Blocks.on(date)) push({ kind: b.kind, title: b.title, ...Blocks.range(b), block: b }); // 輪に置いた時間（D-112）
@@ -486,7 +486,7 @@ const Schedule = (() => {
         }
         const len = s.rt.end && s.rt.end.len ? Math.round((s.end - s.start) / 60000) : null; // 食事・入浴の長さ（D-129）
         if (len !== null && len !== Math.round((s.orig.end - s.orig.start) / 60000)
-          && !Routine.setLength(parseDay(s.rt.end.day), s.rt.end.id, len === LIFE_MIN ? undefined : len)) throw new Error(SAVE_FAILED);
+          && !Routine.setLength(parseDay(s.rt.end.day), s.rt.end.id, len)) throw new Error(SAVE_FAILED);
       } else if (!Blocks.put({ ...s.block, start: hm(new Date(s.start)), end: hm(new Date(s.end)) })) throw new Error(SAVE_FAILED);
       $('routine-msg').className = 'status ok';
       // 前の時刻 → 新しい時刻（D-133。取り消すボタンは付けない）
