@@ -1,0 +1,92 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#183a2f;--card:#0f1e19;--field:#1b2a23;--line:rgba(244,241,232,.3);--hair:rgba(232,196,92,.22);--ink:#f4f1e8;--sub:#b5c2ba;--mute:#86978e;--gold:#e8c45c;--lime:#b6e35a;--c5:#deba50}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(#1d4537,#123026);color:var(--ink);font:15px/1.5 "Noto Sans CJK JP",sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh}
+.cut{clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px)}
+.wrap{padding:10px 16px 90px}
+.bar1{display:flex;gap:8px;margin-bottom:10px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:#13241e;height:44px;flex:1}
+.seg b,.seg span{display:flex;align-items:center;justify-content:center;color:var(--sub)}
+.seg b{color:var(--ink);background:#1d3329;box-shadow:inset 0 0 0 1px var(--ink)}
+.ic{width:44px;height:44px;display:flex;align-items:center;justify-content:center;background:#13241e;font-size:20px;color:var(--ink)}
+.date{display:flex;align-items:center;justify-content:space-between;margin:6px 0 4px}
+.date strong{font-size:19px}
+.date .today{height:40px;padding:0 14px;display:flex;align-items:center;box-shadow:inset 0 0 0 1px var(--ink)}
+.ringph{height:190px;display:flex;align-items:center;justify-content:center}
+.ringph i{width:180px;height:180px;border-radius:50%;border:26px solid #307093;border-right-color:#369375;border-bottom-color:#369375;opacity:.85}
+.list{list-style:none;margin:6px 0 0;padding:0}
+.ev{display:grid;grid-template-columns:3.6em 1fr 14px;gap:0 12px;align-items:center;min-height:60px;padding:8px 0;border-top:1px solid var(--hair)}
+.ev .tm{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
+.ev .tm small{display:block;font-size:12px;font-weight:400;color:var(--mute)}
+.ev .tm.all{font-size:14px;font-weight:600}
+.ev .nm{font-size:16px;font-weight:600;line-height:1.35}
+.ev .nm small{display:flex;gap:10px;font-size:12px;font-weight:400;color:var(--sub);margin-top:2px}
+.ev .nm small span.rp{color:var(--gold)}
+.ev .g{color:var(--mute);font-size:18px}
+.ev.rt .tm{font-size:14px;color:var(--sub);font-weight:600}
+.ev.rt .nm{font-size:15px;color:var(--sub);font-weight:500}
+.tab{position:fixed;left:0;right:0;bottom:0;height:58px;background:#0a1511;border-top:1px dashed rgba(232,196,92,.35);display:flex;justify-content:space-around;align-items:center}
+.tab i{width:26px;height:26px;border:2px solid #9fb0a7;border-radius:6px;opacity:.7}.tab i.on{border-color:var(--gold);opacity:1}
+.scrim{position:fixed;inset:0;background:rgba(3,8,6,.62)}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:92vh;overflow:auto;background:#10201a;border-top:1px solid var(--hair);padding:8px 16px 16px}
+.grab{width:40px;height:4px;background:rgba(244,241,232,.3);margin:0 auto 10px}
+.sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.sh h3{margin:0;font-size:17px}
+.qt{color:var(--sub);font-size:15px;padding:8px 4px}
+.lab{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--sub);margin:12px 0 6px}
+.lab small{font-size:12px;color:var(--mute)}
+.inp{height:46px;background:var(--field);box-shadow:inset 0 0 0 1px var(--line);display:flex;align-items:center;padding:0 12px;font-size:16px}
+.inp.focus{box-shadow:inset 0 0 0 2px var(--gold)}
+.segs{display:grid;background:#13241e;height:44px}
+.segs span,.segs b{display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--sub);white-space:nowrap}
+.segs b{color:var(--ink);background:#1d3329;box-shadow:inset 0 0 0 1px var(--ink);font-weight:700}
+.time{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.time .inp{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;justify-content:center}
+.time .ar{color:var(--mute)}
+.sw{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--sub)}
+.sw i{width:46px;height:26px;background:#2a3a33;position:relative}
+.sw i::after{content:"";position:absolute;left:4px;top:4px;width:18px;height:18px;background:#cfd8d2}
+.memo{height:64px;align-items:flex-start;padding-top:10px;color:var(--mute);font-size:15px}
+.foot{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:16px;position:sticky;bottom:-16px;background:#10201a;padding:10px 0 16px}
+.btn{height:50px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700}
+.btn.q{color:var(--sub);background:#13241e;font-weight:500}
+.btn.p{background:var(--gold);color:#1a1406}
+.hint{font-size:12px;color:var(--mute);margin:6px 0 0}
+.opt{display:block;padding:12px 14px;margin:8px 0;background:#152a22;box-shadow:inset 0 0 0 1px var(--line)}
+.opt b{display:block;font-size:16px}
+.opt span{display:block;font-size:13px;color:var(--sub);margin-top:2px}
+.opt.p{box-shadow:inset 0 0 0 2px var(--ink)}
+</style></head><body>
+<div class="wrap" id="root"></div><div class="tab"><i></i><i class="on"></i><i></i><i></i><i></i></div>
+<script>
+const v=new URLSearchParams(location.search).get('v')||'L';
+const page=`<div class="bar1"><div class="seg cut"><b>1日</b><span>月</span></div><span class="ic cut">◷</span><span class="ic cut">＋</span></div>
+<div class="date"><span class="ic">‹</span><strong>12/15(火)</strong><span class="ic">›</span><span class="today cut">今日</span></div>
+<div class="ringph"><i></i></div><p style="text-align:center;font-size:11px;color:var(--mute);margin:-6px 0 0">（輪は省略）</p>
+<ul class="list">
+<li class="ev"><span class="tm all">終日</span><span class="nm">帰省</span><span class="g">›</span></li>
+<li class="ev rt"><span class="tm">毎日</span><span class="nm">毎日の時刻 8件<small>07:00〜23:30・次 昼食 12:00</small></span><span class="g">▾</span></li>
+<li class="ev"><span class="tm">17:30<small>〜18:30</small></span><span class="nm">歯医者<small><span>保険証を持つ</span></small></span><span class="g">›</span></li>
+<li class="ev"><span class="tm">19:00<small>〜20:00</small></span><span class="nm">英会話<small><span class="rp">⟳ 毎週 火・木</span><span>教材を持つ</span></small></span><span class="g">›</span></li>
+</ul>`;
+document.getElementById('root').innerHTML=page;
+if(v==='F'){document.body.insertAdjacentHTML('beforeend',`<div class="scrim"></div><div class="sheet"><div class="grab"></div>
+<div class="sh"><h3>予定を足す</h3></div>
+<div class="lab">予定の名前</div><div class="inp cut focus">英会話</div>
+<div class="lab">日付</div><div class="inp cut" style="justify-content:space-between;font-size:17px;font-weight:600"><span>2026/12/15(火)</span><span style="color:var(--mute);font-size:14px;font-weight:400">今日</span></div>
+<div class="lab"><span>時間</span><span class="sw">終日<i></i></span></div>
+<div class="time"><span class="inp cut">19:00</span><span class="ar">→</span><span class="inp cut">20:00</span></div>
+<p class="hint" style="margin-top:6px">1時間（始まりを変えると、終わりも同じ長さで動く）</p>
+<div class="lab"><span>くり返し</span><small>毎週 火・木</small></div>
+<div class="segs cut" style="grid-template-columns:repeat(7,1fr)"><span>日</span><span>月</span><b>火</b><span>水</span><b>木</b><span>金</span><span>土</span></div>
+<p class="hint">選ばなければ1回だけ。選んだ曜日に毎週入ります（日付の日から）</p>
+<div class="lab"><span>メモ</span><small>任意</small></div><div class="inp cut memo">教材を持つ</div>
+<div class="foot"><span class="btn q cut">やめる</span><span class="btn p cut">保存</span></div></div>`)}
+if(v==='R'){document.body.insertAdjacentHTML('beforeend',`<div class="scrim"></div><div class="sheet"><div class="grab"></div>
+<div class="sh"><h3>くり返しの予定を直す</h3></div>
+<p style="margin:4px 0 6px;color:var(--sub);font-size:14px">「英会話」（毎週 火・木）</p>
+<span class="opt cut p"><b>この回だけ</b><span>12/16(火) の英会話だけを直します</span></span>
+<span class="opt cut"><b>これ以降すべて</b><span>12/16(火) から先の、毎週 火・木の英会話を直します</span></span>
+<div class="foot" style="grid-template-columns:1fr"><span class="btn q cut">やめる</span></div></div>`)}
+</script></body></html>
