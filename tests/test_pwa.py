@@ -5064,6 +5064,36 @@ class PwaTest(unittest.TestCase):
         self.show_day(page, date)
         return "#schedule-days .schedule-day[data-date='%s'] .routine-row-item:has-text('%s')" % (date, title)
 
+    def test_actual_times_shown_when_far_from_plan(self):
+        """記録の時刻を予定の表示に反映（D-158）：1時間以上ずれた記録は記録の時刻、まだの食事が重なったら後ろへ。仕事と昼食は重なってよい。
+        保存してある毎日の時刻は変えない"""
+        at = lambda h, m: int(datetime(2026, 11, 9, h, m).timestamp() * 1000)
+        recs = {"2026-11-09": {"wake": {"time": "09:00", "at": at(9, 0)}, "work_start": {"time": "09:20", "at": at(9, 20)},
+                               "lunch": {"time": "13:30", "at": at(13, 30)}},
+                "2026-11-08": {"sleep": {"time": "23:45", "at": at(23, 45)}}}
+        init = "localStorage.setItem('db.records', %s)" % json.dumps(json.dumps(recs))
+        page = self.clock_page(14, 0, "#schedule", init_script=init)
+        routine_before = page.evaluate("localStorage.getItem('db.routine')")
+        s = page.evaluate("Actual.shownFor(parseDay('2026-11-09'))")
+        self.assertEqual(s["times"]["wake"], "09:00")        # 2時間遅い → 記録の時刻
+        self.assertEqual(s["times"]["work_start"], "09:00")  # 20分だけ → 予定のまま
+        self.assertEqual(s["times"]["lunch"], "13:30")
+        self.assertEqual(s["times"]["breakfast"], "09:00")   # 07:30 の朝食は睡眠（〜09:00）と重なる → 09:00 へ
+        self.assertEqual(s["moved"], {"wake": {"plan": "07:00", "kind": "actual"}, "lunch": {"plan": "12:00", "kind": "actual"},
+                                      "breakfast": {"plan": "07:30", "kind": "shift"}})
+        self.assertEqual(s["times"]["dinner"], "19:30")      # 重ならないものは動かさない
+        self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-09')).lunch"), "12:00")  # 予定はそのまま
+        # 予定のリスト：記録の時刻で並べ、予定の時刻を添える
+        row = self.routine_row(page, "2026-11-09", "昼食")
+        self.assertEqual(page.text_content(row + " .schedule-time"), "13:30")
+        self.assertEqual(page.text_content(row + " .plan-note"), "（予定 12:00）")
+        row = self.routine_row(page, "2026-11-09", "朝食")
+        self.assertEqual(page.text_content(row + " .schedule-time"), "09:00")
+        self.assertEqual(len(page.query_selector_all("#schedule-days .schedule-day[data-date='2026-11-09'] .plan-note")), 3)
+        self.assertEqual(page.evaluate("localStorage.getItem('db.routine')"), routine_before)
+        # 次の日（記録なし）は予定のまま
+        self.assertEqual(page.evaluate("Actual.shownFor(parseDay('2026-11-10')).moved"), {})
+
     def test_routine_override_for_one_day(self):
         page = self.clock_page(6, 0, "#schedule")
         page.click(self.routine_row(page, "2026-11-09", "起床"))

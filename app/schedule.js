@@ -34,6 +34,12 @@ const Schedule = (() => {
     const title = document.createElement('span');
     title.className = 'schedule-title';
     title.textContent = ev.title;
+    if (ev.plan) { // 記録の時刻で出した生活の時刻には、予定の時刻を添える（D-158）
+      const note = document.createElement('small');
+      note.className = 'plan-note';
+      note.textContent = `（予定 ${ev.plan}）`;
+      title.append(note);
+    }
     li.append(time, title);
     if (ev.kind === 'routine' && ev.day) routineRow(li, ev);
     if (past) { // 色だけで伝えない（V3-07）
@@ -207,7 +213,13 @@ const Schedule = (() => {
   // その日の予定の行（D-109。1日の輪の下の一覧）：期限・やる日のタスク → 終日の予定 → 毎日の時刻（出し方の設定に従う）→ 時刻のある予定
   function dayRows(date, now, next) {
     const view = routineView();
-    const events = SampleData.eventsOn(date);
+    // 生活の時刻は記録の時刻を反映したもの（D-158。actual.js）
+    const shownOf = new Map();
+    const events = SampleData.eventsOn(date).map((e) => {
+      if (e.kind !== 'routine' || !e.day) return e;
+      if (!shownOf.has(e.day)) shownOf.set(e.day, Actual.eventsFor(parseDay(e.day)));
+      return shownOf.get(e.day).find((x) => x.id === e.id) || e;
+    }).sort((a, b) => (a.allDay !== b.allDay ? (a.allDay ? -1 : 1) : a.at - b.at));
     const skipped = Routine.skippedFor(date);
     const routines = events.filter((e) => e.kind === 'routine');
     const others = view === 'all' ? events : events.filter((e) => e.kind !== 'routine');
@@ -313,20 +325,26 @@ const Schedule = (() => {
     // cut：その日の0時・24時で切った端（毎日の時刻の端を動かせるかどうか。D-126）
     const push = (b) => { const start = Math.max(b.start, d0), end = Math.min(b.end, d1); if (end > start) out.push({ ...b, start, end, cut: { start: b.start < d0, end: b.end > d1 } }); };
     const key = dateStr(date);
+    // 記録が予定と1時間以上ずれたものは記録の時刻で描く（表示だけ。D-158。actual.js）。fixed：記録で決まった端（動かせない）
+    const shown = (day) => Actual.shownFor(day);
     for (const day of [addDays(startOfDay(date), -1), startOfDay(date)]) { // 前の日の就寝〜この日の起床、この日の就寝〜次の日の起床
-      const sleep = routineAt(day, Routine.timesFor(day).sleep);
-      const wake = routineAt(addDays(day, 1), Routine.timesFor(addDays(day, 1)).wake);
+      const a = shown(day), z = shown(addDays(day, 1));
+      const sleep = routineAt(day, a.times.sleep);
+      const wake = routineAt(addDays(day, 1), z.times.wake);
       // rt：毎日の時刻のどの項目か（端ごと。その日だけの変更に書く。D-126）
       const rt = { key: `sleep:${dateStr(day)}`, start: { day: dateStr(day), id: 'sleep' }, end: { day: dateStr(addDays(day, 1)), id: 'wake' } };
-      if (sleep !== null && wake !== null && wake > sleep) push({ kind: 'sleep', title: '睡眠', start: sleep, end: wake, rt });
+      if (sleep !== null && wake !== null && wake > sleep) push({ kind: 'sleep', title: '睡眠', start: sleep, end: wake, rt, fixed: { start: Boolean(a.moved.sleep), end: Boolean(z.moved.wake) } });
     }
-    const t = Routine.timesFor(startOfDay(date));
+    const today = shown(startOfDay(date)), t = today.times;
     const ws = routineAt(startOfDay(date), t.work_start), we = routineAt(startOfDay(date), t.work_end);
-    if (ws !== null && we !== null && we > ws) push({ kind: 'work', title: '仕事', start: ws, end: we, rt: { key: 'work', start: { day: key, id: 'work_start' }, end: { day: key, id: 'work_end' } } });
+    if (ws !== null && we !== null && we > ws) push({ kind: 'work', title: '仕事', start: ws, end: we, rt: { key: 'work', start: { day: key, id: 'work_start' }, end: { day: key, id: 'work_end' } },
+      fixed: { start: Boolean(today.moved.work_start), end: Boolean(today.moved.work_end) } });
     for (const [id, title] of [['breakfast', '朝食'], ['lunch', '昼食'], ['dinner', '夕食'], ['bath', '入浴']]) {
       const at = routineAt(startOfDay(date), t[id]);
-      const len = Routine.lengthFor(startOfDay(date), id) || LIFE_MIN; // 設定の長さ（D-155）。その日だけ変えられる（D-129）
-      if (at !== null) push({ kind: id === 'bath' ? 'bath' : 'meal', title, start: at, end: at + len * 60000, routine: { id, title, day: key }, rt: { key: id, start: { day: key, id }, end: { day: key, id, len: true } } });
+      const len = today.len[id] || LIFE_MIN; // 設定の長さ（D-155）。その日だけ変えられる（D-129）
+      const mv = Boolean(today.moved[id]);
+      if (at !== null) push({ kind: id === 'bath' ? 'bath' : 'meal', title, start: at, end: at + len * 60000, routine: { id, title, day: key }, rt: { key: id, start: { day: key, id }, end: { day: key, id, len: true } },
+        fixed: { start: mv, end: mv } });
     }
     for (const b of Blocks.on(date)) push({ kind: b.kind, title: b.title, ...Blocks.range(b), block: b }); // 輪に置いた時間（D-112）
     for (const e of SampleData.eventsOn(date)) {
@@ -364,8 +382,9 @@ const Schedule = (() => {
     const movable = b.kind === 'event' ? Boolean(b.ref && b.ref.editable) : true;
     let handles = ['start', 'end'], canMove = true, bounds = { start: whole, end: whole };
     if (b.rt) { // 毎日の時刻（D-126）：0時・24時で切れていない端だけ伸び縮み、両端が見えていれば動かせる。食事・入浴の終わりの端は長さ（D-129）
-      handles = handles.filter((n) => !b.cut[n]);
-      canMove = !b.cut.start && !b.cut.end;
+      const fx = b.fixed || {}; // 記録の時刻で描いた端・ずらした帯は動かさない（D-158）
+      handles = handles.filter((n) => !b.cut[n] && !fx[n]);
+      canMove = !b.cut.start && !b.cut.end && !fx.start && !fx.end;
       bounds = { start: b.cut.start ? whole : edgeRange(b.rt.start, d0), end: b.rt.end && !b.rt.end.len && !b.cut.end ? edgeRange(b.rt.end, d0) : whole };
     }
     sel = { key: keyOf(b), date: dateStr(date), kind: b.kind, title: b.title, start: b.start, end: b.end, orig: { start: b.start, end: b.end }, ref: b.ref || null, block: b.block || null,
