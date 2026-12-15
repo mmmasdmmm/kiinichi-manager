@@ -53,7 +53,7 @@ const SAVE_FAILED = '保存できませんでした。もう一度試してく�
 // ---------- 保存の形（D-043。項目の一覧は docs/data_schema.md） ----------
 // データのキーは db.* にそろえ、db.meta.schema に形の版を持つ。形を変えるときは MIGRATIONS に 1 つ足す。
 const DB = {
-  meta: 'db.meta',               // { schema: 3 }
+  meta: 'db.meta',               // { schema: 5 }
   tasks: 'db.tasks',             // [ { id, title, due, priority, subtasks: [ { id, title, done, doneAt } ], done, doneAt, createdAt, updatedAt, toReport } ]
   reports: 'db.reports',         // { 'YYYY-MM-DD': { mood, log, concern, memo, tasks: [名前], left（旧）, savedAt } } … 欄は D-149
   reportDraft: 'db.reportDraft', // { date, mood, log, concern, memo } … 保存前の書きかけ（この端末だけ）
@@ -63,8 +63,8 @@ const DB = {
   routine: 'db.routine',         // { weekday: { wake: '07:00', … }, holiday: { … }, holidays: [0, 6], updatedAt } … 毎日の時刻（D-048）
   prefs: 'db.prefs',             // { screenLines: true, voice: true, weekly: true, taskFolded: [], tone: 'client' } … 端末ごとの好み（D-047, D-049, D-082）
   sync: 'db.sync',               // { url, token, lastAt, lastSig, dirty, error } … スプレッドシートへの控えの送り先と状態（D-050。この端末だけ）
-  calendar: 'db.calendar',       // { fetchedAt, from, to, events: [ { title, start, end, allDay } ], error } … カレンダーの予定の控え（D-053。この端末だけ）
-  calendarError: 'db.calendarError', // 一度も取れていないときの理由
+  events: 'db.events',           // [ { id, title, memo, allDay, date, endDate, start, end, seriesId, createdAt, updatedAt } ] … 予定（D-164〜D-166。端末が正本。スプレッドシートに控え）
+  eventSeries: 'db.eventSeries', // [ { id, title, memo, allDay, start, end, days, from, through, createdAt, updatedAt } ] … 予定のくり返しのもと（D-166）
   weekly: 'db.weekly',           // { 週の初めの日付: { parts, tone, v, level, at, reply, redone }（古いものは { text, at }） } … 週報（D-058・D-148）
   stats: 'db.stats',             // { days: { 日付: { notified, missed, skipped, unused } }, closedThrough, lineShown } … 内部の記録（D-060 ⑩。この端末だけ・見せない）
   portrait: 'db.portrait',     // { w, h, alpha, scale, x, y, ui, at } … 写真から選んだ立ち絵の置き方と部品の透け具合（D-066, D-067。画像は IndexedDB。この端末だけ）
@@ -76,9 +76,9 @@ const DB = {
   routineReview: 'db.routineReview', // { week, kept: ['weekday|bath', …] } … 毎日の時刻の見直しの提案で「このまま」を選んだもの（その週だけ。D-159。この端末だけ）
   notify: 'db.notify',           // { 予約したキー: { at, body } } … 送信サーバーに予約した声掛け（D-049。この端末だけ）
 };
-const SCHEMA = 4;
+const SCHEMA = 5;
 // スプレッドシートに控えるデータ（D-050）
-const SYNCED = [DB.tasks, DB.reports, DB.records, DB.routine, DB.routineOverrides, DB.timer, DB.blocks, DB.timerLog]; // blocks：1日の輪に置いた時間（D-112）。timerLog：タイマーの記録（D-117）
+const SYNCED = [DB.tasks, DB.reports, DB.records, DB.routine, DB.routineOverrides, DB.timer, DB.blocks, DB.timerLog, DB.events, DB.eventSeries]; // blocks：1日の輪に置いた時間（D-112）。timerLog：タイマーの記録（D-117）。events・eventSeries：予定とくり返し（D-165・D-166）
 // ---------- 毎日の時刻の形（D-155）：開始＋長さ ----------
 // 帯は睡眠・朝食・仕事・昼食・夕食・入浴の6つ。{ start: 'HH:MM', min: 分 } か null（なし）。終わり＝開始＋長さ。
 // 版 3 までは8つの時刻（起床・朝食・仕事開始・昼食・仕事終わり・夕食・入浴・就寝）で持っていた。routineBandsFromPoints がそこから逆算する
@@ -163,6 +163,12 @@ const MIGRATIONS = {
       if (isPointRoutine(r[kind])) next[kind] = routineBandsFromPoints({ ...base, ...r[kind] });
     }
     return Store.write(DB.routine, next);
+  },
+  // 4 → 5：Google カレンダーをやめる（D-164）。予定は取り込まないので、Google の予定の控えを消す。アプリの予定（db.events）は空から始める
+  5() {
+    Store.remove('db.calendar');
+    Store.remove('db.calendarError');
+    return true;
   },
 };
 // 起動のたびに呼ぶ。済んでいれば何もしない。途中で保存に失敗したら版を上げず、次に開いたときにやり直す（元のデータは消さない）

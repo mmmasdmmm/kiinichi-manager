@@ -5,7 +5,7 @@
 //     セリフ：食事の30分後 midday_check.meal_overdue、就寝ちょうど before_sleep.default、ほかは call_on_time.<項目>・call_late.<項目>（文がなければ送らない）
 //   休憩   break:<日付>                 仕事開始（または最後の休憩）から90分後。仕事終わりの予定より前だけ
 //   夜     night:<日付>                 就寝の1時間前。夕食・入浴・歯磨きの残りの数でセリフを変える。残りがなければ送らない
-//   予定   event:<日付>:<印>            カレンダーの時刻のある予定の30分前（D-054）。予定の名前を本文に差し込む
+//   予定   event:<日付>:<印>            時刻のある予定の10分前（D-054・D-167）。予定の名前を本文に差し込む（メモは送らない）
 // 通知の種類（tag）はキーの最初の「:」より前（worker.js）。同じ種類は新しい通知で置き換わる。
 // app.js（Records・plannedMinutes・repairPush）、routine.js、dialogue.js、settings.js の後に読み込む。
 
@@ -13,7 +13,7 @@ const Voice = (() => {
   const LATE_AFTER = 30;   // 分。「30分後」の声掛け（D-098）
   const BREAK_AFTER = 90;  // 分
   const NIGHT_BEFORE = 60; // 分
-  const EVENT_BEFORE = 30; // 分
+  const EVENT_BEFORE = 10; // 分（D-167）
   const MIN_LEAD_MS = 60 * 1000; // これより近い時刻の予約は作らない（届くのが間に合わない）
   const MEALS = [['breakfast', '朝食'], ['lunch', '昼食'], ['dinner', '夕食']];
 
@@ -78,7 +78,7 @@ const Voice = (() => {
       const left = ['dinner', 'bath', 'brush'].filter((id) => (id === 'brush' || planned[id] !== null) && st(id) === 'none').length;
       if (left > 0) add(item(`night:${date}`, atOf(now, planned.sleep - NIGHT_BEFORE), left >= 3 ? 'night_check.many_left' : 'night_check.some_left'));
     }
-    // カレンダーの時刻のある予定（今日のこのあと。朝4時まで）の30分前（D-054）
+    // 時刻のある予定（今日のこのあと。朝4時まで）の10分前（D-054・D-167）。終日の予定には掛けない
     const dayEnd = atOf(now, (24 + DAY_STARTS_AT) * 60);
     for (const ev of Calendar.timedBetween(now.getTime(), dayEnd)) {
       add(item(`event:${date}:${mark(ev)}`, ev.start - EVENT_BEFORE * 60000, 'event_before.default', { title: ev.title.slice(0, 60) }));
@@ -126,7 +126,7 @@ const Voice = (() => {
   }
   window.addEventListener('recordschange', soon);
   window.addEventListener('routinechange', soon);
-  window.addEventListener('calendarchange', soon); // 予定が変わったら、予定の前の声掛けを付け替える
+  window.addEventListener('calendarchange', soon); // 予定を足す・直す・消したら、予定の前の声掛けを付け替える（消した予定の分は取り消す）
   window.addEventListener('tonechange', soon); // 話し方を変えたら、通知の文をその話し方で選び直す（D-082）
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') soon(); });
   dialogueReady.then(() => sync());

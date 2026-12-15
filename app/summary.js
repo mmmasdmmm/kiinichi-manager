@@ -4,8 +4,8 @@
 //   ③ 気になる点：予定の重なり・予定の間の短さ（移動・準備）・毎日の時刻との重なり・休憩をはさめない続き
 // 判断は端末の中の決まりだけで行い、外には送らない。
 // 調整案（D-103。段階4のうち今のデータでできる分）：食事・入浴の時刻と予定が重なる日は「この日だけ◯◯を（予定の終わり）にする」を出す。
-// 選んだ案だけを、確かめてから反映する（毎日の時刻の「その日だけの変更」。取り消せる）。カレンダーの予定は動かさない（仮の答え A1）。
-// Google カレンダーをつないでいないときは、仮の予定では判断しない。
+// 選んだ案だけを、確かめてから反映する（毎日の時刻の「その日だけの変更」。取り消せる）。予定は動かさない（A1）。
+// 予定はアプリの中の予定（calendar.js。D-164）。
 // 毎日の時刻の見直しの提案（D-159）：直近7日の記録が毎日の時刻と同じ向きに1時間以上ずれた日が3回以上あれば、ふりかえりに変える案を出す（actual.js を使う）。
 // util.js・routine.js・calendar.js・app.js（Records・RECORD_KINDS）・actual.js・tasks.js・report.js・weekly.js の後に読み込む。
 
@@ -35,7 +35,7 @@ const Summary = (() => {
   }
   const span = (e) => `${hm(new Date(e.start))}〜${hm(new Date(e.end))}`;
 
-  // その日の時刻のある予定（カレンダー）。終わりが始まりより前のものは始まりにそろえる
+  // その日の時刻のある予定。終わりが始まりより前のものは始まりにそろえる
   function timedEvents(day) {
     return Calendar.eventsOn(day).filter((e) => !e.allDay && e.ref)
       .map((e) => ({ title: e.title, start: e.ref.start, end: Math.max(e.ref.end, e.ref.start) }))
@@ -250,11 +250,6 @@ const Summary = (() => {
     renderReview(now);
     const days = weekOf(addDays(weekStart(logicalDay(now)), 7));
     $('summary-next-title').textContent = `来週の予定（${labelShort(days[0])}〜${labelShort(days[6])}）`;
-    const ready = Calendar.ready();
-    $('summary-no-calendar').hidden = ready;
-    $('summary-next').hidden = !ready;
-    $('summary-problems-section').hidden = !ready;
-    if (!ready) return;
     const held = (d) => Blocks.on(d).filter((b) => b.kind !== 'task').map((b) => Blocks.range(b)); // タスクの時間は見込みで数えるので重ねない
     const results = days.map((d) => ({ day: d, ...analyze(d, timedEvents(d), Routine.timesFor(d), held(d)) }));
     $('summary-next').replaceChildren(...results.map((r) => dayRow(r.day, r, now)));

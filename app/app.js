@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v53';
+const APP_VERSION = 'phase3-v54';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -120,7 +120,7 @@ function renderClock(now = new Date()) {
     now.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' }));
 }
 
-// ---------- 次の予定（今は仮データ） ----------
+// ---------- 次の予定（毎日の時刻とアプリの中の予定。D-164） ----------
 // 今日の予定が尽きたら、明日の最初の予定を「明日」付きで出す（C7-03）
 // blocks：輪に置いた時間（タスク・自由時間・そのほか。D-112）も入れる（ホームの「次の予定」。D-135。通知はしない）
 const ROUTINE_RING_KIND = { wake: 'sleep', sleep: 'sleep', work_start: 'work', work_end: 'work', breakfast: 'meal', lunch: 'meal', dinner: 'meal', bath: 'bath' };
@@ -356,9 +356,8 @@ function plannedMinutes(now = new Date()) {
   for (const [id] of ROUTINE_ITEMS) out[id] = routineMinutes(times[id]);
   return out;
 }
-// 起きたときに、今日のカレンダーの予定の数と最初の予定を添える（D-054。通知は増やさない）。予定がなければ添えない
+// 起きたときに、今日の予定の数と最初の予定を添える（D-054。通知は増やさない）。予定がなければ添えない
 function todayPlansLine(now = new Date()) {
-  if (!Calendar.ready()) return '';
   const day = logicalDay(now);
   const plans = Calendar.eventsOn(day).sort((a, b) => (a.allDay !== b.allDay ? (a.allDay ? -1 : 1) : a.at - b.at));
   if (!plans.length) return '';
@@ -736,25 +735,9 @@ applyRecords();
 // 毎日の時刻を変えたら、ホームの記録ボタンと次の予定を決め直す
 window.addEventListener('routinechange', () => { applyRecords(); lastEventKey = ''; renderNextEvent(); });
 
-// ---------- Google カレンダー（D-053） ----------
-// 取れたら「仮」の印を消し、次の予定・予定画面を描き直す。仕様関連に状態を出す
-function applyCalendar() {
-  document.body.classList.toggle('calendar-on', Calendar.ready());
-  setText('calendar-status', Calendar.statusText());
-  const note = document.getElementById('calendar-note');
-  note.hidden = !Calendar.ready();
-  if (Calendar.ready()) {
-    const c = Store.read(DB.calendar);
-    note.textContent = `Google カレンダーの予定です（${hm(new Date(c.fetchedAt))} に取得）。生活の時刻は設定の「毎日の時刻」から出しています。`;
-  }
-}
-window.addEventListener('calendarchange', () => { applyCalendar(); lastEventKey = ''; renderNextEvent(); if (typeof Schedule !== 'undefined') Schedule.refresh(); });
-window.addEventListener('calendarstatus', applyCalendar);
-document.getElementById('calendar-now').addEventListener('click', () => {
-  setText('calendar-status', 'カレンダー：読んでいます…');
-  Calendar.refresh(true).then((ok) => { Sound.play(ok ? 'decide' : 'open'); applyCalendar(); }); // 読めた＝決定、だめ＝開ける（D-145）
-});
-applyCalendar();
+// ---------- 予定（D-164。アプリの中の予定） ----------
+// 予定を足す・直す・消したら、次の予定・予定画面を描き直す
+window.addEventListener('calendarchange', () => { lastEventKey = ''; renderNextEvent(); if (typeof Schedule !== 'undefined') Schedule.refresh(); });
 
 // ---------- 開いたときの判定し直し（P1-11, P1-12） ----------
 // ホーム画面のアプリは裏から再開されることが多い。表示に戻ったときに、セリフ・主ボタン・記録・時間帯を判定し直す

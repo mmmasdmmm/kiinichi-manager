@@ -1,4 +1,4 @@
-// スプレッドシートへの控え（D-050）。端末のデータ（記録・日報・タスク・毎日の時刻・タイマー）を、GAS のウェブアプリ（gas/Code.gs）に送る。
+// スプレッドシートへの控え（D-050）。端末のデータ（記録・日報・タスク・予定・毎日の時刻・タイマー）を、GAS のウェブアプリ（gas/Code.gs）に送る。
 // 端末が正本で、送るだけ（受け取らない）。変わったら 5 秒待ってまとめて送り、送り直しは 1 分に 1 回まで。中身が同じなら送らない。
 // 通信できなかったら、次に変わったとき・開いたとき・裏から戻ったときにやり直す。
 // 送り先の URL と合言葉は、利用者が設定で入れて端末にだけ保存する（D-014 と同じ考え）。util.js・routine.js・app.js の後に読み込む。
@@ -68,7 +68,16 @@ const Sync = (() => {
     const titles = Object.fromEntries(taskList.map((t) => [t.id, t.title]));
     const timerLog = Timer.logLoad().sort((a, b) => a.start - b.start)
       .map((x) => [todayKey(new Date(x.start)), hm(new Date(x.start)), hm(new Date(x.end)), x.minutes, x.how === 'done' ? '最後まで' : '途中で止めた', x.taskId, titles[x.taskId] || x.name]);
-    return { app: APP_VERSION, records, reports, tasks, subtasks, routine, timers, blocks, timerLog };
+    // 予定（D-165 ④）：GAS が id ごとに上書きし、端末から消えたものは行を残して日時を付ける。メモも控える
+    const series = Object.fromEntries(Calendar.loadSeries().map((x) => [x.id, x]));
+    const events = Calendar.load().sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || ''))).map((e) => ({
+      id: e.id, title: e.title, allDay: e.allDay ? '終日' : '',
+      date: e.date, start: e.allDay ? '' : e.start,
+      endDate: e.allDay ? e.endDate : (e.end <= e.start ? dateStr(addDays(parseDay(e.date), 1)) : e.date), end: e.allDay ? '' : e.end,
+      memo: e.memo, repeat: e.seriesId && series[e.seriesId] ? Calendar.repeatText(series[e.seriesId].days) : '',
+      createdAt: stamp(e.createdAt), updatedAt: stamp(e.updatedAt),
+    }));
+    return { app: APP_VERSION, records, reports, tasks, subtasks, routine, timers, blocks, timerLog, events };
   }
 
   function show() {

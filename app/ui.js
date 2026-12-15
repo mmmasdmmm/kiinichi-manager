@@ -19,6 +19,25 @@ function confirmDialog(message, okLabel = '削除する', danger = true) {
 }
 document.getElementById('confirm').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
+// くり返しの予定を直す・消すときの範囲（D-166 ③）。'one'（この回だけ）・'after'（これ以降すべて）・null（やめる）。
+// one を false にすると「この回だけ」を出さない（くり返しの曜日を変えたとき）。danger は消すとき（注意の色）。「やめる」に最初のフォーカス
+function scopeDialog(message, { one = true, danger = false, okLabel = '保存' } = {}) {
+  const dlg = document.getElementById('event-scope');
+  document.getElementById('event-scope-text').textContent = message;
+  const btnOne = document.getElementById('event-scope-one'), btnAfter = document.getElementById('event-scope-after');
+  btnOne.hidden = !one;
+  btnOne.textContent = `この回だけ${okLabel}`;
+  btnAfter.textContent = `これ以降すべて${okLabel}`;
+  for (const b of [btnOne, btnAfter]) b.classList.toggle('danger', danger);
+  return new Promise((resolve) => {
+    dlg.returnValue = '';
+    dlg.addEventListener('close', () => resolve(['one', 'after'].includes(dlg.returnValue) ? dlg.returnValue : null), { once: true });
+    dlg.showModal();
+    document.getElementById('event-scope-cancel').focus();
+  });
+}
+document.getElementById('event-scope').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+
 // 5秒で消える知らせ。undo を渡すと「取り消す」が付く（I3-02）。渡さなければ文だけ（保存の失敗など）
 function makeToast(el) {
   let timer = null;
@@ -118,7 +137,7 @@ const SOUND_RULES = [
   ['#routine-open, .routine-summary-btn, .prio-tag, .summary-day-btn, .sub-done-btn', toggleSound('aria-expanded')],
   ['#records-sheet-edit', toggleSound('aria-pressed')],
   // 閉じる・やめる（保存して閉じるときは保存の音だけ）
-  ['#records-sheet-close, #event-cancel, #slot-cancel, #routine-day-close, #routine-band-close, #task-actions-close, #task-cancel, #task-edit-cancel, #confirm-cancel, '
+  ['#records-sheet-close, #event-cancel, #event-scope-cancel, #slot-cancel, #routine-day-close, #routine-band-close, #task-actions-close, #task-cancel, #task-edit-cancel, #confirm-cancel, '
     + '#timer-new-cancel, #timer-close, #weekly-reply-cancel, #ring-color-close, #portrait-cancel, #portrait-editor-hide', 'close'],
   // 開ける・戻す
   ['#report-more, #weekly-reply-open, #ring-color-reset, #portrait-center, #portrait-spot-clear, #portrait-editor-show, #portrait-reset, '

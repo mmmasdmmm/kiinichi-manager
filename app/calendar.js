@@ -1,111 +1,263 @@
-// Google カレンダーの予定（D-053, D-054）。スプレッドシートへの控えと同じ GAS のウェブアプリ（gas/Code.gs）から予定を読み、
-// 予定画面から足す・直す・消す（足すのは既定のカレンダー。繰り返しの予定と招待された予定は直せない）。
-// 送り先の URL と合言葉は「スプレッドシートへの控え」の設定（db.sync）を使う。取った予定は端末に控え（db.calendar）、
-// 開いたとき・表示に戻ったとき・予定画面を開いたときに、5分以上たっていれば取り直す（spec：反映の遅れは5分以内）。
-// 一度も取れていないあいだは、予定画面とホームは仮の予定（sample-data.js）を出す。util.js の後、sample-data.js の前に読み込む。
+// 予定（D-164〜D-166）。アプリの中（この端末）が正本。Google カレンダーは使わない（D-164）。
+// 保存の形は docs/data_schema.md（db.events・db.eventSeries）：
+//   時刻のある予定 … date（始まりの日）＋ start・end（'HH:MM'。終わりが始まり以前なら次の日）
+//   終日の予定     … date 〜 endDate（終わりの日を含む。31日まで）。時刻は持たない（D-165）
+//   メモ（任意。500字まで。通知には入れない）
+// くり返し（D-166）：曜日で選ぶ。くり返しのもと（db.eventSeries）から再来月の終わりまでの分を、ふつうの予定として作っておく。
+//   一度作った日（through）より前は作り直さない（1回だけ消した分が戻らないように）
+// 終わりの日から90日たった予定は消す（D-165 ⑤）。変えたら 'calendarchange' を知らせる（ホームの次の予定・予定画面・声掛けの予約・週次サマリー）。
+// 画面からは今までと同じ形で読む：eventsOn(日付) → { at, title, kind: 'event', allDay, ref }、ref.start・ref.end はミリ秒。
+// util.js の後、sample-data.js の前に読み込む。
 
 const Calendar = (() => {
-  const REFRESH_MS = 5 * 60 * 1000;
-  // 取る範囲：先月の1日から、再来月の終わりまで（月表示で前後に動かしても見えるように）
-  function range(now = new Date()) {
-    const from = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const to = new Date(now.getFullYear(), now.getMonth() + 3, 1);
-    return { from: from.getTime(), to: to.getTime() };
-  }
-  function cache() { const c = Store.read(DB.calendar); return c && Array.isArray(c.events) ? c : null; }
-  function conf() { const c = Store.read(DB.sync, {}); return c && typeof c === 'object' ? c : {}; }
-  // カレンダーの予定を出せるか（一度でも取れたか）
-  function ready() { return Boolean(cache()); }
+  const KEEP_DAYS = 90;       // 終わりの日からこの日数たったら消す（D-165 ⑤）
+  const MAX_ALLDAY_DAYS = 31; // 終日の予定の長さの上限（D-077）
+  const TITLE_MAX = 200;
+  const MEMO_MAX = 500;
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 
-  // その暦日の予定（予定画面の kind 'event' の形）。終日は日をまたぐものも日ごとに出す（終わりの日は含まない）
+  // ---------- 読む（同じ中身なら読み直さない。月表示は1画面で何十回も読むため） ----------
+  const cache = {};
+  function readList(key) {
+    let raw = null;
+    try { raw = localStorage.getItem(key); } catch (_) {}
+    if (cache[key] && cache[key].raw === raw) return cache[key].list;
+    let list = [];
+    try { const v = JSON.parse(raw); if (Array.isArray(v)) list = v; } catch (_) {}
+    list = list.filter((x) => x && typeof x === 'object' && typeof x.id === 'string');
+    cache[key] = { raw, list };
+    return list;
+  }
+  const days7 = (v) => (Array.isArray(v) ? [...new Set(v.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort() : []);
+  function normEvent(e) {
+    const allDay = e.allDay === true;
+    return {
+      id: e.id, title: typeof e.title === 'string' && e.title ? e.title : '（名前なし）', memo: typeof e.memo === 'string' ? e.memo : '', allDay,
+      date: e.date, endDate: allDay ? (DAY.test(e.endDate || '') ? e.endDate : e.date) : null,
+      start: allDay ? null : e.start, end: allDay ? null : e.end,
+      seriesId: typeof e.seriesId === 'string' ? e.seriesId : null, createdAt: e.createdAt || 0, updatedAt: e.updatedAt || 0,
+    };
+  }
+  const usable = (e) => DAY.test(e.date || '') && (e.allDay === true || (HHMM.test(e.start || '') && HHMM.test(e.end || '')));
+  // 予定（ふつうの予定と、くり返しで作った回）
+  function load() { return readList(DB.events).filter(usable).map(normEvent); }
+  // くり返しのもと
+  function loadSeries() {
+    return readList(DB.eventSeries).filter((s) => DAY.test(s.from || '') && DAY.test(s.through || '') && days7(s.days).length)
+      .map((s) => ({ ...s, days: days7(s.days), memo: typeof s.memo === 'string' ? s.memo : '', allDay: s.allDay === true }));
+  }
+
+  // ---------- 形を変える ----------
+  // その予定の始まりと終わり（ミリ秒）。終日は始まりの日の0時から、終わりの日の次の日の0時まで（含まない）
+  function range(e) {
+    const day = parseDay(e.date);
+    if (e.allDay) return { start: day.getTime(), end: addDays(parseDay(e.endDate || e.date), 1).getTime() };
+    const at = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); const d = new Date(day); d.setHours(h, m, 0, 0); return d.getTime(); };
+    const start = at(e.start);
+    let end = at(e.end);
+    if (end <= start) end = addDays(new Date(end), 1).getTime(); // 次の日の朝まで
+    return { start, end };
+  }
+  // 画面に渡す形（ref）。start・end はミリ秒、startHm・endHm は時刻の文字列。repeat はくり返しの曜日（くり返しが続いているときだけ）
+  function view(e, seriesById) {
+    const r = range(e);
+    const s = e.seriesId && seriesById ? seriesById.get(e.seriesId) : null;
+    return { id: e.id, title: e.title, memo: e.memo, allDay: e.allDay, date: e.date, endDate: e.endDate, startHm: e.start, endHm: e.end,
+      start: r.start, end: r.end, seriesId: s ? e.seriesId : null, repeat: s ? [...s.days] : [], editable: true };
+  }
+  const seriesMap = () => new Map(loadSeries().map((s) => [s.id, s]));
+  function lastDay(e) { return e.allDay ? e.endDate : e.end <= e.start ? dateStr(addDays(parseDay(e.date), 1)) : e.date; }
+
+  // その暦日の予定（予定画面の kind 'event' の形）。終日は日をまたぐものも日ごとに出す。時刻のある予定は始まる日にだけ出す（D-165 ④）
   function eventsOn(date) {
-    const c = cache();
-    if (!c) return [];
-    const start = startOfDay(date).getTime();
-    const end = addDays(startOfDay(date), 1).getTime();
+    const key = dateStr(date);
+    const map = seriesMap();
     const out = [];
-    for (const ev of c.events) {
-      if (ev.allDay) {
-        if (ev.start < end && ev.end > start) out.push({ at: new Date(start), title: ev.title, kind: 'event', allDay: true, ref: ev });
-      } else if (ev.start >= start && ev.start < end) {
-        out.push({ at: new Date(ev.start), title: ev.title, kind: 'event', allDay: false, ref: ev });
+    for (const e of load()) {
+      if (e.allDay) {
+        if (e.date <= key && key <= e.endDate) out.push({ at: startOfDay(date), title: e.title, kind: 'event', allDay: true, ref: view(e, map) });
+      } else if (e.date === key) {
+        const ref = view(e, map);
+        out.push({ at: new Date(ref.start), title: e.title, kind: 'event', allDay: false, ref });
       }
     }
     return out;
   }
-
-  let fetching = null;
-  let triedAt = 0; // 最後に取ろうとした時点（この画面を開いている間だけ覚える）
-  // 取り直す。force は時間をおかずに取る
-  function refresh(force = false) {
-    if (fetching) return fetching;
-    const s = conf();
-    if (!s.url || !s.token || !/^https:\/\//.test(s.url)) return Promise.resolve(false);
-    const c = cache();
-    // 前に取った（または取ろうとして失敗した）ときから5分たっていなければ取らない。失敗したあと毎分取り直し続けないように
-    const last = Math.max(c ? c.fetchedAt : 0, triedAt);
-    if (!force && Date.now() - last < REFRESH_MS) return Promise.resolve(Boolean(c));
-    triedAt = Date.now();
-    const r = range();
-    fetching = (async () => {
-      try {
-        // Content-Type を付けない（text/plain の単純な送信）。GAS が答えられない事前確認を避ける
-        const res = await fetch(s.url, { method: 'POST', body: JSON.stringify({ action: 'events', token: s.token, from: r.from, to: r.to }) });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || data.error || !Array.isArray(data.events)) throw new Error(data.error || 'HTTP ' + res.status);
-        const events = data.events.filter((e) => e && typeof e.title === 'string' && Number.isFinite(e.start) && Number.isFinite(e.end))
-          .map((e) => ({ id: e.id || '', calendarId: e.calendarId || '', title: e.title || '（名前なし）', start: e.start, end: e.end,
-            allDay: e.allDay === true, editable: e.editable === true && Boolean(e.id) }));
-        Store.write(DB.calendar, { fetchedAt: Date.now(), from: r.from, to: r.to, events, error: '' });
-        window.dispatchEvent(new Event('calendarchange'));
-        return true;
-      } catch (e) {
-        const old = cache();
-        if (old) Store.write(DB.calendar, { ...old, error: e.message === 'Failed to fetch' ? '通信できません' : e.message });
-        else Store.write(DB.calendarError, e.message === 'Failed to fetch' ? '通信できません' : e.message);
-        window.dispatchEvent(new Event('calendarstatus'));
-        return false;
-      } finally {
-        fetching = null;
-      }
-    })();
-    return fetching;
-  }
-  // 予定を足す・直す・消す（D-054）。action は 'add' / 'update' / 'remove'。できたら読み直す。できなければ理由の文で例外
-  async function change(action, data) {
-    const s = conf();
-    if (!s.url || !s.token) throw new Error('スプレッドシートへの控えの送り先が未設定です（設定 → 仕様関連）');
-    let res;
-    try {
-      res = await fetch(s.url, { method: 'POST', body: JSON.stringify({ action, token: s.token, ...data }) });
-    } catch (_) {
-      throw new Error('通信できません。つながってから、もう一度押してください');
-    }
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok || out.error || !out.ok) throw new Error(out.error || 'HTTP ' + res.status);
-    await refresh(true);
-    return out;
-  }
-
-  // 設定の「仕様関連」に出す状態
-  function statusText() {
-    const s = conf();
-    if (!s.url || !s.token) return 'カレンダー：未設定（送り先の URL と合言葉を入れると読みます）';
-    const c = cache();
-    if (c && c.error) return `カレンダー：取れませんでした（${c.error}）。${hm(new Date(c.fetchedAt))} に取った分を出しています`;
-    if (c) return `カレンダー：${dateStr(new Date(c.fetchedAt))} ${hm(new Date(c.fetchedAt))} に取りました（${c.events.length}件）`;
-    const err = Store.read(DB.calendarError);
-    return err ? `カレンダー：取れませんでした（${err}）` : 'カレンダー：まだ取っていません';
-  }
-
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
-  window.addEventListener('hashchange', () => { if (location.hash === '#schedule' || location.hash === '#home' || location.hash === '') refresh(); });
-  setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60 * 1000);
-  setTimeout(() => refresh(), 0);
-  // 今日（朝4時区切り）のこのあとの、時刻のある予定（予定の前の声掛け用）
+  // 時刻のある予定のうち、始まりが from 〜 to（ミリ秒。to は含まない）のもの（予定の前の声掛け。notify.js）
   function timedBetween(from, to) {
-    const c = cache();
-    return c ? c.events.filter((e) => !e.allDay && e.start >= from && e.start < to) : [];
+    const map = seriesMap();
+    return load().filter((e) => !e.allDay).map((e) => view(e, map)).filter((v) => v.start >= from && v.start < to);
   }
-  return { ready, eventsOn, refresh, statusText, range, change, timedBetween };
+  // くり返しが続いている予定なら、そのくり返しのもと
+  function seriesOf(ref) {
+    if (!ref || !ref.seriesId) return null;
+    return loadSeries().find((s) => s.id === ref.seriesId) || null;
+  }
+  // 「毎週 月・水」（7つ全部なら「毎日」）
+  function repeatText(days) { const d = days7(days); return d.length === 7 ? '毎日' : d.length ? `毎週 ${d.map((n) => WEEK[n]).join('・')}` : ''; }
+
+  // ---------- 入力を確かめる。だめなら理由の文で例外 ----------
+  const daysBetween = (a, b) => Math.round((parseDay(b) - parseDay(a)) / 86400000);
+  function clean(data) {
+    const title = String(data.title || '').trim();
+    if (!title) throw new Error('予定の名前を入れてください');
+    if (title.length > TITLE_MAX) throw new Error(`予定の名前は${TITLE_MAX}字までです`);
+    const memo = String(data.memo || '').trim();
+    if (memo.length > MEMO_MAX) throw new Error(`メモは${MEMO_MAX}字までです`);
+    const repeat = days7(data.repeat);
+    const allDay = data.allDay === true;
+    if (!DAY.test(data.date || '')) throw new Error(allDay ? '始まりの日と終わりの日を入れてください' : '日付と時刻を入れてください');
+    if (allDay) {
+      const endDate = repeat.length ? data.date : data.endDate; // くり返す終日の予定は1日だけ（D-166 ⑤）
+      if (!DAY.test(endDate || '')) throw new Error('始まりの日と終わりの日を入れてください');
+      const n = daysBetween(data.date, endDate) + 1;
+      if (n < 1) throw new Error('終わりの日は、始まりの日と同じか後の日にしてください');
+      if (n > MAX_ALLDAY_DAYS) throw new Error(`終日の予定は${MAX_ALLDAY_DAYS}日までです`);
+      return { title, memo, allDay, date: data.date, endDate, start: null, end: null, repeat };
+    }
+    if (!HHMM.test(data.start || '') || !HHMM.test(data.end || '')) throw new Error('日付と時刻を入れてください');
+    if (data.start === data.end) throw new Error('終わりは始まりと違う時刻にしてください');
+    return { title, memo, allDay, date: data.date, endDate: null, start: data.start, end: data.end, repeat };
+  }
+
+  // ---------- 保存（予定とくり返しのもとを一緒に。片方だけ書けたときは元に戻す） ----------
+  function raw(key) { try { return localStorage.getItem(key); } catch (_) { return null; } }
+  function putRaw(key, value) {
+    if (value === null) { Store.remove(key); return true; }
+    return Store.write(key, JSON.parse(value));
+  }
+  function commit(list, series) {
+    const before = raw(DB.events);
+    if (!Store.write(DB.events, list)) return false;
+    if (series && !Store.write(DB.eventSeries, series)) { putRaw(DB.events, before); return false; }
+    window.dispatchEvent(new Event('calendarchange'));
+    return true;
+  }
+  function must(ok) { if (!ok) throw new Error(SAVE_FAILED); }
+  // 取り消しのための写し（消したあとの「取り消す」。D-165 ⑥）
+  function snapshot() { return { events: raw(DB.events), series: raw(DB.eventSeries) }; }
+  function restore(snap) {
+    const ok = putRaw(DB.events, snap.events) && putRaw(DB.eventSeries, snap.series);
+    window.dispatchEvent(new Event('calendarchange'));
+    return ok;
+  }
+
+  // くり返しの回を1つ作る
+  function occurrence(s, date, at) {
+    return { id: newId(), title: s.title, memo: s.memo, allDay: s.allDay, date, endDate: s.allDay ? date : null,
+      start: s.allDay ? null : s.start, end: s.allDay ? null : s.end, seriesId: s.id, createdAt: at, updatedAt: at };
+  }
+  // 作っておく範囲の終わり：再来月の終わり（D-166 ②）
+  const horizon = (now) => dateStr(new Date(now.getFullYear(), now.getMonth() + 3, 0));
+  // くり返しのもとから、まだ作っていない日の分を作る（list・series を書き換える）。作ったら true
+  function fill(list, series, now) {
+    const until = horizon(now);
+    let changed = false;
+    for (const s of series) {
+      if (s.through >= until) continue;
+      let d = addDays(parseDay(s.through), 1);
+      if (dateStr(d) < s.from) d = parseDay(s.from);
+      for (; dateStr(d) <= until; d = addDays(d, 1)) if (s.days.includes(d.getDay())) list.push(occurrence(s, dateStr(d), now.getTime()));
+      s.through = until;
+      changed = true;
+    }
+    return changed;
+  }
+  function newSeries(c, at) {
+    return { id: newId(), title: c.title, memo: c.memo, allDay: c.allDay, start: c.start, end: c.end, days: c.repeat,
+      from: c.date, through: dateStr(addDays(parseDay(c.date), -1)), createdAt: at, updatedAt: at };
+  }
+  function single(c, at) {
+    return { id: newId(), title: c.title, memo: c.memo, allDay: c.allDay, date: c.date, endDate: c.endDate, start: c.start, end: c.end, seriesId: null, createdAt: at, updatedAt: at };
+  }
+
+  // 足す。くり返しなら、くり返しのもとを作って先の分も作る。返す値：{ event（最初の回）, series }
+  function add(data, now = new Date()) {
+    const c = clean(data);
+    const at = now.getTime();
+    const list = load();
+    if (!c.repeat.length) {
+      const ev = single(c, at);
+      list.push(ev);
+      must(commit(list, null));
+      return { event: ev, series: null };
+    }
+    const series = loadSeries();
+    const s = newSeries(c, at);
+    series.push(s);
+    const before = list.length;
+    fill(list, series, now);
+    must(commit(list, series));
+    const first = list.slice(before).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
+    return { event: first, series: s };
+  }
+  // そのくり返しの、cut の日から先の回を消し、くり返しを終える（前の回はふつうの予定にする）
+  function endSeries(list, series, sid, cut) {
+    const kept = list.filter((e) => !(e.seriesId === sid && e.date >= cut)).map((e) => (e.seriesId === sid ? { ...e, seriesId: null } : e));
+    return { list: kept, series: series.filter((s) => s.id !== sid) };
+  }
+  // 直す。scope：'one'＝この回だけ／'after'＝これ以降すべて（くり返しが続いている回のときだけ見る。D-166 ③）
+  function update(id, data, scope = 'one', now = new Date()) {
+    const c = clean(data);
+    const at = now.getTime();
+    let list = load();
+    let series = loadSeries();
+    const old = list.find((e) => e.id === id);
+    if (!old) throw new Error('予定が見つかりません（消されたかもしれません）');
+    const s = old.seriesId ? series.find((x) => x.id === old.seriesId) : null;
+    if (s && scope === 'after') {
+      ({ list, series } = endSeries(list, series, s.id, c.date < old.date ? c.date : old.date));
+    } else if (s || !c.repeat.length) { // この回だけ（くり返しの曜日の変更は見ない）・くり返しのない予定のまま
+      const next = { ...old, title: c.title, memo: c.memo, allDay: c.allDay, date: c.date, endDate: c.endDate, start: c.start, end: c.end, updatedAt: at };
+      must(commit(list.map((e) => (e.id === id ? next : e)), null));
+      return { event: next, series: s };
+    } else {
+      list = list.filter((e) => e.id !== id); // くり返しのない予定に、くり返しを付けた：その日からのくり返しにする
+    }
+    if (!c.repeat.length) { // 曜日を全部外した：その回だけの予定にする
+      const ev = { ...single(c, at), createdAt: old.createdAt || at };
+      list.push(ev);
+      must(commit(list, series));
+      return { event: ev, series: null };
+    }
+    const ns = newSeries(c, at);
+    series.push(ns);
+    const before = list.length;
+    fill(list, series, now);
+    must(commit(list, series));
+    return { event: list.slice(before).sort((a, b) => a.date.localeCompare(b.date))[0] || null, series: ns };
+  }
+  // 消す。scope は update と同じ
+  function remove(id, scope = 'one') {
+    let list = load();
+    let series = loadSeries();
+    const old = list.find((e) => e.id === id);
+    if (!old) return true;
+    const s = old.seriesId ? series.find((x) => x.id === old.seriesId) : null;
+    if (s && scope === 'after') ({ list, series } = endSeries(list, series, s.id, old.date));
+    else list = list.filter((e) => e.id !== id);
+    must(commit(list, s && scope === 'after' ? series : null));
+    return true;
+  }
+
+  // ---------- 開いたとき・日が変わったとき：くり返しの先の分を作り、古い予定を消す ----------
+  let tidiedOn = null;
+  function tidy(now = new Date()) {
+    tidiedOn = dateStr(now);
+    const all = readList(DB.events);
+    const list = load();
+    const series = loadSeries();
+    const cutoff = dateStr(addDays(startOfDay(now), -KEEP_DAYS));
+    const kept = list.filter((e) => lastDay(e) >= cutoff);
+    const made = fill(kept, series, now);
+    if (!made && kept.length === all.length) return false;
+    return commit(kept, made ? series : null);
+  }
+  tidy();
+  const tidyIfNewDay = () => { if (dateStr(new Date()) !== tidiedOn) tidy(); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tidyIfNewDay(); });
+  setInterval(tidyIfNewDay, 60 * 1000);
+
+  return { eventsOn, timedBetween, seriesOf, repeatText, range, add, update, remove, snapshot, restore, tidy, load, loadSeries, KEEP_DAYS, MAX_ALLDAY_DAYS };
 })();

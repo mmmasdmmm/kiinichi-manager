@@ -30,6 +30,16 @@ Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get() 
 """
 # 設定済み（ready）の状態を作る
 READY = "localStorage.setItem('setup.done','1')"
+# 予定画面のテスト用の予定（db.events の形。D-165）。前に画面に出していた仮の予定と同じ日・時刻
+def _ev(i, date, title, start=None, end=None, end_date=None):
+    if start:
+        return {"id": "t%d" % i, "title": title, "allDay": False, "date": date, "start": start, "end": end}
+    return {"id": "t%d" % i, "title": title, "allDay": True, "date": date, "endDate": end_date or date}
+TEST_EVENTS = [_ev(1, "2026-11-03", "読書会", "19:00", "20:30"), _ev(2, "2026-11-12", "歯医者", "18:00", "18:30"),
+               _ev(3, "2026-11-14", "部屋の片づけ"), _ev(4, "2026-11-14", "買い出し", "10:00", "11:00"),
+               _ev(5, "2026-11-14", "友人と夕食", "19:00", "21:00"), _ev(6, "2026-11-18", "定期点検"),
+               _ev(7, "2026-11-20", "旅行", end_date="2026-11-21"), _ev(8, "2026-11-26", "美容院", "15:00", "16:00"),
+               _ev(9, "2026-11-28", "大掃除"), _ev(10, "2026-12-03", "読書会", "19:00", "20:30")]
 # 予定の一覧の毎日の時刻は、はじめは「まとめる」（D-101）。それより前に書いたテストは「すべて」で確かめる（まとめる・出さないは専用のテスト）
 ROUTINE_ALL = """(() => { const p = JSON.parse(localStorage.getItem('db.prefs') || '{}');
   if (!('routineView' in p)) { p.routineView = 'all'; localStorage.setItem('db.prefs', JSON.stringify(p)); } })()"""
@@ -906,10 +916,10 @@ class PwaTest(unittest.TestCase):
         1日1回で、同じ場面は2日続けて出さない"""
         tasks = [{"id": "a", "title": "見積もり", "due": "2026-11-08", "done": False, "createdAt": 1}]
         reports = {"2026-11-08": {"mood": "normal", "concern": "締め切りが不安", "log": "明日の映画が楽しみ", "savedAt": 1}}
-        events = [{"title": "歯医者", "start": int(datetime(2026, 11, 8, 10, 0).timestamp() * 1000), "end": int(datetime(2026, 11, 8, 11, 0).timestamp() * 1000), "allDay": False},
-                  {"title": "映画", "start": int(datetime(2026, 11, 9, 18, 0).timestamp() * 1000), "end": int(datetime(2026, 11, 9, 20, 0).timestamp() * 1000), "allDay": False}]
-        init = ("localStorage.setItem('db.tasks', %s); localStorage.setItem('db.reports', %s); localStorage.setItem('db.calendar', %s);"
-                % (json.dumps(json.dumps(tasks)), json.dumps(json.dumps(reports)), json.dumps(json.dumps({"fetchedAt": 1, "events": events}))))
+        events = [{"id": "e1", "title": "歯医者", "allDay": False, "date": "2026-11-08", "start": "10:00", "end": "11:00"},
+                  {"id": "e2", "title": "映画", "allDay": False, "date": "2026-11-09", "start": "18:00", "end": "20:00"}]
+        init = ("localStorage.setItem('db.tasks', %s); localStorage.setItem('db.reports', %s); localStorage.setItem('db.events', %s);"
+                % (json.dumps(json.dumps(tasks)), json.dumps(json.dumps(reports)), json.dumps(json.dumps(events))))
         page = self.scene_page(8, 0, init=init)
         opens = [self.bubble(page)]
         for _ in range(4):
@@ -2460,9 +2470,12 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate(self.GOLD_FILLS), ["timer-close"])
 
     # ---------- 予定画面（D-026 ④, D-030, D-032） ----------
-    def schedule_page(self, hour=10, minute=0, day=9, size=(393, 852), mode=None):
-        init = "localStorage.setItem('schedule.view', '%s')" % mode if mode else None
-        page = self.clock_page(hour, minute, "#schedule", day=day, size=size, init_script=init)
+    def schedule_page(self, hour=10, minute=0, day=9, size=(393, 852), mode=None, events=None):
+        """events：最初から入れておく予定（db.events の形。D-165）"""
+        init = "localStorage.setItem('schedule.view', '%s');" % mode if mode else ""
+        if events is not None:
+            init += "localStorage.setItem('db.events', %s);" % json.dumps(json.dumps(events))
+        page = self.clock_page(hour, minute, "#schedule", day=day, size=size, init_script=init or None)
         page.wait_for_selector("#view-schedule", state="visible", timeout=3_000)
         return page
 
@@ -2480,8 +2493,8 @@ class PwaTest(unittest.TestCase):
         return page.eval_on_selector_all(f"#schedule-days .schedule-day[data-date='{date}'] .schedule-row", self.ROWS)
 
     def test_schedule_routine_rows_are_quieter_than_events(self):
-        """毎日の時刻の行は細く小さく一段弱い色、カレンダーの予定は太く大きく。名前の頭はそろい、行の高さは変えない（D-064 ②、CR-G06）"""
-        page = self.schedule_page()
+        """毎日の時刻の行は細く小さく一段弱い色、予定は太く大きく。名前の頭はそろい、行の高さは変えない（D-064 ②、CR-G06）"""
+        page = self.schedule_page(events=TEST_EVENTS)
         self.show_day(page, "2026-11-14")
         rows = page.eval_on_selector_all("#schedule-days .schedule-day[data-date='2026-11-14'] .schedule-row", """els => els.map(e => {
           const t = getComputedStyle(e.querySelector('.schedule-time'));
@@ -2515,7 +2528,7 @@ class PwaTest(unittest.TestCase):
 
     def test_schedule_day_view_is_default_with_day_rows(self):
         """予定は「1日」が最初（リストはなくした。D-109）。輪の下にその日の行。‹ › で日を動かす"""
-        page = self.schedule_page()
+        page = self.schedule_page(events=TEST_EVENTS)
         self.assertTrue(page.is_visible("#schedule-day-view"))
         self.assertTrue(page.is_hidden("#schedule-month-view"))
         self.assertEqual(page.eval_on_selector_all("#view-schedule .schedule-modes:not(.portrait-modes):not(.tone-modes) button", "els => els.map((e) => e.textContent)")[:2], ["1日", "月"])
@@ -2534,7 +2547,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(sat[2:4], [["07:30", "朝食"], ["10:00", "買い出し"]])
         self.assertNotIn("仕事開始", [r[1] for r in sat])  # 休日（土日）は仕事の時刻なし
         self.assertIn(["19:00", "友人と夕食"], sat)
-        self.assertIn("仮", page.text_content("#view-schedule h1"))
+        self.assertNotIn("仮", page.text_content("#view-schedule h1"))  # 「仮」の印は外した（D-164）
         page.click("#day-today")
         page.click("#day-next")
         self.assertEqual(page.text_content("#day-title"), "11/10(火)")
@@ -2559,7 +2572,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(self.schedule_rows(page, "2026-11-10")[0], ["07:00", "起床", False, True, "次 ・ あと7時間15分"])
 
     def test_schedule_day_without_events_and_all_empty(self):
-        page = self.schedule_page()
+        page = self.schedule_page(events=TEST_EVENTS)
         # 1日だけ予定がない：その日は「予定なし」
         page.evaluate("""() => { const orig = SampleData.eventsOn;
           SampleData.eventsOn = (d) => d.getDate() === 11 ? [] : orig(d); Schedule.refresh(); }""")
@@ -2572,18 +2585,17 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_visible("#schedule-say"))
         self.assertEqual(len(page.query_selector_all("#schedule-days .schedule-row.none")), 1)
     # ---------- 週次サマリー（D-102） ----------
-    SUMMARY_EVENTS = """(evs) => { const ms = (d, h, m = 0) => new Date(2026, 10, d, h, m).getTime();
-      const list = evs.map(([d, h1, m1, h2, m2, title]) => ({ title, start: ms(d, h1, m1), end: ms(d, h2, m2), allDay: false }));
-      Calendar.ready = () => true;
-      Calendar.eventsOn = (date) => list.filter((e) => new Date(e.start).toDateString() === date.toDateString())
-        .map((e) => ({ at: new Date(e.start), title: e.title, kind: 'event', allDay: false, ref: e })); }"""
+    # 2026年11月の予定を、アプリの予定（db.events。D-165）として入れ直す（前に入れた分は消す）
+    SUMMARY_EVENTS = """(evs) => { const p = (n) => String(n).padStart(2, '0');
+      Calendar.restore({ events: null, series: null });
+      for (const [d, h1, m1, h2, m2, title] of evs) Calendar.add({ title, allDay: false, date: `2026-11-${p(d)}`, start: `${p(h1)}:${p(m1)}`, end: `${p(h2)}:${p(m2)}` }); }"""
 
     def test_summary_finds_problems_next_week(self):
         """来週の予定の気になる点（D-102）：重なり・予定の間の短さ・毎日の時刻との重なり・就寝より遅い・休憩をはさめない続き"""
         page = self.clock_page(10, 0, "#summary")  # 2026-11-09（月）。来週は 11/16〜11/22
         page.wait_for_selector("#view-summary", state="visible")
         self.assertIn("11/16(月)〜11/22(日)", page.text_content("#summary-next-title"))
-        self.assertTrue(page.is_visible("#summary-no-calendar"))  # カレンダーをつなぐまでは調べない
+        self.assertEqual(page.query_selector("#summary-no-calendar"), None)  # Google カレンダーをつなぐ案内はもうない（D-164）
         page.evaluate(self.SUMMARY_EVENTS, [
             [16, 10, 0, 11, 0, "会議A"], [16, 10, 30, 11, 30, "会議B"],          # 重なり30分
             [17, 14, 0, 15, 0, "面談"], [17, 15, 5, 16, 0, "外出"],              # 間が5分
@@ -2697,7 +2709,6 @@ class PwaTest(unittest.TestCase):
         """起きたときに添える予定の一言：予定が1件の日は calendar_today.one（2026-11-28 のセリフ集）。文がなければ some"""
         page = self.clock_page(7, 0)
         r = page.evaluate("""() => {
-          Calendar.ready = () => true;
           const one = [{ at: new Date(2026, 10, 9, 10, 0), title: '面談', kind: 'event', allDay: false }];
           Calendar.eventsOn = () => one;
           const without = todayPlansLine(new Date(2026, 10, 9, 7, 0));
@@ -2746,9 +2757,7 @@ class PwaTest(unittest.TestCase):
     def test_schedule_day_ring(self):
         """予定の「1日」（D-108）：24時間の輪に睡眠・仕事・食事と入浴・予定。前後の日へ動ける。空いている所を押すとその時刻で予定を足す。予定の弧は直す"""
         page = self.clock_page(9, 41, "#schedule", day=30)  # 2026-11-30（月）
-        page.evaluate(self.SUMMARY_EVENTS.replace("Calendar.eventsOn = (date)", "Calendar.eventsOn = (date)"), [[30, 10, 0, 11, 30, "定例会議"]])
-        page.evaluate("""() => { const orig = Calendar.eventsOn; Calendar.eventsOn = (d) => orig(d).map((e) => ({ ...e, ref: { ...e.ref, id: 'e1', editable: true } }));
-          document.body.classList.add('calendar-on'); }""")  # カレンダーをつないだときと同じ印
+        page.evaluate(self.SUMMARY_EVENTS, [[30, 10, 0, 11, 30, "定例会議"]])
         page.click("#schedule-mode-day")
         self.assertEqual(page.evaluate("localStorage.getItem('schedule.view')"), "day")
         self.assertTrue(page.is_visible("#schedule-day-view"))
@@ -2819,14 +2828,10 @@ class PwaTest(unittest.TestCase):
 
     def test_ring_drag_resize_move_overlap_and_save(self):
         """輪の上で動かす（D-124・D-127・D-129）：長押しで選ぶと両端につまみ。つまみで伸び縮み、弧を持って時間帯ごと移す（5分きざみ）。
-        選んでいる間は輪の中央に時刻と名前。離すとすぐカレンダー（輪に置いた時間はこの端末）に保存する。ほかの予定と重なると弧に印。下の欄は出さない"""
+        選んでいる間は輪の中央に時刻と名前。離すとすぐこの端末に保存する（予定は db.events。D-165）。ほかの予定と重なると弧に印。下の欄は出さない"""
         page = self.clock_page(9, 0, "#schedule", day=30, size=(393, 852))
         page.evaluate(self.SUMMARY_EVENTS, [[30, 10, 0, 11, 0, "定例会議"], [30, 14, 0, 15, 0, "面談"]])
-        page.evaluate("""() => { const orig = Calendar.eventsOn; Calendar.eventsOn = (d) => orig(d).map((e) => ({ ...e, ref: { ...e.ref, id: 'id-' + e.title, calendarId: 'c', editable: true } }));
-          window.__changes = []; window.__moved = {};
-          Calendar.change = async (action, data) => { window.__changes.push([action, data]); window.__moved[data.id] = [data.start, data.end]; };
-          const withRef = Calendar.eventsOn; Calendar.eventsOn = (d) => withRef(d).map((e) => window.__moved[e.ref.id] ? { ...e, at: new Date(window.__moved[e.ref.id][0]), ref: { ...e.ref, start: window.__moved[e.ref.id][0], end: window.__moved[e.ref.id][1] } } : e);
-          document.body.classList.add('calendar-on'); }""")
+        meeting = lambda: [[e["date"], e["start"], e["end"]] for e in json.loads(page.evaluate("localStorage.getItem('db.events')")) if e["title"] == "定例会議"]
         page.click("#schedule-mode-day")
         page.evaluate("window.scrollTo(0, document.getElementById('day-ring').getBoundingClientRect().top + scrollY - 40)")
         def at(h, m, rr=114):
@@ -2862,7 +2867,7 @@ class PwaTest(unittest.TestCase):
         page.mouse.move(*at(12, 0), steps=3)
         self.assertEqual(page.text_content("#day-ring .ring-center"), "10:00〜12:00")  # 動かしている間の時刻
         page.mouse.up()
-        page.wait_for_function("window.__changes.length === 1", timeout=3_000)  # 離すとすぐ保存
+        self.assertEqual(meeting(), [["2026-11-30", "10:00", "12:00"]])  # 離すとすぐ保存
         page.wait_for_function("document.querySelector('#day-ring .ring-sub').textContent === '定例会議（2時間）'", timeout=3_000)  # 選んだまま、続けて動かせる
         # 弧を持って 13:30 から始まるように動かす → 面談と重なる（弧に印。文の知らせは出さない）
         page.mouse.move(*at(11, 0))
@@ -2870,11 +2875,9 @@ class PwaTest(unittest.TestCase):
         page.mouse.move(*at(12, 0), steps=3)
         page.mouse.move(*at(14, 30), steps=3)
         page.mouse.up()
-        page.wait_for_function("window.__changes.length === 2", timeout=3_000)
         page.wait_for_function("document.querySelector('#day-ring .ring-center').textContent === '13:30〜15:30'", timeout=3_000)
         self.assertIn("overlap", page.get_attribute("#day-ring .ring-seg.selected", "class"))
-        action, data = page.evaluate("window.__changes[1]")
-        self.assertEqual([action, data["id"], data["start"], data["end"]], ["update", "id-定例会議", self.ms(30, 13, 30), self.ms(30, 15, 30)])
+        self.assertEqual(meeting(), [["2026-11-30", "13:30", "15:30"]])
         self.assertIn("「定例会議」を 10:00〜12:00 → 13:30〜15:30 にしました", page.text_content("#routine-msg"))  # 前の時刻も出す（D-133）
         # 空いている所を押すと選ぶのをやめるだけ。もう一度押すと、今度は予定の画面が開く
         page.mouse.click(*at(20, 0))
@@ -2984,7 +2987,7 @@ class PwaTest(unittest.TestCase):
           const a = ((h * 60 + m) / 1440) * 2 * Math.PI - Math.PI / 2, rr = 114 / 320 * r.width;
           svg.dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width / 2 + rr * Math.cos(a), clientY: r.top + r.height / 2 + rr * Math.sin(a), bubbles: true })); }""", [hh, mm])
         tap(14, 10)  # 仕事の時間の中：押すとすぐ入れる画面（D-129）
-        self.assertTrue(page.is_hidden("#slot .slot-kinds [data-kind=event]"))  # カレンダーをつないでいないので予定はなし
+        self.assertTrue(page.is_visible("#slot .slot-kinds [data-kind=event]"))  # 予定はいつでも足せる（D-164。前はカレンダーをつなぐまで出さなかった）
         page.click("#slot-save")
         self.assertIn("選んで", page.text_content("#slot-status"))
         page.click("#slot .slot-kinds [data-kind=task]")
@@ -3146,7 +3149,7 @@ class PwaTest(unittest.TestCase):
         page.reload()
         page.wait_for_selector("#schedule-day-view", state="visible", timeout=3_000)
     def test_month_grid_dates_tags_and_today(self):
-        page = self.schedule_page(mode="month")
+        page = self.schedule_page(mode="month", events=TEST_EVENTS)
         self.assertEqual(page.text_content("#cal-title"), "2026年11月")
         dates = page.eval_on_selector_all("#cal-grid .cal-cell", "els => els.map(e => e.dataset.date)")
         self.assertEqual(len(dates), 35)  # 2026年11月は日曜はじまりで5週
@@ -3168,7 +3171,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#cal-day-list"), "予定なし")
 
     def test_month_tap_day_shows_that_days_events(self):
-        page = self.schedule_page(mode="month")
+        page = self.schedule_page(mode="month", events=TEST_EVENTS)
         page.click("#cal-grid .cal-cell[data-date='2026-11-14']")
         self.assertEqual(self.cal_cell(page, "2026-11-14")["pressed"], "true")
         self.assertEqual(self.cal_cell(page, "2026-11-09")["pressed"], "false")
@@ -3392,14 +3395,15 @@ class PwaTest(unittest.TestCase):
         self.assertNotEqual(page.evaluate("getComputedStyle(document.querySelector('.timer-go')).color"), "rgb(232, 196, 92)")  # 金は使わない
 
     def test_schedule_say_counts_only_calendar_events(self):
-        # 毎日の生活の時刻（起床・就寝など）は予定に数えない（D-041）。11/9 は仮の予定がない日
-        page = self.schedule_page(hour=12, minute=0, day=9)
+        # 毎日の生活の時刻（起床・就寝など）は予定に数えない（D-041）。11/9 は予定がない日、11/12 は 18:00 に予定
+        events = [{"id": "e1", "title": "打ち合わせ", "allDay": False, "date": "2026-11-12", "start": "18:00", "end": "19:00"}]
+        page = self.schedule_page(hour=12, minute=0, day=9, events=events)
         self.assertEqual(self.visible_says(page, "schedule"), ["今日は何も入っていない。先の分だけ見ておけ。"])
-        page = self.schedule_page(hour=12, minute=0, day=12)  # 11/12 は 18:00 に仮の予定
+        page = self.schedule_page(hour=12, minute=0, day=12, events=events)
         self.assertEqual(self.visible_says(page, "schedule"), ["今日の分はまだ残っている。時間だけ見ておけ。"])
         page.click("#schedule-mode-month")  # 月表示でも同じ一言が1つ
         self.assertEqual(self.visible_says(page, "schedule"), ["今日の分はまだ残っている。時間だけ見ておけ。"])
-        page = self.schedule_page(hour=19, minute=0, day=12)  # 就寝（23:30）は残っているが、予定は過ぎた
+        page = self.schedule_page(hour=19, minute=30, day=12, events=events)  # 就寝（23:30）は残っているが、予定は過ぎた
         self.assertEqual(self.visible_says(page, "schedule"), ["今日の分はもう過ぎた。先の分を見ておけ。"])
 
     def test_launch_height_gap_is_compensated_on_iphone_home_screen_app(self):
@@ -3471,7 +3475,7 @@ class PwaTest(unittest.TestCase):
         init = "if (!localStorage.getItem('db.meta')) { %s }" % " ".join(
             "localStorage.setItem(%s, %s);" % (json.dumps(k), json.dumps(json.dumps(v))) for k, v in old.items())
         page = self.clock_page(10, 0, init_script=init)
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 4)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 5)
         for key in old:
             self.assertIsNone(page.evaluate("localStorage.getItem(%s)" % json.dumps(key)), key)  # 古い場所は片づける
         self.assertEqual(page.evaluate("Records.day().wake.time"), "07:12")
@@ -3496,7 +3500,7 @@ class PwaTest(unittest.TestCase):
                 "localStorage.setItem('db.reports', %s); localStorage.setItem('db.reportDraft', %s); localStorage.setItem('db.tasks', %s);"
                 % tuple(json.dumps(json.dumps(x)) for x in (reports, draft, tasks)))
         page = self.clock_page(10, 0, "#report", init_script=init)
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 4)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 5)
         r = json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-08"]
         self.assertEqual(r, {"mood": "good", "log": "資料\n・見積もり", "left": "請求書", "memo": "確認", "savedAt": 1})
         self.assertEqual((page.input_value("#report-log"), page.input_value("#report-memo")), ("書きかけ", "朝いち"))
@@ -3831,7 +3835,7 @@ class PwaTest(unittest.TestCase):
         init = "localStorage.setItem('db.meta', JSON.stringify({schema: 3})); localStorage.setItem('db.routine', %s)" % json.dumps(json.dumps(old))
         page = self.clock_page(10, 0, init_script=init)
         r = json.loads(page.evaluate("localStorage.getItem('db.routine')"))
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 4)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 5)
         self.assertEqual(r["weekday"], {"sleep": {"start": "23:00", "min": 450}, "breakfast": {"start": "07:00", "min": 30},
                                         "work": {"start": "08:45", "min": 525}, "lunch": {"start": "12:00", "min": 30},
                                         "dinner": {"start": "19:00", "min": 30}, "bath": {"start": "21:00", "min": 30}})
@@ -4663,7 +4667,7 @@ class PwaTest(unittest.TestCase):
     # ---------- スプレッドシートへの控え（D-050） ----------
     GAS = "https://script.google.com/macros/s/fake/exec"
 
-    def sync_page(self, hour=10, configured=True, fail=None, events=None, reads=None, day=9, writes=None, minute=0, voice=False):
+    def sync_page(self, hour=10, configured=True, fail=None, events=None, reads=None, day=9, writes=None, minute=0, voice=False, local_events=None):
         posts = []
         def handler(route):
             req = route.request
@@ -4703,6 +4707,8 @@ class PwaTest(unittest.TestCase):
             else:
                 route.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body='{"ok":true}')
         init = "" if voice else "localStorage.setItem('db.prefs', JSON.stringify({ voice: false }));"
+        if local_events is not None:  # アプリの予定（db.events。D-165）
+            init += "localStorage.setItem('db.events', %s);" % json.dumps(json.dumps(local_events))
         if voice:
             init += "localStorage.setItem('phase0.appToken', 'tok-123');"
         if configured:
@@ -4818,72 +4824,59 @@ class PwaTest(unittest.TestCase):
         h = page.eval_on_selector("#view-settings .sub-link", "e => e.getBoundingClientRect().height")
         self.assertGreaterEqual(h, 44)
 
-    # ---------- Google カレンダー（D-053） ----------
+    # ---------- 予定（アプリの中が正本。D-164〜D-167） ----------
     def ms(self, day, h=0, m=0, month=11):
         return int(datetime(2026, month, day, h, m).timestamp() * 1000)
 
-    def test_calendar_events_replace_sample_events(self):
-        events = [{"title": "打ち合わせ", "start": self.ms(9, 14), "end": self.ms(9, 15), "allDay": False},
-                  {"title": "出張", "start": self.ms(11), "end": self.ms(13), "allDay": True}]
-        reads = []
-        page, posts = self.sync_page(events=events, reads=reads)
-        page.wait_for_function("document.body.classList.contains('calendar-on')", timeout=3_000)
-        self.assertEqual(reads[0]["token"], "sync-secret")
-        self.assertEqual([reads[0]["from"], reads[0]["to"]], [self.ms(1, month=10), int(datetime(2027, 2, 1).timestamp() * 1000)])  # 先月の1日〜再来月の終わり
-        self.assertEqual(page.text_content(".next-title"), "昼食")  # 10:00 の次。生活の時刻と混ざる
-        page.evaluate("location.hash = '#schedule'")
-        today = [r[:2] for r in self.schedule_rows(page, "2026-11-09")]
-        self.assertIn(["14:00", "打ち合わせ"], today)
-        self.assertEqual([r[:2] for r in self.schedule_rows(page, "2026-11-11")][0], ["終日", "出張"])
-        self.assertEqual([r[:2] for r in self.schedule_rows(page, "2026-11-12")][0], ["終日", "出張"])
-        self.assertNotIn("歯医者", page.text_content("#schedule-days"))  # 仮の予定は出さない
-        self.assertTrue(page.is_hidden("#view-schedule h1 .sample-tag"))
-        self.assertTrue(page.is_visible("#calendar-note"))
-        self.assertTrue(page.is_hidden("#view-schedule .sample-note"))
-        page.click("#schedule-mode-month")
-        tags = page.eval_on_selector_all(".cal-cell[data-date='2026-11-12'] .cal-tag", "els => els.map(e => e.textContent)")
-        self.assertEqual(tags, ["出張"])
-        page.evaluate("location.hash = '#system'")
-        self.assertIn("取りました（2件）", page.text_content("#calendar-status"))
+    def stored_events(self, page):
+        return json.loads(page.evaluate("localStorage.getItem('db.events') || '[]'"))
 
-    def test_calendar_refresh_every_five_minutes_and_keeps_old_on_failure(self):
-        reads, fail = [], {"on": False}
-        events = [{"title": "打ち合わせ", "start": self.ms(9, 14), "end": self.ms(9, 15), "allDay": False}]
-        page, posts = self.sync_page(events=events, reads=reads, fail=fail)
-        page.wait_for_function("document.body.classList.contains('calendar-on')", timeout=3_000)
-        self.hide_and_return(page, 60_000)  # 5分たっていなければ取り直さない
-        page.wait_for_timeout(300)
-        self.assertEqual(len(reads), 1)
-        fail["on"] = True
-        page.clock.run_for(5 * 60_000 + 61_000)  # 開いている間も、5分ごとに取り直す
-        page.wait_for_function("JSON.parse(localStorage.getItem('db.calendar')).error", timeout=3_000)
-        self.assertEqual(len(reads), 2)
-        page.evaluate("location.hash = '#schedule'")
-        self.assertIn("打ち合わせ", page.text_content("#schedule-days"))  # 取れなくても前の分を出す
-        page.evaluate("location.hash = '#system'")
-        self.assertIn("取れませんでした", page.text_content("#calendar-status"))
-        fail["on"] = False
-        page.click("#calendar-now")
-        page.wait_for_function("document.getElementById('calendar-status').textContent.includes('取りました')", timeout=3_000)
-
-    def test_calendar_not_read_until_configured_and_sample_shown(self):
+    def test_events_without_google(self):
+        """Google カレンダーにはつながない（D-164）。設定がなくても予定を足せ、この端末に残る。「仮」の印・仮の予定・カレンダーの欄はない"""
         reads = []
         page, posts = self.sync_page(configured=False, reads=reads)
-        page.wait_for_timeout(500)
-        self.assertEqual(reads, [])
-        self.assertFalse(page.evaluate("document.body.classList.contains('calendar-on')"))
-        self.assertTrue(page.is_visible(".next-label .sample-tag"))
-        page.evaluate("location.hash = '#system'")
-        self.assertIn("未設定", page.text_content("#calendar-status"))
-
-    # ---------- カレンダーの続き（D-054） ----------
-    def test_event_add_edit_delete_from_schedule(self):
-        events, writes, reads = [{"id": "w1", "calendarId": "me", "title": "毎週の会議", "start": self.ms(9, 15), "end": self.ms(9, 16), "allDay": False, "editable": False}], [], []
-        page, posts = self.sync_page(events=events, writes=writes, reads=reads)
-        page.wait_for_function("document.body.classList.contains('calendar-on')", timeout=3_000)
+        self.assertEqual(page.query_selector_all(".sample-tag"), [])
+        for sel in ("#calendar-status", "#calendar-now", "#calendar-note", ".sample-note", "#summary-no-calendar"):
+            self.assertEqual(page.query_selector(sel), None, sel)
+        self.assertFalse(page.evaluate("'ready' in Calendar || 'change' in Calendar"))
         page.evaluate("location.hash = '#schedule'")
         self.assertTrue(page.is_visible("#event-add-open"))
-        self.assertEqual(page.query_selector_all(".event-edit"), [])  # 繰り返し・招待の予定は直せない
+        self.assertEqual([r for r in self.schedule_rows(page, "2026-11-12") if r[0] != "毎日"], [])  # 仮の予定は出さない（11/12 には 18:00 の仮の予定があった）
+        page.click("#day-today")
+        page.click("#event-add-open")
+        page.fill("#event-title", "歯医者")
+        page.fill("#event-start", "17:30")
+        page.fill("#event-end", "18:00")
+        page.fill("#event-memo", "保険証を持つ")
+        page.click("#event-save")
+        page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
+        page.wait_for_timeout(300)
+        self.assertEqual(reads, [])  # どこにも読みに行かない
+        self.assertEqual(posts, [])
+        ev = self.stored_events(page)
+        self.assertEqual([{k: e[k] for k in ("title", "memo", "allDay", "date", "endDate", "start", "end", "seriesId")} for e in ev],
+                         [{"title": "歯医者", "memo": "保険証を持つ", "allDay": False, "date": "2026-11-09", "endDate": None, "start": "17:30", "end": "18:00", "seriesId": None}])
+        self.assertIn(["17:30", "歯医者保険証を持つ"], [r[:2] for r in self.schedule_rows(page, "2026-11-09")])
+        self.assertEqual(page.text_content("#schedule-days .schedule-day[data-date='2026-11-09'] .event-sub"), "保険証を持つ")  # メモは名前の下に小さく
+        page.evaluate("location.hash = '#home'")
+        page.clock.run_for(1000)
+        page.reload()
+        page.wait_for_function("dialogue !== null", timeout=3_000)
+        self.assertEqual(len(self.stored_events(page)), 1)  # 開き直しても残る
+
+    def test_schema5_removes_google_calendar_copy(self):
+        """古い形（schema 4）のデータを開くと、Google の予定の控え（db.calendar・db.calendarError）を消す。予定は取り込まない（D-164）"""
+        init = ("localStorage.setItem('db.meta', JSON.stringify({ schema: 4 }));"
+                "localStorage.setItem('db.calendar', JSON.stringify({ fetchedAt: 1, events: [{ title: '旅行', start: 0, end: 1, allDay: false }] }));"
+                "localStorage.setItem('db.calendarError', JSON.stringify({ at: 1, message: 'x' }));")
+        page = self.clock_page(10, 0, init_script="if (!sessionStorage.getItem('once')) { sessionStorage.setItem('once', '1');" + init + "}")
+        self.assertEqual(page.evaluate("[localStorage.getItem('db.calendar'), localStorage.getItem('db.calendarError')]"), [None, None])
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 5)
+        self.assertEqual(self.stored_events(page), [])
+
+    def test_event_add_edit_delete_and_undo(self):
+        """足す・直す（終日にする）・消す。消すときは確かめ、消したあと5秒は取り消せる（D-165 ⑥）"""
+        page = self.schedule_page(hour=10)
         page.click("#event-add-open")
         self.assertEqual(page.evaluate(self.GOLD_FILLS.replace("#view-timer", "#view-schedule")), ["event-save"])  # 金の塗りは「保存」だけ
         self.assertEqual([page.input_value("#event-date"), page.input_value("#event-start"), page.input_value("#event-end")], ["2026-11-09", "11:00", "12:00"])
@@ -4891,14 +4884,16 @@ class PwaTest(unittest.TestCase):
         self.assertIn("名前", page.text_content("#event-form-status"))
         page.fill("#event-title", "歯医者")
         page.fill("#event-start", "17:30")
+        page.fill("#event-end", "17:30")
+        page.click("#event-save")
+        self.assertIn("違う時刻", page.text_content("#event-form-status"))
         page.fill("#event-end", "18:00")
         page.click("#event-save")
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
-        self.assertEqual({k: writes[0][k] for k in ("action", "title", "start", "end", "allDay")},
-                         {"action": "add", "title": "歯医者", "start": self.ms(9, 17, 30), "end": self.ms(9, 18), "allDay": False})
         self.assertIn("「歯医者」を足しました", page.text_content("#event-status"))
-        self.assertIn(["17:30", "歯医者"], [r[:2] for r in self.schedule_rows(page, "2026-11-09")])  # 読み直して出る
-        # 直す：終日にする
+        self.assertIn(["17:30", "歯医者"], [r[:2] for r in self.schedule_rows(page, "2026-11-09")])
+        first = self.stored_events(page)[0]
+        # 直す：終日にする（id はそのまま）
         page.click("#schedule-days .schedule-day[data-date='2026-11-09'] .event-edit")
         self.assertEqual(page.text_content("#event-form-title"), "予定を直す")
         self.assertEqual(page.input_value("#event-title"), "歯医者")
@@ -4907,28 +4902,38 @@ class PwaTest(unittest.TestCase):
         page.fill("#event-date", "2026-11-10")
         page.click("#event-save")
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
-        self.assertEqual({k: writes[1][k] for k in ("action", "id", "start", "end", "allDay")},
-                         {"action": "update", "id": "new1", "start": self.ms(10), "end": self.ms(11), "allDay": True})
+        ev = self.stored_events(page)
+        self.assertEqual([(e["id"], e["allDay"], e["date"], e["endDate"], e["start"]) for e in ev], [(first["id"], True, "2026-11-10", "2026-11-10", None)])
         self.assertEqual([r[:2] for r in self.schedule_rows(page, "2026-11-10")][0], ["終日", "歯医者"])
-        # 消す：確認してから
+        # 消す：確認してから。取り消すと戻る
         self.show_day(page, "2026-11-10")
         page.click("#schedule-days .schedule-day[data-date='2026-11-10'] .event-edit")
         page.click("#event-delete")
         self.assertIn("消しますか", page.text_content("#confirm-text"))
         page.click("#confirm-cancel")
-        self.assertEqual(len(writes), 2)
+        self.assertEqual(len(self.stored_events(page)), 1)
         page.click("#event-delete")
         page.click("#confirm-ok")
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
-        self.assertEqual({k: writes[2][k] for k in ("action", "id")}, {"action": "remove", "id": "new1"})
+        page.wait_for_selector("#schedule-toast:not([hidden])", timeout=3_000)
+        self.assertIn("「歯医者」を消しました", page.text_content("#schedule-toast"))
+        self.assertEqual(self.stored_events(page), [])
         self.assertNotIn("歯医者", page.text_content("#schedule-days"))
+        page.click("#schedule-toast .undo")
+        self.assertEqual([e["id"] for e in self.stored_events(page)], [first["id"]])
+        self.assertIn("歯医者", page.text_content("#schedule-days"))
+        # もう一度消して、5秒たつと取り消せない
+        page.click("#schedule-days .schedule-day[data-date='2026-11-10'] .event-edit")
+        page.click("#event-delete")
+        page.click("#confirm-ok")
+        page.wait_for_selector("#schedule-toast:not([hidden])", timeout=3_000)
+        page.clock.run_for(5100)
+        self.assertTrue(page.is_hidden("#schedule-toast"))
+        self.assertEqual(self.stored_events(page), [])
 
     def test_event_allday_can_span_days(self):
-        """終日の予定は、始まりの日から終わりの日まで（含む）で足せる・直せる。31日まで（D-077）"""
-        events, writes = [], []
-        page, posts = self.sync_page(events=events, writes=writes)
-        page.wait_for_function("document.body.classList.contains('calendar-on')", timeout=3_000)
-        page.evaluate("location.hash = '#schedule'")
+        """終日の予定は、始まりの日から終わりの日まで（含む）で足せる・直せる。31日まで（D-077・D-165）"""
+        page = self.schedule_page(hour=10)
         page.click("#event-add-open")
         self.assertTrue(page.is_hidden("#event-days"))  # 終日でないときは出さない
         page.fill("#event-title", "帰省")
@@ -4942,8 +4947,7 @@ class PwaTest(unittest.TestCase):
         page.fill("#event-end-date", "2026-11-13")
         page.click("#event-save")
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
-        self.assertEqual({k: writes[0][k] for k in ("action", "start", "end", "allDay")},
-                         {"action": "add", "start": self.ms(11), "end": self.ms(14), "allDay": True})
+        self.assertEqual([(e["date"], e["endDate"], e["allDay"]) for e in self.stored_events(page)], [("2026-11-11", "2026-11-13", True)])
         for d in ("2026-11-11", "2026-11-12", "2026-11-13"):
             self.assertIn(["終日", "帰省"], [r[:2] for r in self.schedule_rows(page, d)])
         self.assertNotIn(["終日", "帰省"], [r[:2] for r in self.schedule_rows(page, "2026-11-14")])
@@ -4955,9 +4959,8 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.input_value("#event-end-date"), "2026-11-14")
         page.click("#event-save")
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
-        self.assertEqual({k: writes[1][k] for k in ("action", "start", "end", "allDay")},
-                         {"action": "update", "start": self.ms(12), "end": self.ms(15), "allDay": True})
-        # 期間がおかしいときは送らない
+        self.assertEqual([(e["date"], e["endDate"]) for e in self.stored_events(page)], [("2026-11-12", "2026-11-14")])
+        # 期間がおかしいときは保存しない
         page.click("#event-add-open")
         page.fill("#event-title", "合宿")
         page.click("#event-allday")
@@ -4968,34 +4971,131 @@ class PwaTest(unittest.TestCase):
         page.fill("#event-end-date", "2026-12-10")  # 32日
         page.click("#event-save")
         self.assertIn("31日まで", page.text_content("#event-form-status"))
+        self.assertEqual(len(self.stored_events(page)), 1)
         page.fill("#event-end-date", "2026-12-09")  # ちょうど31日
         page.click("#event-save")
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
-        self.assertEqual(writes[2]["end"] - writes[2]["start"], 31 * 86_400_000)
-        self.assertEqual(len(writes), 3)
+        self.assertEqual([(e["date"], e["endDate"]) for e in self.stored_events(page) if e["title"] == "合宿"], [("2026-11-09", "2026-12-09")])
 
-    def test_event_form_shows_error_when_offline_and_hidden_without_calendar(self):
-        fail, writes = {"on": False}, []
-        page, posts = self.sync_page(events=[], writes=writes, fail=fail)
-        page.wait_for_function("document.body.classList.contains('calendar-on')", timeout=3_000)
-        page.evaluate("location.hash = '#schedule'")
+    def test_event_weekly_repeat_this_one_or_after(self):
+        """毎週くり返す（D-166）：曜日で選ぶ。再来月の終わりまで作る。直す・消すは「この回だけ／これ以降すべて」。曜日を変えるのは、これ以降すべてだけ"""
+        page = self.schedule_page(hour=10)  # 2026-11-09（月）
+        page.click("#event-add-open")
+        page.fill("#event-title", "英会話")
+        page.fill("#event-start", "19:00")
+        page.fill("#event-end", "20:00")
+        page.click("#event-repeat [data-day='1']")
+        page.click("#event-repeat [data-day='3']")
+        self.assertEqual(page.eval_on_selector_all("#event-repeat [data-day]", "els => els.filter((e) => e.getAttribute('aria-pressed') === 'true').map((e) => e.dataset.day)"), ["1", "3"])
+        page.click("#event-allday")
+        self.assertTrue(page.is_hidden("#event-days"))  # くり返す終日の予定は1日だけ（D-166 ⑤）
+        page.click("#event-allday")
+        page.click("#event-save")
+        page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
+        self.assertIn("（毎週 月・水）", page.text_content("#event-status"))
+        ev = self.stored_events(page)
+        dates = sorted(e["date"] for e in ev)
+        self.assertEqual(dates[0], "2026-11-09")
+        self.assertEqual(dates[-1], "2027-01-27")  # 再来月（1月）の終わりまで
+        self.assertTrue(all(datetime.strptime(d, "%Y-%m-%d").weekday() in (0, 2) for d in dates))
+        self.assertEqual(len(dates), 24)
+        self.assertEqual(len({e["seriesId"] for e in ev}), 1)
+        series = json.loads(page.evaluate("localStorage.getItem('db.eventSeries')"))
+        self.assertEqual([(x["days"], x["from"], x["through"]) for x in series], [([1, 3], "2026-11-09", "2027-01-31")])
+        self.assertIn("毎週 月・水", page.text_content("#schedule-days .schedule-day[data-date='2026-11-09'] .event-sub"))
+        # この回だけ直す
+        self.show_day(page, "2026-11-11")
+        page.click("#schedule-days .schedule-day[data-date='2026-11-11'] .event-edit")
+        page.fill("#event-title", "英会話（休講）")
+        page.click("#event-save")
+        page.wait_for_selector("#event-scope[open]", timeout=3_000)
+        self.assertTrue(page.is_visible("#event-scope-one"))
+        self.assertEqual(page.text_content("#event-scope-one"), "この回だけ保存")
+        page.click("#event-scope-cancel")  # やめると何も変えない
+        self.assertTrue(page.is_visible("#event-form"))
+        self.assertEqual(len([e for e in self.stored_events(page) if e["title"] == "英会話"]), 24)
+        page.click("#event-save")
+        page.click("#event-scope-one")
+        page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
+        self.assertEqual(sorted(e["date"] for e in self.stored_events(page) if e["title"] != "英会話"), ["2026-11-11"])
+        # 曜日を変える：これ以降すべてだけ。前の回はくり返しから外れて残る
+        self.show_day(page, "2026-11-16")
+        page.click("#schedule-days .schedule-day[data-date='2026-11-16'] .event-edit")
+        page.click("#event-repeat [data-day='3']")  # 水を外す
+        page.click("#event-save")
+        page.wait_for_selector("#event-scope[open]", timeout=3_000)
+        self.assertTrue(page.is_hidden("#event-scope-one"))
+        page.click("#event-scope-after")
+        page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
+        ev = self.stored_events(page)
+        self.assertEqual(sorted((e["date"], e["seriesId"] is None) for e in ev if e["date"] < "2026-11-16"), [("2026-11-09", True), ("2026-11-11", True)])
+        later = sorted(e["date"] for e in ev if e["date"] >= "2026-11-16")
+        self.assertTrue(all(datetime.strptime(d, "%Y-%m-%d").weekday() == 0 for d in later))
+        self.assertEqual((later[0], later[-1]), ("2026-11-16", "2027-01-25"))
+        self.assertEqual(len(json.loads(page.evaluate("localStorage.getItem('db.eventSeries')"))), 1)
+        # これ以降すべて消す → 取り消すと戻る
+        before = page.evaluate("localStorage.getItem('db.events')")
+        self.show_day(page, "2026-11-23")
+        page.click("#schedule-days .schedule-day[data-date='2026-11-23'] .event-edit")
+        page.click("#event-delete")
+        page.wait_for_selector("#event-scope[open]", timeout=3_000)
+        self.assertEqual(page.text_content("#event-scope-after"), "これ以降すべて削除")
+        page.click("#event-scope-after")
+        page.wait_for_selector("#schedule-toast:not([hidden])", timeout=3_000)
+        self.assertIn("この回から消しました", page.text_content("#schedule-toast"))
+        self.assertEqual(sorted(e["date"] for e in self.stored_events(page)), ["2026-11-09", "2026-11-11", "2026-11-16"])
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.eventSeries')")), [])
+        page.click("#schedule-toast .undo")
+        self.assertEqual(page.evaluate("localStorage.getItem('db.events')"), before)
+        # 輪の上で動かす（保存）は「この回だけ」（D-166 ④）
+        page.evaluate("""() => { const e = Calendar.eventsOn(parseDay('2026-11-30'))[0].ref;
+          Calendar.update(e.id, { title: e.title, memo: e.memo, allDay: false, date: '2026-11-30', start: '18:00', end: '19:00', repeat: e.repeat }, 'one'); }""")
+        mondays = {e["date"]: e["start"] for e in self.stored_events(page) if e["date"] in ("2026-11-23", "2026-11-30", "2026-12-07")}
+        self.assertEqual(mondays, {"2026-11-23": "19:00", "2026-11-30": "18:00", "2026-12-07": "19:00"})
+
+    def test_events_tidy_old_and_extend_repeat(self):
+        """開いたとき：終わりの日から90日たった予定を消す（D-165 ⑤）。くり返しは再来月の終わりまで作り足す（日が変わったときも）。一度作った日より前は作り直さない"""
+        events = [{"id": "old", "title": "古い", "allDay": False, "date": "2026-08-10", "start": "10:00", "end": "11:00"},
+                  {"id": "keep", "title": "残す", "allDay": False, "date": "2026-08-11", "start": "10:00", "end": "11:00"},
+                  {"id": "long", "title": "長い旅", "allDay": True, "date": "2026-08-01", "endDate": "2026-08-12"},
+                  {"id": "r1", "title": "ジム", "allDay": False, "date": "2026-11-16", "start": "07:00", "end": "08:00", "seriesId": "s1"}]
+        series = [{"id": "s1", "title": "ジム", "memo": "", "allDay": False, "start": "07:00", "end": "08:00", "days": [1], "from": "2026-11-02", "through": "2026-11-30"}]
+        init = ("if (!sessionStorage.getItem('once')) { sessionStorage.setItem('once', '1'); localStorage.setItem('db.events', %s); localStorage.setItem('db.eventSeries', %s); }"
+                % (json.dumps(json.dumps(events)), json.dumps(json.dumps(series))))
+        page = self.clock_page(10, 0, init_script=init)  # 2026-11-09。90日前は 08-11
+        ev = self.stored_events(page)
+        self.assertEqual(sorted(e["id"] for e in ev if e["seriesId"] is None), ["keep", "long"])
+        gym = sorted(e["date"] for e in ev if e["seriesId"] == "s1")
+        self.assertEqual(gym[0], "2026-11-16")  # 11/23 は消した回（作ってあった分）なので作り直さない
+        self.assertNotIn("2026-11-23", gym)
+        self.assertEqual(gym[1:3], ["2026-12-07", "2026-12-14"])
+        self.assertEqual(gym[-1], "2027-01-25")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.eventSeries')"))[0]["through"], "2027-01-31")
+        # 日が変わった（12月になった）：2月の分を作り足す
+        page.clock.set_system_time(datetime(2026, 12, 1, 10, 0))
+        page.clock.run_for(61_000)
+        page.wait_for_function("JSON.parse(localStorage.getItem('db.eventSeries'))[0].through === '2027-02-28'", timeout=3_000)
+        self.assertEqual(sorted(e["date"] for e in self.stored_events(page) if e["seriesId"] == "s1")[-1], "2027-02-22")
+
+    def test_event_save_failure_keeps_form(self):
+        """保存できなかったら（容量がいっぱいなど）、知らせて入力を残す"""
+        page = self.schedule_page(hour=10)
+        page.evaluate("""() => { const orig = Storage.prototype.setItem;
+          Storage.prototype.setItem = function (k, v) { if (k === 'db.events') throw new Error('QuotaExceededError'); return orig.call(this, k, v); }; }""")
         page.click("#event-add-open")
         page.fill("#event-title", "買い出し")
-        fail["on"] = True
         page.click("#event-save")
-        page.wait_for_function("document.getElementById('event-form-status').textContent.includes('通信できません')", timeout=3_000)
+        self.assertEqual(page.text_content("#event-form-status"), "保存できませんでした。もう一度試してください")
         self.assertTrue(page.is_visible("#event-form"))  # 入力は残す
-        page2, _ = self.sync_page(configured=False)
-        page2.evaluate("location.hash = '#schedule'")
-        self.assertTrue(page2.is_hidden("#event-add-open"))  # カレンダーをつなぐまで出さない
+        self.assertEqual(page.input_value("#event-title"), "買い出し")
+        self.assertEqual(self.stored_events(page), [])
 
     def test_event_reminders_and_wake_line(self):
-        events = [{"id": "a", "calendarId": "me", "title": "歯医者", "start": self.ms(9, 17, 30), "end": self.ms(9, 18), "allDay": False, "editable": True},
-                  {"id": "b", "calendarId": "me", "title": "出張", "start": self.ms(9), "end": self.ms(10), "allDay": True, "editable": True},
-                  {"id": "c", "calendarId": "me", "title": "朝会", "start": self.ms(9, 7, 30), "end": self.ms(9, 8), "allDay": False, "editable": True}]
-        page, posts = self.sync_page(hour=7, minute=10, events=events, voice=True)
-        page.wait_for_function("document.body.classList.contains('calendar-on')", timeout=3_000)
-        # カレンダーを読んだあとに、声掛けの予約が付け替わるのを待つ（読むのは本当の通信、待つのは偽の時計なので少しずつ進める）
+        """予定の10分前に声を掛ける（D-167）。終日の予定・もう過ぎた時刻には掛けない。メモは送らない。起きたときに今日の予定を添える"""
+        events = [{"id": "a", "title": "歯医者", "allDay": False, "date": "2026-11-09", "start": "17:30", "end": "18:00", "memo": "保険証を持つ"},
+                  {"id": "b", "title": "出張", "allDay": True, "date": "2026-11-09", "endDate": "2026-11-09"},
+                  {"id": "c", "title": "朝会", "allDay": False, "date": "2026-11-09", "start": "07:30", "end": "08:00"}]
+        page, posts = self.sync_page(hour=7, minute=25, voice=True, configured=False, local_events=events)
         for _ in range(40):
             page.clock.run_for(500)
             page.wait_for_timeout(50)
@@ -5004,20 +5104,49 @@ class PwaTest(unittest.TestCase):
         page.clock.run_for(1500)
         page.wait_for_timeout(200)
         sched = {b["key"]: b for p, b in self.voice_calls if p == "schedule" and b["key"].startswith("event:")}
-        self.assertEqual(len(sched), 1)  # 終日の予定と、30分前を過ぎた朝会には掛けない
+        self.assertEqual(len(sched), 1)  # 終日の予定と、10分前（07:20）を過ぎた朝会には掛けない
         ev = list(sched.values())[0]
-        self.assertEqual(ev["at"], self.ms(9, 17))
-        self.assertEqual(ev["body"], "「歯医者」まであと30分だ。準備しておけ。")
+        self.assertTrue(ev["key"].startswith("event:2026-11-09:"))
+        self.assertEqual(ev["at"], self.ms(9, 17, 20))
+        self.assertIn("歯医者", ev["body"])  # 文はテスト用のセリフ集（固定）から
+        self.assertNotIn("保険証", json.dumps(ev, ensure_ascii=False))
         self.assertIn("trigger=event_before.default", ev["url"])
         self.assertIn("title=%E6%AD%AF%E5%8C%BB%E8%80%85", ev["url"])
+        # 予定を消すと、その声掛けを取り消す
+        page.evaluate("Calendar.remove('a')")
+        page.clock.run_for(3000)
+        page.wait_for_timeout(200)
+        self.assertIn(ev["key"], [b.get("key") for p, b in self.voice_calls if p == "cancel"] + [k for p, b in self.voice_calls if p == "cancel" for k in (b.get("keys") or [])])
+        page.evaluate("Calendar.restore({ events: %s, series: null })" % json.dumps(json.dumps(events)))
         # 起きたときに今日の予定を添える
         page.click(".act[data-record=wake]")
         self.assertTrue(page.text_content("#bubble-text").endswith("今日は予定が3件ある。最初は07:30の「朝会」だ。"))
         # 通知から開くと予定の名前入りのセリフ
         page.goto(self.base + "index.html?mode=standalone&source=webpush&trigger=event_before.default&line=0&title=" + "%E6%AD%AF%E5%8C%BB%E8%80%85")
         page.wait_for_function("dialogue !== null")
-        self.assertEqual(page.text_content("#bubble-text"), "「歯医者」まであと30分だ。準備しておけ。")
+        self.assertIn("「歯医者」", page.text_content("#bubble-text"))
         self.assertNotIn("title=", page.url)
+
+    def test_event_before_lines_say_ten_minutes(self):
+        """本物のセリフ集：予定の前の通知は「10分」（D-167。仮案：利用者の確認待ち）"""
+        data = json.loads((APP_DIR / "data" / "dialogue.json").read_text(encoding="utf-8"))
+        cond = data["event_before"]["conditions"][0]
+        lines = cond["lines"] + cond["lines_friend"] + cond["lines_sweet"]
+        self.assertTrue(any("10分" in x for x in lines))
+        self.assertFalse(any("30分" in x for x in lines))
+
+    def test_sync_sends_events(self):
+        """スプレッドシートに予定を控える（D-165 ④）。くり返しの曜日とメモも送る"""
+        page, posts = self.sync_page()
+        page.evaluate("""() => { Calendar.add({ title: '英会話', memo: '教材', allDay: false, date: '2026-11-11', start: '23:30', end: '00:30', repeat: [3] });
+          Calendar.add({ title: '旅行', allDay: true, date: '2026-11-20', endDate: '2026-11-22' }); }""")
+        page.clock.run_for(6000)
+        page.wait_for_function("JSON.parse(localStorage.getItem('db.sync')).lastAt > 0", timeout=3_000)
+        body = posts[-1][1]
+        rows = [(e["title"], e["allDay"], e["date"], e["start"], e["endDate"], e["end"], e["memo"], e["repeat"]) for e in body["events"]]
+        self.assertEqual(rows[0], ("英会話", "", "2026-11-11", "23:30", "2026-11-12", "00:30", "教材", "毎週 水"))  # 次の日にまたぐ
+        self.assertIn(("旅行", "終日", "2026-11-20", "", "2026-11-22", "", "", ""), rows)
+        self.assertTrue(all(e["id"] and e["createdAt"] for e in body["events"]))
 
     # ---------- 完了したタスクを日報へ・仕事終わりの提案・操作への反応・一言の面の紋章（D-059） ----------
     def test_task_to_report_on_complete_and_undo(self):
@@ -5564,12 +5693,9 @@ class PwaTest(unittest.TestCase):
         page.click("#confirm-ok")
         self.wait_played(page, 2)
         self.assertEqual(page.evaluate("Sound.history.slice()"), ["select", "decide"])  # 案を選ぶ（D-145）→ 反映した
-        # カレンダーの予定を足す・直す
-        writes = []
-        page, _ = self.sync_page(events=[], writes=writes)
-        page.evaluate("() => {" + FAKE_AUDIO + "}")  # 開いたあとに差し替える（音の出口は最初に触れたときに作るので間に合う）
-        page.wait_for_function("document.body.classList.contains('calendar-on')", timeout=3_000)
-        page.evaluate("location.hash = '#schedule'")
+        # 予定を足す・直す・消す（消したあとの取り消し）
+        page = self.clock_page(10, 0, "#schedule", init_script=FAKE_AUDIO)
+        page.wait_for_selector("#view-schedule", state="visible")
         page.click("#event-add-open")
         page.fill("#event-title", "歯医者")
         page.fill("#event-start", "17:30")
@@ -5583,8 +5709,17 @@ class PwaTest(unittest.TestCase):
         page.click("#event-save")
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
         self.wait_played(page, 4)
-        self.assertEqual([w["action"] for w in writes], ["add", "update"])
+        self.assertEqual([e["title"] for e in json.loads(page.evaluate("localStorage.getItem('db.events')"))], ["歯医者（検診）"])
         self.assertEqual(page.evaluate("Sound.history.slice()"), ["open", "decide", "open", "open"])  # 開ける → 足した（決定。D-146）→ 開ける → 直した
+        page.click("#schedule-days .schedule-day[data-date='2026-11-09'] .event-edit")
+        page.wait_for_timeout(100)  # 同じ音は 80ms あけないと鳴らさない（S-07）
+        page.click("#event-delete")
+        page.click("#confirm-ok")
+        page.wait_for_selector("#schedule-toast:not([hidden])", timeout=3_000)
+        page.wait_for_timeout(100)
+        page.click("#schedule-toast .undo")
+        self.wait_played(page, 7)
+        self.assertEqual(page.evaluate("Sound.history.slice(4)"), ["open", "open", "open"])  # 開ける → 消した（R8）→ 取り消した（R8）
 
     def test_sound_tasks(self):
         """タスク：追加の保存＝決定、完了＝決定（D-146）、削除＝開ける。ミニタスクの欄を開ける＝開ける・閉じる＝閉める、ミニタスクの完了＝決定（D-146）。フォームの帯＝財布"""

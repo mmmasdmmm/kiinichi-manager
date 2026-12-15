@@ -1,5 +1,5 @@
 // 輪に置いた時間（D-112）：「1日」の輪の空いている所に置いた、タスクをやる時間・自由時間・そのほか。
-// Google カレンダーには入れず、この端末に置く（db.blocks。スプレッドシートには控えを送る）。通知はしない。
+// 予定（db.events）とは別に、この端末に置く（db.blocks。スプレッドシートには控えを送る）。通知はしない。
 // 形：[ { id, date: 'YYYY-MM-DD'（暦日）, start: 'HH:MM', end: 'HH:MM'（start より後。同じ日の中）, kind: 'task'|'free'|'other',
 //        title, taskId（タスクのとき）, color（そのほかのとき。RING_COLORS のキー）, createdAt, updatedAt } ]
 // util.js・routine.js の後、schedule.js・summary.js・sync.js・settings の前に読み込む。

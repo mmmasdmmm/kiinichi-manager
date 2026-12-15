@@ -893,11 +893,7 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
   margin-top: var(--space-5); padding: 0 var(--space-4); text-decoration: none; font-weight: 600;
 }
 
-/* カレンダーをつないだら「仮」の印と仮の予定の説明を消す（D-053） */
-body.calendar-on .sample-tag, body.calendar-on .sample-note { display: none; }
-
-/* 予定を足す（D-054）：カレンダーをつないでいるときだけ */
-body:not(.calendar-on) #event-add { display: none; }
+/* 予定を足す（D-054。アプリの中の予定：D-164） */
 .event-add { margin-top: var(--space-3); }
 .event-add #event-add-open { margin-top: 0; }
 .event-add .status:empty { display: none; }
@@ -905,6 +901,16 @@ body:not(.calendar-on) #event-add { display: none; }
 .event-times { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-2); }
 .event-times label { margin: 0; }
 #event-delete { margin-top: var(--space-3); }
+.event-add textarea { resize: vertical; line-height: var(--lh-body); }
+/* 予定の行の名前の下：くり返しとメモ（D-165 ③・D-166 ⑥）。2行まで */
+.event-sub {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line;
+  margin-top: 2px; font-size: var(--fs-footnote); font-weight: 400; color: var(--color-text-secondary); line-height: var(--lh-body);
+}
+.schedule-row.past .event-sub { color: var(--color-text-tertiary); }
+/* くり返しの予定を直す・消す範囲（D-166 ③）：縦に並べる */
+.scope-actions { display: grid; gap: var(--space-2); }
+.scope-actions .cut-btn { width: 100%; margin: 0; }
 /* 予定の行の「直す」（鉛筆）。ごみ箱と同じ大きさ */
 .event-edit { flex: none; width: var(--tap); min-height: var(--tap); margin: 0; padding: 0; background: transparent; color: var(--color-text-tertiary); border-radius: 0; }
 .event-edit svg { width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -1059,7 +1065,6 @@ body.no-screen-lines .dialogue-mini:not(.weekly-say):not(.routine-review) { disp
 }
 .icon-chip svg { width: var(--space-5); height: var(--space-5); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .icon-chip[aria-expanded="true"] { color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-text); }
-body:not(.calendar-on) #event-add-open { display: none; }
 .event-add:has(#event-form[hidden]):has(#event-status:empty) { display: none; }
 
 /* 調子の印：記録なしは縁だけで見せる（図として 3:1。CR-G03 の修正） */

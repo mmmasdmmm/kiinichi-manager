@@ -93,7 +93,7 @@
       <section class="next-strip" aria-label="次の予定">
         <span class="beads" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <div class="next-head">
-          <span class="next-label"><span class="label-en" aria-hidden="true">NEXT</span>次の予定 <small class="tag sample-tag">仮</small></span>
+          <span class="next-label"><span class="label-en" aria-hidden="true">NEXT</span>次の予定</span>
           <span id="next-rest" class="next-rest"></span>
         </div>
         <div id="next-event" class="next-event">-</div>
@@ -157,7 +157,7 @@
     <!-- 予定（D-026 ④, D-030, D-032）：見るだけ。リスト（今日から7日先まで）と月（マス目）を上のボタンで切り替える。
          フェーズ2までは仮データ。主な操作がないので金の塗りはない -->
     <section id="view-schedule" class="view schedule">
-      <h1><span class="label-en" aria-hidden="true">SCHEDULE</span>予定 <small class="tag sample-tag">仮</small></h1>
+      <h1><span class="label-en" aria-hidden="true">SCHEDULE</span>予定</h1>
 
       <!-- 予定の状況に合わせた一言（8日とも空・今日の残りあり・今日の分は過ぎた。Q-A, D-039） -->
       <section id="schedule-say" class="dialogue dialogue-mini" aria-label="キィニチのセリフ">
@@ -165,7 +165,7 @@
         <p id="schedule-say-line" class="line" role="status">…</p>
       </section>
 
-      <!-- 予定を足す・直す・消す（D-054）。Google カレンダーをつないでいるときだけ出す。金の塗りは「＋ 予定を足す」（フォームを開いたら「保存」）1つ -->
+      <!-- 予定を足す・直す・消す（D-054。アプリの中の予定：D-164〜D-166）。金の塗りはフォームを開いたときの「保存」1つ -->
       <div id="event-add" class="task-add event-add">
         <p id="event-status" class="status ok" role="status"></p>
         <form id="event-form" class="task-form" hidden>
@@ -189,6 +189,21 @@
             <label for="event-end">終わり</label>
             <input id="event-end" type="time">
           </div>
+          <!-- くり返し（D-166）：曜日を選ぶ（タスクのくり返しと同じ帯）。くり返す終日の予定は1日だけ -->
+          <span class="form-label" id="event-repeat-label">くり返し</span>
+          <div id="event-repeat" class="seg repeat-chips routine-days" role="group" aria-labelledby="event-repeat-label">
+            <button type="button" class="cut-btn quiet chip" data-day="0" aria-pressed="false">日</button>
+            <button type="button" class="cut-btn quiet chip" data-day="1" aria-pressed="false">月</button>
+            <button type="button" class="cut-btn quiet chip" data-day="2" aria-pressed="false">火</button>
+            <button type="button" class="cut-btn quiet chip" data-day="3" aria-pressed="false">水</button>
+            <button type="button" class="cut-btn quiet chip" data-day="4" aria-pressed="false">木</button>
+            <button type="button" class="cut-btn quiet chip" data-day="5" aria-pressed="false">金</button>
+            <button type="button" class="cut-btn quiet chip" data-day="6" aria-pressed="false">土</button>
+          </div>
+          <p id="event-repeat-hint" class="form-hint" hidden>選んだ曜日に毎週入ります（日付の日から）</p>
+          <!-- メモ（D-165。任意。通知には入れない） -->
+          <label for="event-memo">メモ <small class="form-hint">任意</small></label>
+          <textarea id="event-memo" rows="2" maxlength="500"></textarea>
           <div class="form-actions">
             <button id="event-cancel" type="button" class="cut-btn quiet">やめる</button>
             <button id="event-save" type="submit" class="cut-btn primary">保存</button>
@@ -198,7 +213,7 @@
         </form>
       </div>
 
-      <!-- 表示の切り替えと「追加」を 1 行に（CR-F10）。追加はカレンダーをつないでいるときだけ -->
+      <!-- 表示の切り替えと「追加」を 1 行に（CR-F10） -->
       <div class="schedule-bar">
         <div class="schedule-modes" role="group" aria-label="表示の切り替え">
           <button id="schedule-mode-day" type="button" class="cut-btn quiet chip" aria-pressed="true">1日</button>
@@ -269,8 +284,8 @@
         <ul id="cal-day-list" class="schedule-list" aria-labelledby="cal-day-title"></ul>
       </div>
 
-      <p id="calendar-note" class="note schedule-note" hidden></p>
-      <p class="note schedule-note sample-note">仮の予定を表示しています。Google カレンダーとつなぐと、ここに実際の予定が出ます。</p>
+      <!-- 予定を消したときの知らせ（5秒は取り消せる。D-165 ⑥） -->
+      <div id="schedule-toast" class="toast" role="status" hidden></div>
     </section>
 
     <section id="view-tasks" class="view tasks">
@@ -503,7 +518,7 @@
         <h3 class="call-head" id="call-head">毎日の時刻ごとの声掛け</h3>
         <p class="note">「ちょうど」は時刻になったら、「30分後」は時刻を30分過ぎてもまだ記録がないときに声を掛けます。</p>
         <ul id="call-list" class="routine-list" aria-labelledby="call-head"></ul>
-        <details class="more"><summary>詳しく</summary><p class="note">毎日の時刻の項目ごとの声掛けのほかに、仕事中に休憩なしで90分たったとき、就寝の1時間前に夕食・入浴・歯磨きが残っているとき、Google カレンダーの時刻のある予定の30分前に送ります。記録するか「今日はなし」にすると取り消します。毎日の時刻ごとの声掛けと休憩の声掛けは、通知を押すとアプリが開き、その場で押した時刻で記録します（取り消せます）。項目に合うセリフがまだないときは送りません。タイマーの通知はこの設定と別です。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">毎日の時刻の項目ごとの声掛けのほかに、仕事中に休憩なしで90分たったとき、就寝の1時間前に夕食・入浴・歯磨きが残っているとき、時刻のある予定の10分前に送ります（終日の予定には送りません）。記録するか「今日はなし」にすると取り消します。毎日の時刻ごとの声掛けと休憩の声掛けは、通知を押すとアプリが開き、その場で押した時刻で記録します（取り消せます）。項目に合うセリフがまだないときは送りません。タイマーの通知はこの設定と別です。</p></details>
       </section>
       <!-- 効果音（R8。D-139）。この端末に覚える -->
       <section class="card">
@@ -530,7 +545,7 @@
           <button id="pref-weekly" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="pref-weekly-label">オン</button>
         </div>
         <p class="note">日曜の夜から、その週の日報でキィニチが短く振り返ります（週次サマリー）。</p>
-        <details class="more"><summary>詳しく</summary><p class="note">週次サマリーか日報の画面を開いたときに作ります。日曜の日報を保存したらその週の分、それまでは先週の分です。日報に自由に書いた日がない週は、AI を使わず決まった一言を出します。作るときに、その週の日報の中身と記録の数、前の週の週報への返事が、送信サーバーを通して Anthropic の Claude（AI）に送られます（声掛けの通知の数・カレンダーの予定は送りません）。1週に1回だけ作ります。話し方を変えた週は、1回だけ書き直せます。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">週次サマリーか日報の画面を開いたときに作ります。日曜の日報を保存したらその週の分、それまでは先週の分です。日報に自由に書いた日がない週は、AI を使わず決まった一言を出します。作るときに、その週の日報の中身と記録の数、前の週の週報への返事が、送信サーバーを通して Anthropic の Claude（AI）に送られます（声掛けの通知の数・予定は送りません）。1週に1回だけ作ります。話し方を変えた週は、1回だけ書き直せます。</p></details>
       </section>
       <section class="card">
         <h2>キィニチの一言</h2>
@@ -612,7 +627,6 @@
       </section>
       <section class="card" aria-labelledby="summary-next-title">
         <h2 id="summary-next-title">来週の予定</h2>
-        <p id="summary-no-calendar" class="note" hidden>Google カレンダーをつなぐと、来週の予定と気になる点をここにまとめます（設定 → 仕様関連 →「スプレッドシートへの控え」）。</p>
         <ul id="summary-next" class="summary-next"></ul>
       </section>
       <section id="summary-problems-section" class="card" aria-labelledby="summary-problems-title">
@@ -620,7 +634,7 @@
         <ul id="summary-problems" class="summary-problems"></ul>
         <button id="summary-apply" type="button" class="cut-btn primary summary-apply" hidden disabled>案を選ぶと反映できます</button>
         <div id="summary-toast" class="toast" role="status" hidden></div>
-        <details class="more"><summary>詳しく</summary><p class="note">来週の Google カレンダーの予定と毎日の時刻から、予定の重なり、予定の間が15分未満（移動や準備）、食事・入浴の時刻と重なる予定、就寝より遅い・起床より早い予定、仕事の時間に休憩をはさめないまま90分を超えて続く予定を探します。この端末の中だけで調べ、外には送りません。予定は変えません。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">来週の予定と毎日の時刻から、予定の重なり、予定の間が15分未満（移動や準備）、食事・入浴の時刻と重なる予定、就寝より遅い・起床より早い予定、仕事の時間に休憩をはさめないまま90分を超えて続く予定を探します。この端末の中だけで調べ、外には送りません。予定は変えません。</p></details>
       </section>
       <!-- 見直しの提案を変えたときの知らせ（取り消せる）。カードの外に置く（カードの中だと次のカードの下に隠れる） -->
       <div id="routine-review-toast" class="toast" role="status" hidden></div>
@@ -653,15 +667,13 @@
       <section class="card">
         <h2>スプレッドシートへの控え</h2>
         <p class="status ng sync-caution">アプリを消すと記録は戻せません（スプレッドシートには控えがあります）。</p>
-        <p class="note">記録・日報・タスク・毎日の時刻・タイマーを、Google スプレッドシートに控えとして送ります（送るだけで、スプレッドシートの変更はアプリに戻りません）。同じ送り先から Google カレンダーの予定を読み、予定画面に出します（読むだけ）。用意のしかたは手順書にあります。</p>
+        <p class="note">記録・日報・タスク・予定・毎日の時刻・タイマーを、Google スプレッドシートに控えとして送ります（送るだけで、スプレッドシートの変更はアプリに戻りません）。用意のしかたは手順書にあります。</p>
         <label for="sync-url" class="note">送り先の URL（https://script.google.com/…）</label>
         <input id="sync-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" class="field">
         <label for="sync-token" class="note">合言葉</label>
         <input id="sync-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" class="field">
         <button id="sync-now" type="button" class="cut-btn quiet">今すぐ送る</button>
         <p id="sync-status" class="status" role="status">未設定</p>
-        <p id="calendar-status" class="status" role="status">-</p>
-        <button id="calendar-now" type="button" class="cut-btn quiet">カレンダーを今すぐ読む</button>
       </section>
       <!-- 引っ越し（D-152）：公開 URL を変えるときに、この端末のデータをファイルで新しいアプリへ移す -->
       <section class="card">
@@ -673,7 +685,7 @@
         </div>
         <input id="move-file" type="file" accept="application/json,.json" hidden>
         <p id="move-status" class="status" role="status"></p>
-        <details class="more"><summary>詳しく</summary><p class="note">日報・タスク・記録・毎日の時刻・設定・週報・写真の立ち絵を移します。合言葉（通知・スプレッドシート）は移さないので、新しいアプリで入れ直し、「通知を有効にする」を押してください。ファイルはこの端末の中で作り、どこにも送りません。読み込むと、新しいアプリにあったデータは置き換わります。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">日報・タスク・予定・記録・毎日の時刻・設定・週報・写真の立ち絵を移します。合言葉（通知・スプレッドシート）は移さないので、新しいアプリで入れ直し、「通知を有効にする」を押してください。ファイルはこの端末の中で作り、どこにも送りません。読み込むと、新しいアプリにあったデータは置き換わります。</p></details>
       </section>
     </section>
 
@@ -694,6 +706,18 @@
       <div class="form-actions">
         <button id="confirm-cancel" type="submit" value="cancel" class="cut-btn quiet">やめる</button>
         <button id="confirm-ok" type="submit" value="ok" class="cut-btn quiet danger">削除する</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- くり返しの予定を直す・消すときの範囲（D-166 ③）。「やめる」に最初のフォーカス -->
+  <dialog id="event-scope" class="confirm" aria-labelledby="event-scope-text">
+    <form method="dialog">
+      <p id="event-scope-text"></p>
+      <div class="scope-actions">
+        <button id="event-scope-one" type="submit" value="one" class="cut-btn quiet">この回だけ保存</button>
+        <button id="event-scope-after" type="submit" value="after" class="cut-btn quiet">これ以降すべて保存</button>
+        <button id="event-scope-cancel" type="submit" value="cancel" class="cut-btn quiet">やめる</button>
       </div>
     </form>
   </dialog>
@@ -791,7 +815,7 @@
     <button id="ring-color-reset" type="button" class="cut-btn quiet">はじめの色に戻す</button>
   </dialog>
 
-  <!-- 輪の空いている所に入れる（D-112）：予定（Google カレンダー）／タスク／自由時間／そのほか。予定以外はこの端末に置く -->
+  <!-- 輪の空いている所に入れる（D-112）：予定／タスク／自由時間／そのほか -->
   <dialog id="slot" class="sheet" aria-labelledby="slot-heading">
     <form id="slot-form" class="task-form">
       <div class="sheet-head">
@@ -810,7 +834,7 @@
         <button type="button" class="cut-btn quiet chip" data-kind="free" aria-pressed="false">自由時間</button>
         <button type="button" class="cut-btn quiet chip" data-kind="other" aria-pressed="false">そのほか</button>
       </div>
-      <p id="slot-event-note" class="note" hidden>Google カレンダーに予定として入れます（次の画面で名前を入れます）。</p>
+      <p id="slot-event-note" class="note" hidden>予定として入れます（次の画面で名前・くり返し・メモを入れます）。</p>
       <div id="slot-task" hidden>
         <span class="form-label" id="slot-task-label">どのタスクをやるか</span>
         <div id="slot-tasks" class="due-chips slot-tasks" role="group" aria-labelledby="slot-task-label"></div>

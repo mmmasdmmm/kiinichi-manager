@@ -217,10 +217,9 @@ const Scenes = (() => {
     const left = Tasks.load().filter((t) => !t.done && t.due === y).length;
     if (left) keys.push({ key: 'home.after_tasks_left', vars: { n: left } });
     if (yr && String(yr.concern || '').trim()) keys.push({ key: 'home.after_concern' });
-    const ready = typeof Calendar !== 'undefined' && Calendar.ready();
     const looking = yr && [yr.log, yr.concern, yr.memo].some((t) => String(t || '').includes('楽しみ'));
-    if (looking && ready && Calendar.eventsOn(logicalDay(now)).length) keys.push({ key: 'home.after_looking_forward' });
-    if (ready && Calendar.eventsOn(parseDay(y)).some((e) => !e.allDay)) keys.push({ key: 'home.after_event' });
+    if (looking && Calendar.eventsOn(logicalDay(now)).length) keys.push({ key: 'home.after_looking_forward' });
+    if (Calendar.eventsOn(parseDay(y)).some((e) => !e.allDay)) keys.push({ key: 'home.after_event' });
     if (todayMood(now) === 'tired') keys.push({ key: 'home.tired_today' });
     return keys;
   }
