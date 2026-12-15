@@ -118,7 +118,7 @@ const SOUND_RULES = [
   ['#routine-open, .routine-summary-btn, .prio-tag, .summary-day-btn, .sub-done-btn', toggleSound('aria-expanded')],
   ['#records-sheet-edit', toggleSound('aria-pressed')],
   // 閉じる・やめる（保存して閉じるときは保存の音だけ）
-  ['#records-sheet-close, #event-cancel, #slot-cancel, #routine-day-close, #task-actions-close, #task-cancel, #task-edit-cancel, #confirm-cancel, '
+  ['#records-sheet-close, #event-cancel, #slot-cancel, #routine-day-close, #routine-band-close, #task-actions-close, #task-cancel, #task-edit-cancel, #confirm-cancel, '
     + '#timer-new-cancel, #timer-close, #weekly-reply-cancel, #ring-color-close, #portrait-cancel, #portrait-editor-hide', 'close'],
   // 開ける・戻す
   ['#report-more, #weekly-reply-open, #ring-color-reset, #portrait-center, #portrait-spot-clear, #portrait-editor-show, #portrait-reset, '

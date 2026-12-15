@@ -215,7 +215,12 @@
           <button id="routine-mode-weekday" type="button" class="cut-btn quiet chip" aria-pressed="true">平日</button>
           <button id="routine-mode-holiday" type="button" class="cut-btn quiet chip" aria-pressed="false">休日</button>
         </div>
-        <ul id="routine-list" class="routine-list"></ul>
+        <div id="routine-strip" class="routine-strip" aria-hidden="true">
+          <div class="strip-cap"><span id="routine-strip-title">平日の1日</span><span>重なりもここで見える</span></div>
+          <div id="routine-strip-bar" class="strip-bar"></div>
+          <div class="strip-ticks"><span data-at="0">0</span><span data-at="6">6</span><span data-at="12">12</span><span data-at="18">18</span><span data-at="24">24</span></div>
+        </div>
+        <ul id="routine-list" class="routine-list band-list"></ul>
         <span class="form-label" id="routine-holidays-label">休日にする曜日</span>
         <div id="routine-holidays" class="due-chips routine-days" role="group" aria-labelledby="routine-holidays-label"></div>
         <div class="pref-row task-report-row">
@@ -816,6 +821,33 @@
   </dialog>
 
   <!-- 毎日の時刻をその日だけ変える（D-060 ⑭）。予定のリストの生活の時刻の行から開く -->
+  <dialog id="routine-band" class="sheet band-sheet" aria-labelledby="routine-band-title">
+    <div class="sheet-head">
+      <h2 id="routine-band-title"><span id="routine-band-mark" class="band-mark" aria-hidden="true"></span><span id="routine-band-name">-</span></h2>
+      <button id="routine-band-close" type="button" class="cut-btn quiet chip">閉じる</button>
+    </div>
+    <div class="band-field">
+      <label for="routine-band-start" class="band-key">始まり</label>
+      <input id="routine-band-start" type="time" class="band-start">
+    </div>
+    <div class="band-field top">
+      <span id="routine-band-len-label" class="band-key">長さ</span>
+      <div class="band-len-box">
+        <div id="routine-band-chips" class="seg band-chips" role="group" aria-labelledby="routine-band-len-label"></div>
+        <select id="routine-band-min" class="band-len" aria-labelledby="routine-band-len-label"></select>
+      </div>
+    </div>
+    <div class="band-field">
+      <span id="routine-band-end-label" class="band-key">終わり</span>
+      <strong id="routine-band-end" class="band-end-time" aria-labelledby="routine-band-end-label">-</strong>
+    </div>
+    <div class="pref-row band-use-row">
+      <span id="routine-band-use-label">この時刻を使う</span>
+      <button id="routine-band-use" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="routine-band-use-label">オン</button>
+    </div>
+    <p class="note">変えるとすぐ保存されます。オフにすると、ホームの記録ボタンと声掛けから外れます。</p>
+    <p id="routine-band-status" class="status" role="status"></p>
+  </dialog>
   <dialog id="routine-day" class="sheet" aria-labelledby="routine-day-title">
     <div class="sheet-head">
       <h2 id="routine-day-title">-</h2>

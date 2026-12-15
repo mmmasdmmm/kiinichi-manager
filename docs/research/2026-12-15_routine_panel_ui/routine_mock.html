@@ -1,0 +1,110 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#142f26;--card:#0f1e19;--field:#1b2a23;--line:rgba(244,241,232,.28);--hair:rgba(232,196,92,.22);--ink:#f4f1e8;--sub:#b5c2ba;--mute:#86978e;--gold:#e8c45c;--lime:#b6e35a;
+ --c1:#307093;--c2:#369375;--c3:#75cca7;--c4:#61a5ad;--cut:8px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans CJK JP",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{padding:12px 16px 120px}
+.top{display:flex;gap:10px;margin-bottom:12px}
+.top .seg{flex:1}
+.card{background:var(--card);padding:14px 14px 16px;clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
+h2{font-size:16px;margin:0 0 4px;font-weight:700}
+.desc{font-size:13px;color:var(--sub);margin:0 0 12px;line-height:1.6}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:#13241e;height:44px}
+.seg b,.seg span{display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--sub)}
+.seg b{color:var(--ink);background:#1d3329;box-shadow:inset 0 0 0 1px var(--ink);clip-path:polygon(0 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%)}
+.tab{position:fixed;left:0;right:0;bottom:0;height:64px;background:#0a1511;border-top:1px dashed rgba(232,196,92,.35);display:flex;justify-content:space-around;align-items:center;color:#9fb0a7;font-size:22px}
+.tab i{font-style:normal;width:28px;height:28px;border:2px solid currentColor;border-radius:6px;opacity:.75}
+.tab i.on{color:var(--gold);opacity:1}
+/* ---------- 案A ---------- */
+.strip{margin:14px 0 6px}
+.strip .cap{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-bottom:4px}
+.bar{position:relative;height:18px;background:rgba(244,241,232,.06)}
+.bar i{position:absolute;top:0;bottom:0}
+.bar i.on{top:4px;bottom:4px}
+.ticks{position:relative;height:16px;font-size:11px;color:var(--mute)}
+.ticks span{position:absolute;transform:translateX(-50%)}
+.list{margin:8px 0 0;padding:0;list-style:none}
+.row{display:grid;grid-template-columns:4px 1fr auto 14px;gap:0 12px;align-items:center;min-height:58px;padding:6px 0;border-top:1px solid var(--hair)}
+.row:last-child{border-bottom:1px solid var(--hair)}
+.row .c{align-self:stretch;margin:6px 0}
+.row .n{font-size:16px;font-weight:600;line-height:1.3}
+.row .n small{display:block;font-size:12px;font-weight:400;color:var(--mute);margin-top:2px}
+.row .t{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.01em;white-space:nowrap}
+.row .t em{font-style:normal;color:var(--mute);font-weight:400;margin:0 4px}
+.row .g{color:var(--mute);font-size:18px}
+.row.off .n,.row.off .t{color:var(--mute)}
+.row.off .t{font-size:15px;font-weight:400}
+.more{margin-top:16px}
+.lab{font-size:15px;margin:0 0 8px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);background:#13241e;height:44px}
+.days span{display:flex;align-items:center;justify-content:center;color:var(--sub)}
+.days b{display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px var(--ink);background:#1d3329}
+.sw{display:flex;justify-content:space-between;align-items:center;margin-top:14px}
+.sw .k{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--sub)}
+.sw .k i{width:52px;height:30px;background:var(--lime);clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);position:relative}
+.sw .k i::after{content:"";position:absolute;right:4px;top:4px;width:22px;height:22px;background:#0f1e19;clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px)}
+/* シート */
+.scrim{position:fixed;inset:0;background:rgba(3,8,6,.6)}
+.sheet{position:fixed;left:0;right:0;bottom:0;background:#11211b;padding:10px 16px 24px;border-top:1px solid var(--hair)}
+.grab{width:40px;height:4px;background:rgba(244,241,232,.3);margin:0 auto 12px}
+.sh-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.sh-h h3{margin:0;font-size:17px;display:flex;gap:10px;align-items:center}
+.sh-h h3 i{width:4px;height:20px;background:var(--c3)}
+.chip{height:40px;padding:0 14px;display:inline-flex;align-items:center;box-shadow:inset 0 0 0 1px var(--line);color:var(--sub);font-size:14px;clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}
+.f{display:grid;grid-template-columns:5.5em 1fr;align-items:center;gap:10px;margin:10px 0}
+.f .k{font-size:14px;color:var(--sub)}
+.inp{height:48px;background:var(--field);box-shadow:inset 0 0 0 1px var(--line);display:flex;align-items:center;padding:0 14px;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;width:9em;clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px)}
+.segs{display:grid;grid-template-columns:repeat(5,1fr);background:#13241e;height:44px}
+.segs span{display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:14px}
+.segs b{display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px var(--ink);background:#1d3329;font-size:14px}
+.end{font-size:15px;color:var(--sub)}
+.end strong{color:var(--ink);font-size:18px;font-variant-numeric:tabular-nums;margin-left:6px}
+.note{font-size:12px;color:var(--mute);margin-top:10px}
+/* ---------- 案C ---------- */
+.rc{border-top:1px solid var(--hair);padding:10px 0 12px;display:grid;grid-template-columns:4px 1fr;gap:0 12px}
+.rc .c{grid-row:1/3}
+.rc .l1{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.rc .l1 .n{font-size:16px;font-weight:600}
+.rc .l1 .n small{font-size:12px;color:var(--mute);font-weight:400;margin-left:6px}
+.rc .none{font-size:13px;color:var(--mute);height:32px;padding:0 10px;display:flex;align-items:center;box-shadow:inset 0 0 0 1px rgba(244,241,232,.18)}
+.rc .l2{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:14px;color:var(--sub);flex-wrap:nowrap}
+.rc .box{height:44px;background:var(--field);box-shadow:inset 0 0 0 1px var(--line);display:flex;align-items:center;padding:0 10px;color:var(--ink);font-size:17px;font-variant-numeric:tabular-nums;clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}
+.rc .box.d{font-size:15px;white-space:nowrap;justify-content:space-between}
+.rc .box.d::after{content:"▾";color:var(--mute);margin-left:6px;font-size:12px}
+.rc .to{white-space:nowrap}
+.rc .to strong{color:var(--ink);font-size:16px;font-variant-numeric:tabular-nums}
+</style></head><body><div class="wrap" id="root"></div>
+<div class="tab"><i></i><i class="on"></i><i></i><i></i><i></i></div>
+<script>
+const R=[{n:'睡眠',sub:'翌朝が平日',c:'--c1',s:'23:30',e:'07:00',d:'7時間30分',ek:'起床'},
+{n:'朝食',c:'--c3',s:'07:30',e:'08:00',d:'30分'},
+{n:'仕事',c:'--c2',s:'09:00',e:'18:30',d:'9時間30分'},
+{n:'昼食',c:'--c3',s:'12:00',e:'12:30',d:'30分'},
+{n:'夕食',c:'--c3',s:'19:30',e:'20:00',d:'30分'},
+{n:'入浴',c:'--c4',s:'22:30',e:'23:00',d:'30分'}];
+const v=new URLSearchParams(location.search).get('v')||'A';
+const m=(t)=>{const[h,mm]=t.split(':').map(Number);return h*60+mm};
+const head=`<div class="card"><h2>毎日の時刻</h2><p class="desc">ホームの記録ボタンを出す時間帯、予定の一覧、声掛けの時刻の基準になります（自動保存）。</p><div class="seg"><b>平日</b><span>休日</span></div>`;
+const tail=`<div class="more"><p class="lab">休日にする曜日</p><div class="days"><b>日</b><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><b>土</b></div>
+<div class="sw"><span>祝日も休日にする</span><span class="k">オン<i></i></span></div></div></div>`;
+function strip(){let h='';const add=(a,b,c,on)=>{h+=`<i class="${on?'on':''}" style="left:${a/14.4}%;width:${(b-a)/14.4}%;background:var(${c})"></i>`};
+ for(const r of R){let a=m(r.s),b=m(r.e);const on=['昼食'].includes(r.n);if(b<a){add(a,1440,r.c);add(0,b,r.c)}else add(a,b,r.c,on)}
+ return `<div class="strip"><div class="cap"><span>平日の1日</span><span>重なりもここで見える</span></div><div class="bar">${h}</div><div class="ticks">${[0,6,12,18,24].map(x=>`<span style="left:${x/24*100}%">${x}</span>`).join('')}</div></div>`}
+if(v==='A'||v==='S'){
+ const rows=R.map(r=>`<li class="row"><span class="c" style="background:var(${r.c})"></span><span class="n">${r.n}<small>${r.d}${r.sub?'・'+r.sub:''}</small></span><span class="t">${r.s}<em>–</em>${r.e}</span><span class="g">›</span></li>`).join('');
+ document.getElementById('root').innerHTML=head+strip()+`<ul class="list">${rows}</ul>`+tail;
+ if(v==='S'){document.body.insertAdjacentHTML('beforeend',`<div class="scrim"></div><div class="sheet"><div class="grab"></div>
+ <div class="sh-h"><h3><i></i>朝食（平日）</h3><span class="chip">閉じる</span></div>
+ <div class="f"><span class="k">始まり</span><span class="inp">07:30</span></div>
+ <div class="f" style="align-items:start"><span class="k" style="padding-top:10px">長さ</span><div><div class="segs"><span>15分</span><b>30分</b><span>45分</span><span>1時間</span><span>他…</span></div></div></div>
+ <div class="f"><span class="k">終わり</span><span class="end"><strong>08:00</strong></span></div>
+ <div class="sw" style="margin-top:8px"><span>この時刻を使う</span><span class="k">オン<i></i></span></div>
+ <p class="note">変えるとすぐ保存されます。使わない日課は「オフ」にすると、ホームの記録ボタンと声掛けから外れます。</p></div>`)}
+}
+if(v==='C'){
+ const rows=R.map(r=>`<div class="rc"><span class="c" style="background:var(${r.c})"></span><div class="l1"><span class="n">${r.n}${r.sub?'<small>'+r.sub+'</small>':''}</span><span class="none">なし</span></div>
+ <div class="l2"><span class="box">${r.s}</span><span>から</span><span class="box d">${r.d}</span><span class="to">→ <strong>${r.e}</strong>${r.ek?' 起床':''}</span></div></div>`).join('');
+ document.getElementById('root').innerHTML=head+`<div style="margin-top:12px">${rows}</div>`+tail;
+}
+</script></body></html>
