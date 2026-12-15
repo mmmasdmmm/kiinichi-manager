@@ -955,7 +955,7 @@ const Schedule = (() => {
     const n = lengthNow();
     const end = $('event-end').value;
     $('event-dur').textContent = n === null ? '' : n === 0 ? '始まりと終わりが同じ時刻です'
-      : `${durText(n * 60000)}${toMin(end) < toMin($('event-start').value) ? `・次の日の ${end} まで` : ''}（始まりを変えると、終わりも同じ長さで動く）`;
+      : `${durText(n * 60000)}${toMin(end) < toMin($('event-start').value) ? `・次の日の ${end} まで` : ''}（始まりをずらすと終わりもずれます）`;
   }
   function followTime() {
     const s = toMin($('event-start').value);

@@ -3883,6 +3883,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.get_attribute("#routine-band-end", "aria-label"), "起床")
         set_end("06:30")  # 23:30 → 06:30（次の日）
         self.assertIn("7時間", page.text_content("#routine-band-len"))
+        self.assertEqual(page.text_content("#routine-band-len"), "7時間（就寝をずらすと起床もずれます）")  # 短く言う（D-169）
         page.click("#routine-band-close")
         self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-10'))")["wake"], "06:30")
         self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-09'))")["work_end"], "18:00")
@@ -5122,7 +5123,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#event-date-text"), "2026/11/09(月)")
         self.assertTrue(page.is_visible("#event-date-today"))
         self.assertEqual([page.input_value("#event-start"), page.input_value("#event-end")], ["11:00", "12:00"])
-        self.assertIn("1時間", page.text_content("#event-dur"))
+        self.assertEqual(page.text_content("#event-dur"), "1時間（始まりをずらすと終わりもずれます）")
         page.fill("#event-start", "19:00")
         self.assertEqual(page.input_value("#event-end"), "20:00")  # 同じ長さで動く
         page.fill("#event-end", "20:30")

@@ -308,7 +308,7 @@ Routine.prune();
     $('routine-band-time-label').textContent = sleep ? '就寝 → 起床' : '始まり → 終わり';
     start.setAttribute('aria-label', sleep ? '就寝' : '始まり');
     end.setAttribute('aria-label', sleep ? '起床' : '終わり');
-    $('routine-band-len').textContent = on ? `${durLabel(band.min)}（${sleep ? '就寝を変えると、起床' : '始まりを変えると、終わり'}も同じ長さで動く）` : 'なし';
+    $('routine-band-len').textContent = on ? `${durLabel(band.min)}（${sleep ? '就寝をずらすと起床' : '始まりをずらすと終わり'}もずれます）` : 'なし';
     $('routine-band-use').setAttribute('aria-checked', String(on));
     $('routine-band-use').textContent = on ? 'オン' : 'オフ';
   }
