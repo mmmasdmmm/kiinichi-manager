@@ -295,6 +295,45 @@ test('管理者の窓口：owner だけ。端末の一覧・週報の権限の�
   assert.equal((await s.call('/api/status', { token: tokenOf(a) })).data.code, 'unknown_device');
 });
 
+test('送信の記録（D-177）：予約の時刻との差・結果の数・Cron の経過時間を管理者だけが見られる。前の形の表にも列を足す', async () => {
+  const s = setup();
+  const own = await s.owner();
+  const a = await s.member(own), b = await s.member(own);
+  await s.post('/api/subscribe', tokenOf(a), (await makeBrowser()).subscription);
+  const empty = (await s.call('/api/admin/stats', { token: tokenOf(own) })).data;
+  assert.equal(empty.count, 0);
+  assert.equal(empty.lagSec.median, null);
+  assert.equal(empty.cron, null);
+  const now = Date.now();
+  await s.post('/api/schedule', tokenOf(a), { key: 'x1', at: now + 1000 });
+  await s.post('/api/schedule', tokenOf(a), { key: 'x2', at: now + 26000 });
+  await s.post('/api/schedule', tokenOf(b), { key: 'x3', at: now + 1000 }); // 購読なし → 送信不可
+  await s.post('/api/schedule', tokenOf(a), { key: 'later', at: now + 3600 * 1000 });
+  await _internal.runDue(s.env, now + 6000); // x1 は 5 秒遅れ、x2 は 20 秒早く送る
+  const st = (await s.call('/api/admin/stats', { token: tokenOf(own) })).data;
+  assert.equal(st.count, 3);
+  assert.equal(st.sent, 2);
+  assert.equal(st.dropped, 1);
+  assert.equal(st.retry, 0);
+  assert.equal(st.lagSec.max, 5, '5秒前の予約は +5 秒');
+  assert.equal(st.lagSec.min, -20, '30秒前から送るので、20秒先の予約は -20 秒');
+  assert.equal(st.queued, 1);
+  assert.equal(st.earlySec, 30);
+  assert.equal(st.cron.last.n, 3);
+  assert.ok(st.cron.last.ms >= 0 && st.cron.max.ms >= st.cron.last.ms);
+  // 送るものがない回は記録を変えない
+  await _internal.runDue(s.env, now + 66000);
+  assert.deepEqual((await s.call('/api/admin/stats', { token: tokenOf(own) })).data.cron, st.cron);
+  // 友人の端末からは見えない。管理者の鍵では見られる
+  assert.equal((await s.call('/api/admin/stats', { token: tokenOf(a) })).status, 403);
+  assert.equal((await s.call('/api/admin/stats', { token: ADMIN })).status, 200);
+  // 前の形（due なし）の sendlog にも列を足して動く
+  const env = { DB: makeD1(), ADMIN_TOKEN: ADMIN };
+  env.DB.db.exec('CREATE TABLE sendlog (n INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, device_id TEXT, key TEXT, status INTEGER, result TEXT)');
+  await _internal.runDue(env, now);
+  assert.ok(env.DB.db.prepare('PRAGMA table_info(sendlog)').all().some((c) => c.name === 'due'));
+});
+
 // ---------- 週報 ----------
 const V2_OK = { headline: '案内文の下書きは木曜に仕上がって、上司も通した。', items: [{ text: '水曜は問い合わせで下書きが止まったが、木曜にはFAQの案にしている。', days: ['水', '木'] }, { text: '疲れたと書いた日はない。', days: ['月', '火'] }], next: { text: '月曜の朝のうちに、FAQを見てもらう相手を決めるといい。', days: ['日'] }, aside: null, safety: false };
 const INPUT = '<week start="2027-01-11" />\n<days>月曜：ひみつの日記の中身</days>';

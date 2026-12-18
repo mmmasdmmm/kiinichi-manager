@@ -665,10 +665,14 @@
           <button id="invite-make-weekly" type="button" class="cut-btn quiet">週報つきで作る</button>
         </div>
         <p id="invite-code" class="invite-code" hidden></p>
+        <button id="invite-copy" type="button" class="cut-btn quiet" hidden>案内文をコピー</button>
         <p id="invite-status" class="status" role="status"></p>
         <button id="devices-load" type="button" class="cut-btn quiet">端末の一覧を見る</button>
         <ul id="device-list" class="device-list"></ul>
-        <details class="more"><summary>詳しく</summary><p class="note">招待コードは1回のみ使用でき、有効期限は7日間です。渡すのは招待コードのみとし、管理者用の鍵は渡さないでください。週報つきの端末は週報を月5回まで作成できます（全体で月40回まで）。登録できる端末は30台までです。「消す」を押した端末には通知が届かなくなります。</p></details>
+        <!-- 送信の記録（D-177）：段 6 で、通知の遅れと Cron の時間を確かめる -->
+        <button id="stats-load" type="button" class="cut-btn quiet">送信の記録を見る</button>
+        <div id="send-stats" class="send-stats" role="status"></div>
+        <details class="more"><summary>詳しく</summary><p class="note">招待コードは1回のみ使用でき、有効期限は7日間です。渡すのは招待コードのみとし、管理者用の鍵は渡さないでください。週報つきの端末は週報を月5回まで作成できます（全体で月40回まで）。登録できる端末は30台までです。「消す」を押した端末には通知が届かなくなります。「案内文をコピー」で、アプリの URL・始め方・招待コードをまとめた文をコピーします。送信の記録は直近50件分です。通知は予約時刻の30秒前から送信するため、予約時刻との差はマイナスになることがあります。Cron の経過時間は CPU 時間ではありません。CPU 時間は送信サーバーの管理画面で確認してください。</p></details>
       </section>
       <section class="card">
         <h2>スプレッドシートへの控え</h2>

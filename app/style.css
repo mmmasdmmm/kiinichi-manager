@@ -1128,6 +1128,8 @@ body.no-screen-lines .dialogue-mini:not(.weekly-say):not(.routine-review) { disp
 .device-list li { padding: var(--space-3) 0; border-top: 1px solid var(--color-line); }
 .device-list p { margin: 0; font-size: var(--fs-footnote); color: var(--color-text-secondary); }
 .device-list .form-actions { margin-top: var(--space-2); }
+.send-stats p { margin: var(--space-2) 0 0; font-size: var(--fs-footnote); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.send-stats:empty { display: none; }
 .weekly-consent { margin-top: var(--space-3); }
 
 

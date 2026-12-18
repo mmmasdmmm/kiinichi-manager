@@ -50,12 +50,15 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS queue_at ON queue(at)',
   'CREATE TABLE IF NOT EXISTS usage (device_id TEXT NOT NULL, month TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, r INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (device_id, month))',
   'CREATE TABLE IF NOT EXISTS weekly_redo (device_id TEXT NOT NULL, week TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (device_id, week))',
-  'CREATE TABLE IF NOT EXISTS sendlog (n INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, device_id TEXT, key TEXT, status INTEGER, result TEXT)',
+  'CREATE TABLE IF NOT EXISTS sendlog (n INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, device_id TEXT, key TEXT, status INTEGER, result TEXT, due INTEGER)',
 ];
+// あとから足した列（前の形で作った表に足す。もうあれば失敗するので無視する）
+const ADDED = ['ALTER TABLE sendlog ADD COLUMN due INTEGER'];
 const ready = new WeakMap();
 async function ensureSchema(env) {
   if (ready.get(env.DB)) return;
   for (const sql of SCHEMA) await env.DB.prepare(sql).run();
+  for (const sql of ADDED) await env.DB.prepare(sql).run().catch(() => {});
   ready.set(env.DB, true);
 }
 const sql = (env, text, ...args) => env.DB.prepare(text).bind(...args);
@@ -224,6 +227,7 @@ async function admin(env, auth, pathname, method, p, now) {
       max: MAX_DEVICES, invites: inv.n, weeklyTotal: { month, used: t, limit: weeklyTotal(env) },
     }];
   }
+  if (pathname === '/api/admin/stats' && method === 'GET') return [200, await stats(env, now)];
   if (pathname === '/api/admin/device' && method === 'POST') {
     const id = typeof p.id === 'string' ? p.id : '';
     if (!ID_RE.test(id)) return [400, { error: '端末 ID の形式が正しくありません' }];
@@ -235,6 +239,36 @@ async function admin(env, auth, pathname, method, p, now) {
     return [400, { error: 'action は remove か weekly です' }];
   }
   return [404, { error: 'Not found' }];
+}
+
+// 送信の記録（段 6 の確かめ用。D-177）：直近の送信の、予約の時刻との差と、Cron 1回の経過時間
+async function stats(env, now) {
+  const rows = (await sql(env, 'SELECT at, due, result FROM sendlog WHERE due IS NOT NULL ORDER BY n DESC').all()).results || [];
+  const kind = (x) => String(x.result).split(':')[0];
+  const lag = rows.filter((x) => kind(x) === 'sent').map((x) => Math.round((x.at - x.due) / 1000)).sort((a, b) => a - b);
+  const pick = (q) => (lag.length ? lag[Math.min(lag.length - 1, Math.floor(lag.length * q))] : null);
+  const cron = await sql(env, "SELECT v FROM meta WHERE k = 'cron'").first();
+  const { q } = await sql(env, 'SELECT COUNT(*) AS q FROM queue').first();
+  return {
+    count: rows.length,
+    sent: lag.length,
+    retry: rows.filter((x) => kind(x) === 'retry').length,
+    dropped: rows.filter((x) => kind(x) === 'dropped').length,
+    lagSec: { median: pick(0.5), max: lag.length ? lag[lag.length - 1] : null, min: lag.length ? lag[0] : null },
+    since: rows.length ? rows[rows.length - 1].at : null,
+    cron: cron ? JSON.parse(cron.v) : null,
+    queued: q,
+    earlySec: EARLY_MS / 1000,
+  };
+}
+
+// Cron 1回の経過時間を残す（送るものがあった回だけ。最大は7日ごとに数え直す）。CPU 時間ではない
+async function noteCron(env, now, ms, n) {
+  const row = await sql(env, "SELECT v FROM meta WHERE k = 'cron'").first();
+  const old = row ? JSON.parse(row.v) : {};
+  const last = { at: now, ms, n };
+  const max = old.max && now - old.max.at < 7 * DAY && old.max.ms >= ms ? old.max : last;
+  await sql(env, "INSERT OR REPLACE INTO meta (k, v) VALUES ('cron', ?)", JSON.stringify({ last, max })).run();
 }
 
 // ---------- 送る（Cron） ----------
@@ -262,6 +296,7 @@ async function sendPush(env, target, message) {
 }
 
 async function runDue(env, now = Date.now()) {
+  const t0 = Date.now(); // Workers の時計は通信のたびに進むので、送った時刻と経過時間はこれから数える
   await ensureSchema(env);
   const { results } = await sql(env, `SELECT q.device_id, q.key, q.at, q.url, d.endpoint, d.p256dh, d.auth
     FROM queue q LEFT JOIN devices d ON d.id = q.device_id WHERE q.at <= ? ORDER BY q.at LIMIT ${SEND_PER_RUN}`, now + EARLY_MS).all();
@@ -291,11 +326,12 @@ async function runDue(env, now = Date.now()) {
         await sql(env, 'UPDATE devices SET endpoint = NULL, p256dh = NULL, auth = NULL WHERE id = ? AND endpoint = ?', item.device_id, item.endpoint).run();
       }
     }
-    await sql(env, 'INSERT INTO sendlog (at, device_id, key, status, result) VALUES (?, ?, ?, ?, ?)',
-      now, item.device_id, item.key, r.status, r.ok ? result : `${result}: ${r.error || ''}`.slice(0, 200)).run().catch(() => {});
+    await sql(env, 'INSERT INTO sendlog (at, device_id, key, status, result, due) VALUES (?, ?, ?, ?, ?, ?)',
+      now + (Date.now() - t0), item.device_id, item.key, r.status, r.ok ? result : `${result}: ${r.error || ''}`.slice(0, 200), item.at).run().catch(() => {});
     logged++;
   }
   if (logged) await sql(env, 'DELETE FROM sendlog WHERE n <= (SELECT MAX(n) FROM sendlog) - ?', LOG_KEEP).run().catch(() => {});
+  if (logged) await noteCron(env, now, Date.now() - t0, logged).catch(() => {});
   const cleaned = await cleanup(env, now).catch(() => false);
   return { sent, cleaned };
 }
@@ -785,4 +821,4 @@ async function encryptPayload(subscription, plaintext) {
 // --- 写しここまで ---
 
 // テスト用（Workers では使わない）
-export const _internal = { FALLBACK, origins, wireUrl, normalizeInvite, newInvite, getVapid, runDue, cleanup, sha256, b64url, unb64url, hkdf, concat, MAX_DEVICES, WEEKLY_PER_MONTH };
+export const _internal = { FALLBACK, origins, wireUrl, normalizeInvite, newInvite, getVapid, runDue, cleanup, stats, sha256, b64url, unb64url, hkdf, concat, MAX_DEVICES, WEEKLY_PER_MONTH };

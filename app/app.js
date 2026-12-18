@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v58';
+const APP_VERSION = 'phase3-v59';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -1111,13 +1111,38 @@ function makeInvite(weekly) {
   setText('invite-status', '作っています…', 'status');
   Settings.api('/api/admin/invite', { method: 'POST', body: { weekly, note: $id('invite-note').value.trim() } })
     .then((r) => {
-      $id('invite-code').hidden = false;
+      $id('invite-code').hidden = $id('invite-copy').hidden = false;
       $id('invite-code').textContent = r.code;
+      lastInvite = r;
       setText('invite-status', `${weekly ? '週報つきの' : ''}招待コードです（有効期限 ${new Date(r.expiresAt).toLocaleDateString('ja-JP')}、1回のみ使用可）`, 'status');
       $id('invite-note').value = '';
     })
     .catch((e) => setText('invite-status', '失敗: ' + e.message, 'status ng'));
 }
+let lastInvite = null;
+// 友人に送る案内文（D-177）。URL はこのアプリの場所から作る
+function inviteMessage(r) {
+  const url = location.origin + location.pathname.replace(/index\.html$/, '');
+  const until = new Date(r.expiresAt).toLocaleDateString('ja-JP');
+  return [
+    'キィニチくん manager の招待コードです。',
+    `1. iPhone の Safari で開く：${url}`,
+    '2. 共有ボタン →「ホーム画面に追加」',
+    `3. ホーム画面のアイコンから開き、招待コード「${r.code}」を入力して「通知を有効にして始める」`,
+    '4. 通知の確認で「許可」を選ぶ',
+    `招待コードは1回のみ使用でき、有効期限は${until}です。iOS 16.4 以降が必要です。`,
+  ].join('\n');
+}
+$id('invite-copy').addEventListener('click', async () => {
+  if (!lastInvite) return;
+  try {
+    await navigator.clipboard.writeText(inviteMessage(lastInvite));
+    Sound.play('decide');
+    setText('invite-status', '案内文をコピーしました', 'status');
+  } catch (_) {
+    setText('invite-status', 'コピーできませんでした。招待コードを長押ししてコピーしてください', 'status ng');
+  }
+});
 $id('invite-make').addEventListener('click', () => makeInvite(false));
 $id('invite-make-weekly').addEventListener('click', () => makeInvite(true));
 function deviceRow(d) {
@@ -1150,6 +1175,21 @@ function loadDevices() {
   }).catch((e) => setText('invite-status', '失敗: ' + e.message, 'status ng'));
 }
 $id('devices-load').addEventListener('click', loadDevices);
+// 送信の記録（D-177）
+const signed = (n) => (n > 0 ? '+' : '') + n;
+function statsLines(r) {
+  if (!r.count) return ['送信の記録はまだありません。'];
+  const lines = [`直近 ${r.count} 件：送信 ${r.sent}・再送待ち ${r.retry}・送信不可 ${r.dropped}`];
+  if (r.sent) lines.push(`予約時刻との差：中央値 ${signed(r.lagSec.median)} 秒、最大 ${signed(r.lagSec.max)} 秒、最小 ${signed(r.lagSec.min)} 秒`);
+  if (r.cron) lines.push(`Cron 1回の経過時間：直近 ${r.cron.last.ms} ms（${r.cron.last.n} 件）、7日間の最大 ${r.cron.max.ms} ms（${r.cron.max.n} 件）`);
+  lines.push(`送信待ちの予約：${r.queued} 件`);
+  return lines;
+}
+$id('stats-load').addEventListener('click', () => {
+  Settings.api('/api/admin/stats').then((r) => {
+    $id('send-stats').replaceChildren(...statsLines(r).map((t) => { const p = document.createElement('p'); p.textContent = t; return p; }));
+  }).catch((e) => setText('invite-status', '失敗: ' + e.message, 'status ng'));
+});
 
 document.getElementById('enable-push').addEventListener('click', () => {
   setText('push-status', '設定中…', '');

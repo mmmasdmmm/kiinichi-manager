@@ -4784,6 +4784,48 @@ class PwaTest(unittest.TestCase):
         page.click("#confirm-ok")
         self.wait_for(page, lambda: any(b.get("action") == "remove" for h, p, a, b in calls if p == "admin/device"))
 
+    def test_owner_copies_invite_message_and_sees_send_stats(self):
+        """段 6・7 の手助け（D-177）：作った招待コードの案内文をコピーできる。送信の記録（予約時刻との差・Cron の経過時間）を見られる"""
+        owner = json.dumps(json.dumps({**self.DEVICE, "role": "owner", "weekly": True}))
+        stats = {"count": 12, "sent": 11, "retry": 0, "dropped": 1, "lagSec": {"median": 8, "max": 41, "min": -20},
+                 "since": 1, "cron": {"last": {"at": 1, "ms": 120, "n": 2}, "max": {"at": 1, "ms": 340, "n": 5}}, "queued": 4, "earlySec": 30}
+        state = {"stats": {"count": 0, "sent": 0, "retry": 0, "dropped": 0, "lagSec": {"median": None, "max": None, "min": None}, "since": None, "cron": None, "queued": 0, "earlySec": 30}}
+        def respond(h, p, b):
+            if p == "admin/invite":
+                return 200, {"ok": True, "code": "K7QM-3WZP-H2RA", "role": "member", "weekly": False, "note": None, "expiresAt": 1763251200000}
+            if p == "admin/stats":
+                return 200, state["stats"]
+            return None
+        page, calls = self.v2_voice_page(respond=respond)
+        page.evaluate(f"localStorage.setItem('push.server', 'v2'); localStorage.setItem('push.device', {owner})")
+        page.goto(self.base + "index.html?mode=standalone#system")
+        page.reload()
+        page.wait_for_function("dialogue !== null")
+        page.evaluate("window.copied = []; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.copied.push(t); } } })")
+        self.assertTrue(page.is_hidden("#invite-copy"))
+        page.click("#invite-make")
+        page.wait_for_selector("#invite-copy", state="visible", timeout=3_000)
+        page.click("#invite-copy")
+        self.wait_for(page, lambda: page.evaluate("window.copied.length") == 1)
+        text = page.evaluate("window.copied[0]")
+        self.assertIn("K7QM-3WZP-H2RA", text)
+        self.assertIn(self.base, text)  # アプリの場所（index.html は付けない）
+        self.assertNotIn("index.html", text)
+        self.assertIn("ホーム画面に追加", text)
+        self.assertIn("案内文をコピーしました", page.text_content("#invite-status"))
+        # 記録がまだない
+        page.click("#stats-load")
+        page.wait_for_selector("#send-stats p", timeout=3_000)
+        self.assertEqual(page.text_content("#send-stats"), "送信の記録はまだありません。")
+        state["stats"] = stats
+        page.click("#stats-load")
+        self.wait_for(page, lambda: "直近 12 件" in page.text_content("#send-stats"))
+        lines = page.eval_on_selector_all("#send-stats p", "els => els.map(e => e.textContent)")
+        self.assertEqual(lines, ["直近 12 件：送信 11・再送待ち 0・送信不可 1",
+                                 "予約時刻との差：中央値 +8 秒、最大 +41 秒、最小 -20 秒",
+                                 "Cron 1回の経過時間：直近 120 ms（2 件）、7日間の最大 340 ms（5 件）",
+                                 "送信待ちの予約：4 件"])
+
     def test_call_modes_per_item(self):
         """毎日の時刻の項目ごとの声掛け（D-098）：ちょうど／30分後／なし。はじめは今までと同じ（食事は30分後・就寝はちょうど）。
         文のない項目は送らない。記録したら送らない"""
