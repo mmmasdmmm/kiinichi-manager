@@ -6,12 +6,12 @@
 //   v2 … 複数人で使う kiinichi-push-v2。端末が乱数で作った ID と鍵で呼ぶ（Bearer <ID>.<鍵>）。登録には招待コードが要る
 // どちらを使うかは push.server（'v1' / 'v2'。なければ v1＝前からの人）。v2 の端末の ID と鍵は push.device にだけ置き、引っ越しのファイルには入れない（D-171 ⑦）
 const Settings = (() => {
-  const KEYS = { workerUrl: 'workerUrl.v2', appToken: 'phase0.appToken', server: 'push.server', device: 'push.device', v2Url: 'push.v2Url' };
+  const KEYS = { workerUrl: 'workerUrl.v2', appToken: 'phase0.appToken', server: 'push.server', device: 'push.device' };
   // 送信サーバーの URL を変えた（D-035）。端末に残っている以前の URL は使わず、消す（残っていると古い送信先に送り続けるため）
   try { localStorage.removeItem('phase0.workerUrl'); } catch (_) {}
   // 送信サーバーのURLは秘密ではないのでコードに書く（D-014）。合言葉・鍵は書かない
   const V2_URL = 'https://kiinichi-push-v2.numwm.workers.dev';
-  const DEFAULTS = { workerUrl: 'https://kiinichi-push.numwm.workers.dev', appToken: '', server: '', device: '', v2Url: '' };
+  const DEFAULTS = { workerUrl: 'https://kiinichi-push.numwm.workers.dev', appToken: '', server: '', device: '' };
   function get(name) {
     try { return localStorage.getItem(KEYS[name]) || DEFAULTS[name]; } catch (_) { return DEFAULTS[name]; }
   }
@@ -24,8 +24,8 @@ const Settings = (() => {
   const trimUrl = (u) => String(u || '').trim().replace(/\/+$/, '');
 
   function server() { return get('server') === 'v2' ? 'v2' : 'v1'; }
-  function v2Url() { return trimUrl(get('v2Url')) || V2_URL; }
-  function workerUrl() { return server() === 'v2' ? v2Url() : trimUrl(get('workerUrl')); }
+  // 招待制は作者の送信サーバーを全員で使う（自分の送信サーバーの URL を入れる欄はやめた。D-175）
+  function workerUrl() { return server() === 'v2' ? V2_URL : trimUrl(get('workerUrl')); }
   function device() {
     try {
       const d = JSON.parse(get('device') || 'null');
@@ -96,16 +96,14 @@ const Settings = (() => {
   // 送信サーバーか端末が変わった：声掛け・タイマーの予約を新しい送信サーバーに入れ直す（notify.js・timer.js が聞く）
   function announce() { window.dispatchEvent(new Event('pushserverchange')); }
 
-  // 招待コードで登録し、この端末を v2 にする。url は上級者向け（自分の送信サーバー）。空なら作者の v2
-  async function register(invite, url) {
-    const base = trimUrl(url) || V2_URL;
-    if (!/^https:\/\//.test(base)) throw new Error('送信サーバーの URL は https:// から始めてください');
+  // 招待コードで登録し、この端末を v2 にする
+  async function register(invite) {
+    const base = V2_URL;
     const code = String(invite || '').trim();
     if (!code) throw new Error('招待コードを入れてください');
     const id = randomKey(16), secret = randomKey(32);
     const r = await api('/api/register', { method: 'POST', auth: false, base, body: { invite: code, id, secret } });
     setDevice({ id, secret, role: r.role === 'owner' ? 'owner' : 'member', weekly: r.weekly === true });
-    if (base === V2_URL) remove('v2Url'); else set('v2Url', base);
     set('server', 'v2');
     return r; // 声掛けの予約のし直し（announce）は、通知を登録したあとに呼ぶ側が行う
   }

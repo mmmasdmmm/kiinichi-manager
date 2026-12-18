@@ -999,18 +999,17 @@ document.getElementById('setup-start').addEventListener('click', () => {
   const status = document.getElementById('setup-status');
   const token = document.getElementById('setup-token').value.trim();
   const invite = document.getElementById('setup-invite').value.trim();
-  const url = document.getElementById('setup-url').value.trim();
   let prepare = null;
   if (token) { // 前の送信サーバー（作者）
     Settings.set('appToken', token);
     Settings.useV1();
   } else if (!(Settings.server() === 'v2' && Settings.device())) { // 登録済みで、許可だけ取り直すときは招待コードは要らない
     if (!invite) {
-      status.textContent = '招待コードを入れてください（作者は「合言葉・自分の送信サーバーで始める」に合言葉を入れます）';
+      status.textContent = '招待コードを入れてください';
       status.className = 'status ng';
       return;
     }
-    prepare = () => Settings.register(invite, url);
+    prepare = () => Settings.register(invite);
   }
   status.textContent = '設定中…';
   status.className = 'status';
@@ -1045,8 +1044,8 @@ function renderPush() {
   $id('push-registered').hidden = !(v2 && d);
   $id('push-join').hidden = Boolean(v2 && d);
   $id('push-join-note').textContent = v2
-    ? 'この端末は送信サーバーに登録されていません。招待コードを入れて押してください。'
-    : '招待制の送信サーバーに移るときは、招待コード（作者は管理者の鍵）を入れて押してください。';
+    ? 'この端末は登録されていません。招待コードを入れて押します。'
+    : '招待制に移るときは、招待コード（作者は管理者の鍵）を入れて押します。';
   const back = v2 ? hasToken : Boolean(d);
   $id('push-switch').hidden = !back;
   $id('push-switch').textContent = v2 ? '前の送信サーバーに戻す' : '招待制の送信サーバーに戻す';
@@ -1066,7 +1065,7 @@ $id('push-join-go').addEventListener('click', () => {
   if (!invite) { pushAction('招待コードを入れてください', false); return; }
   pushAction('登録しています…');
   const before = Settings.server();
-  enablePush(() => Settings.register(invite, $id('push-url').value))
+  enablePush(() => Settings.register(invite))
     .then(() => {
       Sound.play('decide');
       $id('push-invite').value = '';

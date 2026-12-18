@@ -6,7 +6,7 @@
 const Move = (() => {
   const KIND = 'kiinichi-move';
   const V = 1;
-  const SKIP = new Set(['phase0.appToken', 'db.notify', 'push.device', 'push.server', 'push.v2Url']); // 合言葉・予約の控え・招待で登録した端末の鍵（移った先で登録し直す。D-171 ⑦）
+  const SKIP = new Set(['phase0.appToken', 'db.notify', 'push.device', 'push.server']); // 合言葉・予約の控え・招待で登録した端末の鍵（移った先で登録し直す。D-171 ⑦）
   const $ = (id) => document.getElementById(id);
 
   function status(text, ok = true) {
@@ -81,7 +81,7 @@ const Move = (() => {
   }
   async function unpack(obj) {
     const keep = {}; // この端末で入れた合言葉は残す
-    for (const key of ['phase0.appToken', 'push.device', 'push.server', 'push.v2Url']) { const v = localStorage.getItem(key); if (v !== null) keep[key] = v; }
+    for (const key of ['phase0.appToken', 'push.device', 'push.server']) { const v = localStorage.getItem(key); if (v !== null) keep[key] = v; }
     let syncToken = '';
     try { syncToken = (JSON.parse(localStorage.getItem(DB.sync)) || {}).token || ''; } catch (_) {}
     const portrait = obj.portrait ? dataUrlToBlob(obj.portrait) : null; // 先に形を確かめる（壊れていたら何も変えない）

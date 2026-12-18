@@ -413,7 +413,7 @@ class PwaTest(unittest.TestCase):
         self.assertFalse(page.is_visible("#push-join") or page.is_visible("#app-token") or page.is_visible("#owner-card") or page.is_visible("#push-switch"))
 
     def test_first_launch_setup_with_token_uses_previous_server(self):
-        """作者の初期設定：「合言葉・自分の送信サーバーで始める」に合言葉 → 前の送信サーバー（今までどおり）"""
+        """作者の初期設定：「合言葉で始める（作者用）」に合言葉 → 前の送信サーバー（今までどおり）"""
         page, calls = self.setup_page()
         page.click("#onboard-setup details:last-of-type summary")
         page.fill("#setup-token", "tok-xyz")
@@ -4130,7 +4130,8 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_hidden("#weekly-consent"))
         page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev(True))
         page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
-        self.assertIn("Anthropic", page.text_content("#weekly-consent"))
+        self.assertIn("AI に送ります", page.text_content("#weekly-consent"))
+        self.assertNotIn("Anthropic", page.text_content("#weekly-consent"))  # 固有名詞は出さない（D-175）
         self.assertEqual(calls, [])
         page.click("#weekly-consent-no")
         self.assertTrue(page.is_hidden("#weekly-consent"))
