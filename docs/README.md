@@ -15,7 +15,7 @@
 | 通知・送信サーバー | `docs/cloudflare_setup.md` → `worker/worker.js` → `app/sw.js` |
 | スプレッドシートへの控え | `docs/gas_setup.md` → `gas/Code.gs` → `app/sync.js` |
 | 決まったことを確かめる | `docs/decisions.md`（D-001〜。上書きせず追記） |
-| 複数人で使う・友人に配る | `docs/research/2026-12-18_multi_user/README.md`（今の作りの問題点・設計案・推奨・確認事項 F-1〜F-10）→ `docs/decisions.md` の D-171〜D-173 → `worker/worker_v2.js`（新しい送信サーバー）→ `docs/cloudflare_setup.md` の「送信サーバー v2」→ `app/notify.js` → `app/sw.js` |
+| 複数人で使う・友人に配る | `docs/research/2026-12-18_multi_user/README.md`（今の作りの問題点・設計案・推奨・確認事項 F-1〜F-10）→ `docs/decisions.md` の D-171〜D-173 → `worker/worker_v2.js`（新しい送信サーバー）→ `docs/cloudflare_setup.md` の「送信サーバー v2」→ `app/settings.js`（アプリ側。D-174）→ `app/notify.js` → `app/sw.js` |
 
 ## ルート
 
@@ -86,7 +86,7 @@
 | `app/portrait.js` | 立ち絵（設定で写真から1枚選び、ホームの画面いっぱいに敷く。位置・大きさ・部品の透け具合と、触る場所の印（頭・顔・首・手・体・足。D-083）はホームの上で合わせる（D-067）。画像は IndexedDB、置き方は `db.portrait`。なければ `img/portrait.webp`・`.png`、それもなければ紋章：D-066、D-022 ④） |
 | `app/touch.js` | キィニチに触ったときの反応（段階・場所・時間帯・長押し）と、ホームを開いたときの場面（初回起動・翌日の再訪・疲れた日・節目・タスクの進み具合・レア）。優先順は D-083 ④ |
 | `app/sync.js` | スプレッドシートへの控え（端末のデータを GAS のウェブアプリに送る。送るだけ。設定の「スプレッドシートへの控え」。D-050） |
-| `app/settings.js` | 送信サーバーの URL（既定値。D-035）と合言葉（端末内保存） |
+| `app/settings.js` | 送信サーバーとのつなぎ。URL（既定値。D-035）と合言葉（前の送信サーバー）、招待制の送信サーバーの端末の ID と鍵・登録・鍵の作り直し・解除・切り替え（D-174）。どれも端末内保存 |
 | `app/routine.js` | 毎日の時刻（平日・休日の予定時刻と休日の曜日。`db.routine`。設定の「毎日の時刻」の画面も。D-048） |
 | `app/calendar.js` | 予定の保存（この端末が正本。`db.events`・`db.eventSeries`）：足す・直す・消す、毎週のくり返しの回を再来月の終わりまで作る、終わってから90日たった予定を消す。Google カレンダーは使わない（D-164〜D-166） |
 | `app/sample-data.js` | その日の予定の一覧（毎日の生活の時刻＋`calendar.js` の予定）。ホーム・予定画面・月表示が共通で読む `eventsOn(日付)`（名前は仮データだったころのまま。仮の予定はもうない。D-032, D-164） |
