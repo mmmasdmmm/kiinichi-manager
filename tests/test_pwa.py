@@ -342,7 +342,8 @@ class PwaTest(unittest.TestCase):
         self.assertFalse(page.is_visible("#main"))
         self.assertFalse(page.is_visible("#onboard-setup"))
 
-    def test_first_launch_setup_registers_and_moves_to_ready(self):
+    def setup_page(self):
+        """初期設定の画面と、2つの送信サーバーの偽物（呼ばれた内容を calls に残す）"""
         page = self.new_page(permissions=["notifications"], init_script=FAKE_PUSH)
         calls = []
 
@@ -356,27 +357,74 @@ class PwaTest(unittest.TestCase):
             elif req.url.endswith("/api/vapid-public-key"):
                 route.fulfill(status=200, content_type="application/json", headers=cors,
                               body='{"publicKey":"BHwerwZnkkro38y8e_YA6eiURgYes1c4BxSzHrU8kWsGJcOF7AvYnH2mievzMzSHhWWTG2DdGjnPDcDXpwrbsYM"}')
+            elif req.url.endswith("/api/register"):
+                p = json.loads(req.post_data)
+                if p["invite"] != "ABCD-EFGH-JKLM":
+                    route.fulfill(status=403, content_type="application/json", headers=cors, body='{"error":"招待コードが違うか、期限が切れたか、もう使われています","code":"bad_invite"}')
+                else:
+                    route.fulfill(status=200, content_type="application/json", headers=cors, body=json.dumps({"ok": True, "id": p["id"], "role": "member", "weekly": False}))
             else:
                 route.fulfill(status=200, content_type="application/json", headers=cors, body='{"ok":true}')
 
         page.route("https://kiinichi-push.numwm.workers.dev/**", fake_worker)
+        page.route("https://kiinichi-push-v2.numwm.workers.dev/**", fake_worker)
         page.goto(self.base + "index.html?mode=standalone")
         self.assertEqual(page.get_attribute("body", "data-state"), "setup")
         self.assertFalse(page.is_visible("#main"))
         page.wait_for_selector("#sw-status.ok", state="attached", timeout=10_000)
-        # 合言葉なし → 入力を促し、状態は setup のまま
+        return page, calls
+
+    def test_first_launch_setup_with_invite_registers_device(self):
+        """友人の初期設定（D-173）：招待コード → 許可 → 端末の ID と鍵を作って登録 → 購読。鍵は端末にだけ置く"""
+        page, calls = self.setup_page()
+        # 何も入れずに押す → 招待コードを促し、setup のまま
         page.click("#setup-start")
-        page.wait_for_function("document.getElementById('setup-status').textContent.includes('合言葉')", timeout=5_000)
+        page.wait_for_function("document.getElementById('setup-status').textContent.includes('招待コード')", timeout=5_000)
         self.assertEqual(page.get_attribute("body", "data-state"), "setup")
-        # 合言葉あり → 登録して ready へ
+        self.assertEqual(calls, [])
+        # 違う招待コード → 送信サーバーの理由を出し、登録しない
+        page.fill("#setup-invite", "WRONG")
+        page.click("#setup-start")
+        page.wait_for_function("document.getElementById('setup-status').textContent.includes('招待コードが違う')", timeout=5_000)
+        self.assertIsNone(page.evaluate("localStorage.getItem('push.device')"))
+        # 正しい招待コード
+        page.fill("#setup-invite", "ABCD-EFGH-JKLM")
+        page.click("#setup-start")
+        page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
+        reg = [c for c in calls if c.method == "POST" and c.url.endswith("/api/register")][-1]
+        self.assertTrue(reg.url.startswith("https://kiinichi-push-v2.numwm.workers.dev/"))
+        p = json.loads(reg.post_data)
+        self.assertRegex(p["id"], r"^[A-Za-z0-9_-]{22}$")
+        self.assertRegex(p["secret"], r"^[A-Za-z0-9_-]{43}$")
+        self.assertNotIn("authorization", reg.headers)
+        dev = json.loads(page.evaluate("localStorage.getItem('push.device')"))
+        self.assertEqual((dev["id"], dev["secret"], dev["role"], dev["weekly"]), (p["id"], p["secret"], "member", False))
+        self.assertEqual(page.evaluate("localStorage.getItem('push.server')"), "v2")
+        sub = [c for c in calls if c.method == "POST" and c.url.endswith("/api/subscribe")][0]
+        self.assertTrue(sub.url.startswith("https://kiinichi-push-v2.numwm.workers.dev/"))
+        self.assertEqual(sub.headers["authorization"], f"Bearer {p['id']}.{p['secret']}")
+        self.assertFalse(any("kiinichi-push.numwm" in c.url for c in calls), "前の送信サーバーは呼ばない")
+        # 仕様関連の通知の設定：招待制・この端末・解除と作り直しのボタン。管理者向けは出ない
+        page.goto(self.base + "index.html?mode=standalone#system")
+        self.assertEqual(page.get_attribute("body", "data-state"), "ready")
+        self.assertEqual(page.text_content("#push-server"), "招待制")
+        self.assertIn(p["id"][:6], page.text_content("#push-device"))
+        self.assertTrue(page.is_visible("#push-unregister") and page.is_visible("#push-rotate"))
+        self.assertFalse(page.is_visible("#push-join") or page.is_visible("#app-token") or page.is_visible("#owner-card") or page.is_visible("#push-switch"))
+
+    def test_first_launch_setup_with_token_uses_previous_server(self):
+        """作者の初期設定：「合言葉・自分の送信サーバーで始める」に合言葉 → 前の送信サーバー（今までどおり）"""
+        page, calls = self.setup_page()
+        page.click("#onboard-setup details:last-of-type summary")
         page.fill("#setup-token", "tok-xyz")
-        page.dispatch_event("#setup-token", "change")
         page.click("#setup-start")
         page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
         self.assertTrue(page.is_visible("#main"))
         sub = [c for c in calls if c.method == "POST" and c.url.endswith("/api/subscribe")][0]
+        self.assertTrue(sub.url.startswith("https://kiinichi-push.numwm.workers.dev/"))
         self.assertEqual(sub.headers["authorization"], "Bearer tok-xyz")
         self.assertEqual(json.loads(sub.post_data)["endpoint"], "https://web.push.apple.com/fake")
+        self.assertFalse(any(c.url.endswith("/api/register") for c in calls))
         page.reload()  # 次に開いたときは ready のまま
         self.assertEqual(page.get_attribute("body", "data-state"), "ready")
 
@@ -2201,6 +2249,7 @@ class PwaTest(unittest.TestCase):
 
     # ---------- タイマー画面（D-026 ③, D-028） ----------
     WORKER = "https://kiinichi-push.numwm.workers.dev"
+    WORKER_V2 = "https://kiinichi-push-v2.numwm.workers.dev"  # 招待制の送信サーバー（D-173）
     GOLD_FILLS = """() => [...document.querySelectorAll('#view-timer *')]
       .filter((e) => e.getClientRects().length && getComputedStyle(e).backgroundColor === 'rgb(232, 196, 92)')
       .map((e) => e.id || e.className)"""
@@ -2244,6 +2293,7 @@ class PwaTest(unittest.TestCase):
         if kw.get("fake_push"):
             ctx.add_init_script(FAKE_PUSH)
         ctx.route(self.WORKER + "/**", kw.get("handler") or self.fake_timer_worker(calls, status, body))
+        ctx.route(self.WORKER_V2 + "/**", kw.get("handler") or self.fake_timer_worker(calls, status, body))
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -4011,6 +4061,7 @@ class PwaTest(unittest.TestCase):
         ctx.add_init_script(VISIBILITY)
         ctx.add_init_script("localStorage.setItem('phase0.appToken', 'tok-123'); if (!localStorage.getItem('db.prefs')) localStorage.setItem('db.prefs', JSON.stringify({ voice: false }));" + init)
         ctx.route(self.WORKER + "/**", handler)
+        ctx.route(self.WORKER_V2 + "/**", handler)
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -4068,6 +4119,32 @@ class PwaTest(unittest.TestCase):
         page.click("#pref-weekly")  # 週次コメントをオフにすると出さない
         page.evaluate("location.hash = '#summary'")
         self.assertTrue(page.is_hidden("#weekly"))
+
+    def test_weekly_on_invite_server_needs_permission_and_consent(self):
+        """招待制の送信サーバー（D-171 ⑤・D-173）：週報の権限がない端末は作らない。権限があっても、送るものに同意するまでは作らない。
+        同意したら作り、前の送信サーバー向けの形（summary・previous）は送らない"""
+        dev = lambda weekly: "localStorage.setItem('push.server', 'v2'); localStorage.setItem('push.device', %s);" % json.dumps(json.dumps({"id": "Dev0123456789abcdefABC", "secret": "S" * 43, "role": "member", "weekly": weekly}))
+        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev(False))
+        page.wait_for_timeout(800)
+        self.assertEqual(calls, [])
+        self.assertTrue(page.is_hidden("#weekly-consent"))
+        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev(True))
+        page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
+        self.assertIn("Anthropic", page.text_content("#weekly-consent"))
+        self.assertEqual(calls, [])
+        page.click("#weekly-consent-no")
+        self.assertTrue(page.is_hidden("#weekly-consent"))
+        self.assertEqual(calls, [])
+        page.reload()  # 次に開いたときはまた聞く
+        page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
+        page.click("#weekly-consent-yes")
+        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn("summary", calls[0])
+        self.assertNotIn("previous", calls[0])
+        self.assertEqual(calls[0]["v"], "weekly-v2")
+        self.assertTrue(page.is_hidden("#weekly-consent"))
+        self.assertTrue(json.loads(page.evaluate("localStorage.getItem('push.device')"))["consent"])
 
     def test_weekly_comment_sends_chosen_tone(self):
         """週報を頼むとき、設定した話し方（D-082）を送信サーバーに伝える"""
@@ -4292,7 +4369,8 @@ class PwaTest(unittest.TestCase):
                "localStorage.setItem('db.prefs', JSON.stringify({ voice: false, tone: 'friend' }));"
                "localStorage.setItem('phase0.appToken', 'tok-old');"
                "localStorage.setItem('db.sync', JSON.stringify({ url: 'https://script.google.com/macros/s/x/exec', token: 'sync-old' }));"
-               "localStorage.setItem('db.notify', JSON.stringify({ k: { at: 1, body: 'x' } }));")
+               "localStorage.setItem('db.notify', JSON.stringify({ k: { at: 1, body: 'x' } }));"
+               "localStorage.setItem('push.server', 'v2'); localStorage.setItem('push.device', JSON.stringify({ id: 'dev-old-0123456789ab', secret: 'devsecret-old' }));")
         page = self.clock_page(10, 0, query="#system", init_script=old)
         png = base64.b64encode(make_png(40, 60, (40, 120, 90, 255))).decode()
         page.evaluate("""(b) => { const bin = atob(b); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
@@ -4302,7 +4380,7 @@ class PwaTest(unittest.TestCase):
             page.click("#move-export")
         self.assertRegex(dl.value.suggested_filename, r"^kiinichi-hikkoshi-20261109\.json$")
         body = open(dl.value.path(), encoding="utf-8").read()
-        for secret in ("tok-old", "sync-old", "db.notify"):
+        for secret in ("tok-old", "sync-old", "db.notify", "devsecret-old", "dev-old", "push.server"):  # 招待で登録した端末の鍵も移さない（D-171 ⑦）
             self.assertNotIn(secret, body)
         moved = json.loads(body)
         self.assertEqual(moved["kind"], "kiinichi-move")
@@ -4561,6 +4639,148 @@ class PwaTest(unittest.TestCase):
         page.wait_for_function("dialogue !== null")
         self.assertNotIn("k=", page.url)
         self.assertNotIn("source=webpush", page.url)
+
+    # ---------- 招待制の送信サーバー（D-173） ----------
+    DEVICE = {"id": "Dev0123456789abcdefABC", "secret": "S" * 43, "role": "member", "weekly": False}
+
+    def v2_voice_page(self, init="", respond=None):
+        """声掛けの予約が動く画面。呼び出しは (送信サーバー, 道, Authorization, 中身) で残す"""
+        calls = []
+        def handler(route):
+            req = route.request
+            if req.method == "OPTIONS":
+                route.fulfill(status=204, headers=self.CORS)
+                return
+            host = "v2" if req.url.startswith(self.WORKER_V2) else "v1"
+            path = req.url.split("/api/", 1)[1]
+            body = json.loads(req.post_data) if req.post_data else None
+            calls.append((host, path, req.headers.get("authorization"), body))
+            status, data = (respond and respond(host, path, body)) or (200, {"ok": True, "subscribed": True, "queue": []})
+            if path == "vapid-public-key":
+                data = {"publicKey": "BHwerwZnkkro38y8e_YA6eiURgYes1c4BxSzHrU8kWsGJcOF7AvYnH2mievzMzSHhWWTG2DdGjnPDcDXpwrbsYM"}
+            if path == "register" and status == 200:
+                data = {"ok": True, "id": body["id"], "role": "member", "weekly": True}
+            route.fulfill(status=status, content_type="application/json", headers=self.CORS, body=json.dumps(data))
+        page = self.routed_timer_page(calls, handler=handler, hour=10, minute=0, voice=True, fake_push=True)
+        if init:
+            page.evaluate(init)
+        return page, calls
+
+    def wait_for(self, page, cond, timeout=5_000):
+        """Python 側の条件がそろうまで、画面の時計を止めずに待つ"""
+        for _ in range(timeout // 100):
+            if cond():
+                return
+            page.wait_for_timeout(100)
+        self.fail("待っている呼び出しが来ない")
+
+    def test_switch_to_invite_server_and_back_reschedules(self):
+        """作者の移行（D-171 ⑨）：前の送信サーバーで予約 → 招待コード（管理者の鍵）で招待制へ移ると、
+        同じ声掛けを招待制の送信サーバーに端末の鍵で入れ直す → 前に戻すと、前の送信サーバーに入れ直す"""
+        page, calls = self.v2_voice_page()
+        sched = lambda host: sorted(b["key"] for h, p, a, b in calls if h == host and p == "schedule")
+        self.wait_for(page, lambda: len(sched("v1")) == 4)
+        self.assertTrue(all(a == "Bearer tok-123" for h, p, a, b in calls if h == "v1"))
+        page.goto(self.base + "index.html?mode=standalone#system")
+        page.wait_for_function("dialogue !== null")
+        self.assertEqual(page.text_content("#push-server"), "前の送信サーバー（合言葉）")
+        self.assertTrue(page.is_visible("#push-join") and page.is_visible("#app-token"))
+        page.click("#push-join-go")
+        self.assertIn("招待コードを入れて", page.text_content("#push-action"))
+        page.fill("#push-invite", "admin-token-of-author")
+        page.click("#push-join-go")
+        page.wait_for_function("document.getElementById('push-action').textContent.includes('有効にしました')", timeout=5_000)
+        reg = [b for h, p, a, b in calls if p == "register"][0]
+        self.assertEqual(reg["invite"], "admin-token-of-author")
+        auth = f"Bearer {reg['id']}.{reg['secret']}"
+        self.wait_for(page, lambda: sched("v2") == sched("v1"))
+        self.assertTrue(all(a == auth for h, p, a, b in calls if h == "v2" and p != "vapid-public-key" and p != "register"))
+        self.assertEqual(page.text_content("#push-server"), "招待制")
+        self.assertTrue(page.is_visible("#push-switch"))
+        self.assertEqual(page.text_content("#push-switch"), "前の送信サーバーに戻す")
+        self.assertFalse(page.is_visible("#app-token"))
+        n1 = len(sched("v1"))
+        page.click("#push-switch")
+        page.wait_for_function("document.getElementById('push-action').textContent.includes('戻しました')", timeout=5_000)
+        self.wait_for(page, lambda: len(sched("v1")) == n1 * 2)
+        self.assertEqual(page.evaluate("localStorage.getItem('push.server')"), "v1")
+        self.assertIsNotNone(page.evaluate("localStorage.getItem('push.device')"))  # 端末の鍵は残す（もう一度切り替えられる）
+        self.assertEqual(page.text_content("#push-switch"), "招待制の送信サーバーに戻す")
+
+    def test_invite_device_lost_and_unregister(self):
+        """送信サーバーに端末が無い（unknown_device）：鍵を忘れ、設定の上に登録し直す案内。
+        登録の解除：確かめてから送信サーバーで消し、端末の鍵も忘れる（日報などはそのまま）"""
+        dev = json.dumps(json.dumps(self.DEVICE))
+        lost = {"on": False}
+        page, calls = self.v2_voice_page(respond=lambda h, p, b: (401, {"error": "この端末は登録されていません", "code": "unknown_device"}) if lost["on"] else None)
+        page.evaluate(f"localStorage.setItem('push.server', 'v2'); localStorage.setItem('push.device', {dev}); localStorage.setItem('db.reports', JSON.stringify({{ '2026-11-09': {{ mood: 'good', savedAt: 1 }} }}))")
+        page.goto(self.base + "index.html?mode=standalone#system")
+        page.reload()  # 同じ文書の中の移動なので読み直す
+        page.wait_for_function("dialogue !== null")
+        self.assertTrue(page.is_visible("#push-unregister"))
+        page.click("#push-unregister")
+        page.wait_for_selector("#confirm", state="visible")
+        self.assertIn("登録を解除します", page.text_content("#confirm-text"))
+        page.click("#confirm-ok")
+        page.wait_for_function("document.getElementById('push-action').textContent.includes('解除しました')", timeout=5_000)
+        un = [(h, a) for h, p, a, b in calls if p == "unregister"]
+        self.assertEqual(un, [("v2", f"Bearer {self.DEVICE['id']}.{self.DEVICE['secret']}")])
+        self.assertIsNone(page.evaluate("localStorage.getItem('push.device')"))
+        self.assertIsNotNone(page.evaluate("localStorage.getItem('db.reports')"))
+        self.assertTrue(page.is_visible("#push-join"))
+        self.assertEqual(page.text_content("#push-device"), "未登録")
+        # 登録し直したあと、送信サーバー側で消えていた
+        page.evaluate(f"localStorage.setItem('push.device', {dev})")
+        lost["on"] = True
+        page.goto(self.base + "index.html?mode=standalone#settings")
+        page.reload()
+        page.wait_for_function("dialogue !== null")
+        page.wait_for_function("localStorage.getItem('push.device') === null", timeout=5_000)
+        page.wait_for_selector("#push-alert", state="visible", timeout=3_000)
+        self.assertIn("招待コードを入れて登録し直して", page.text_content("#push-alert"))
+        self.assertEqual(page.get_attribute("body", "data-state"), "ready")  # アプリはそのまま使える
+
+    def test_owner_makes_invites_and_manages_devices(self):
+        """開発者向け（D-171 ⑧）：管理者の端末だけに出る。招待コードを作る（週報つきも）。端末の一覧から週報の付け外し・消す"""
+        owner = json.dumps(json.dumps({**self.DEVICE, "role": "owner", "weekly": True}))
+        devices = {"devices": [
+            {"id": self.DEVICE["id"], "role": "owner", "weekly": True, "note": "管理者の鍵で登録", "created_at": 1, "seen_at": 1, "subscribed": True, "queued": 3, "weekly_used": 1, "self": True},
+            {"id": "Friend0123456789abcdef", "role": "member", "weekly": False, "note": "Aさん", "created_at": 1, "seen_at": 1, "subscribed": True, "queued": 0, "weekly_used": 0, "self": False}],
+            "max": 30, "invites": 1, "weeklyTotal": {"month": "2026-11", "used": 1, "limit": 40}}
+        def respond(h, p, b):
+            if p == "admin/invite":
+                return 200, {"ok": True, "code": "K7QM-3WZP-H2RA", "role": "member", "weekly": b["weekly"], "note": b["note"], "expiresAt": 1763251200000}
+            if p == "admin/devices":
+                return 200, devices
+            return None
+        page, calls = self.v2_voice_page(respond=respond)
+        page.evaluate(f"localStorage.setItem('push.server', 'v2'); localStorage.setItem('push.device', {owner})")
+        page.goto(self.base + "index.html?mode=standalone#system")
+        page.reload()
+        page.wait_for_function("dialogue !== null")
+        self.assertTrue(page.is_visible("#owner-card"))
+        page.fill("#invite-note", "Bさん")
+        page.click("#invite-make-weekly")
+        page.wait_for_selector("#invite-code", state="visible", timeout=3_000)
+        self.assertEqual(page.text_content("#invite-code"), "K7QM-3WZP-H2RA")
+        self.assertIn("週報つき", page.text_content("#invite-status"))
+        inv = [b for h, p, a, b in calls if p == "admin/invite"]
+        self.assertEqual(inv, [{"weekly": True, "note": "Bさん"}])
+        page.click("#devices-load")
+        page.wait_for_selector("#device-list li", timeout=3_000)
+        rows = page.eval_on_selector_all("#device-list li p", "els => els.map(e => e.textContent)")
+        self.assertTrue(rows[0].startswith("この端末・管理者"))
+        self.assertTrue(rows[1].startswith("Aさん・招待・週報なし"))
+        self.assertEqual(page.eval_on_selector_all("#device-list li", "els => els.map(e => e.querySelectorAll('button').length)"), [0, 2])  # 自分は消せない
+        self.assertIn("端末 2/30 台", page.text_content("#invite-status"))
+        page.click("#device-list li:nth-child(2) button:has-text('週報を付ける')")
+        self.wait_for(page, lambda: any(p == "admin/device" for h, p, a, b in calls))
+        self.assertEqual([b for h, p, a, b in calls if p == "admin/device"][0], {"id": "Friend0123456789abcdef", "action": "weekly", "weekly": True})
+        page.click("#device-list li:nth-child(2) button:has-text('消す')")
+        page.wait_for_selector("#confirm", state="visible")
+        self.assertIn("Aさん", page.text_content("#confirm-text"))
+        page.click("#confirm-ok")
+        self.wait_for(page, lambda: any(b.get("action") == "remove" for h, p, a, b in calls if p == "admin/device"))
 
     def test_call_modes_per_item(self):
         """毎日の時刻の項目ごとの声掛け（D-098）：ちょうど／30分後／なし。はじめは今までと同じ（食事は30分後・就寝はちょうど）。
@@ -4855,8 +5075,8 @@ class PwaTest(unittest.TestCase):
         page.click("#view-settings .sub-link")
         page.wait_for_selector("#view-system", state="visible")
         self.assertTrue(page.is_hidden("#view-settings"))
-        cards = page.eval_on_selector_all("#view-system .card h2", "els => els.map(e => e.textContent)")
-        self.assertEqual(cards, ["起動状態（確認用）", "通知の再設定", "スプレッドシートへの控え", "引っ越し"])
+        cards = page.eval_on_selector_all("#view-system .card h2", "els => els.filter(e => !e.closest('[hidden]')).map(e => e.textContent)")
+        self.assertEqual(cards, ["起動状態（確認用）", "通知の設定", "スプレッドシートへの控え", "引っ越し"])  # 開発者向けは招待制の管理者の端末だけ（D-173）
         self.assertEqual(page.text_content("#app-version"), page.evaluate("APP_VERSION"))
         page.click("#view-system .back")
         page.wait_for_selector("#view-settings", state="visible")

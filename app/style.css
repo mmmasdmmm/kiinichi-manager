@@ -1116,6 +1116,20 @@ body.no-screen-lines .dialogue-mini:not(.weekly-say):not(.routine-review) { disp
 /* 控えの失敗を設定の上に（CR-F11）：失敗したときだけ出す */
 .sync-alert { margin: var(--space-2) 0 0; }
 
+/* 通知の設定（D-173）：作者の側に残るものの説明・招待の欄・管理者の招待コードと端末の一覧 */
+.privacy p { margin: var(--space-2) 0 0; }
+#push-action:empty, #invite-status:empty { display: none; } /* 空の知らせで面の下が空かないように */
+.privacy b { color: var(--color-text); font-weight: 600; }
+.push-join { margin-top: var(--space-4); }
+.push-join .cut-btn, #push-switch, #devices-load { margin-top: var(--space-3); }
+#push-registered { margin-top: var(--space-3); }
+.invite-code { margin: var(--space-3) 0 0; font-size: var(--fs-title2); font-weight: 700; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; user-select: all; -webkit-user-select: all; }
+.device-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.device-list li { padding: var(--space-3) 0; border-top: 1px solid var(--color-line); }
+.device-list p { margin: 0; font-size: var(--fs-footnote); color: var(--color-text-secondary); }
+.device-list .form-actions { margin-top: var(--space-2); }
+.weekly-consent { margin-top: var(--space-3); }
+
 
 /* 記録済みの記録ボタン（R5-08）：「✓ 仕事終わり」が SE の 3 つ並びで幅ぎりぎりなので、字間を詰める */
 .record-dock .act.done { letter-spacing: 0; padding: 0 var(--space-1); }

@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v57';
+const APP_VERSION = 'phase3-v58';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -22,9 +22,8 @@ function isSetupDone() {
   try { done = localStorage.getItem(SETUP_DONE_KEY) === '1'; } catch (_) {}
   // 通知の許可を後から取り消した場合は設定し直してもらう
   const granted = !('Notification' in window) || Notification.permission === 'granted';
-  // フェーズ0で設定済みの人（合言葉が保存済みで通知も許可済み）は、やり直さなくてよい
-  const hasToken = Boolean(Settings.get('appToken'));
-  return granted && (done || hasToken);
+  // フェーズ0で設定済みの人（合言葉が保存済みで通知も許可済み）と、招待で登録済みの端末は、やり直さなくてよい
+  return granted && (done || Settings.ready());
 }
 function decideState() {
   if (!isStandalone()) return 'safari';
@@ -930,14 +929,16 @@ applyTone();
 
 // Web Push：ボタン操作 → 通知許可 → 購読 → 送信サーバーに登録
 Settings.bind('app-token', 'appToken');
-Settings.bind('setup-token', 'appToken');
+// 初期設定の合言葉の欄は、前の送信サーバーを使っている端末（許可を取り直すとき）だけ前の値を入れておく。入れた値は押したときに保存する
+if (Settings.server() === 'v1') document.getElementById('setup-token').value = Settings.get('appToken');
 
 function base64UrlToBytes(str) {
   const s = atob(str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4));
   return Uint8Array.from(s, (c) => c.charCodeAt(0));
 }
 
-async function enablePush() {
+// prepare：許可を取ったあと、購読の前に行うこと（招待コードでの登録。許可ダイアログは押した直後に出す必要があるため、先に許可を取る）
+async function enablePush(prepare) {
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     throw new Error(isStandalone() ? 'この端末はWeb Pushに対応していません（iOS 16.4以降が必要）'
                                    : 'ホーム画面のアイコンから開いてください（Safariでは使えません）');
@@ -945,6 +946,7 @@ async function enablePush() {
   // 許可ダイアログは利用者の操作の直後に出す必要がある（iOSの制約）
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new Error('通知が許可されませんでした（' + permission + '）');
+  if (prepare) await prepare();
   const { publicKey } = await Settings.api('/api/vapid-public-key', { auth: false });
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
@@ -965,11 +967,11 @@ async function enablePush() {
 // 設定済み・通知を許可済みのときだけ動く（許可ダイアログは出ない）。通信できないときは何もしない
 let pushCheck = null;
 function checkPush() {
-  if (document.body.dataset.state !== 'ready' || !Settings.get('appToken')) return Promise.resolve(false);
+  if (document.body.dataset.state !== 'ready' || !Settings.ready()) return Promise.resolve(false);
   if (!('Notification' in window) || Notification.permission !== 'granted') return Promise.resolve(false);
   if (pushCheck) return pushCheck; // 同時に2回は動かさない
   pushCheck = Settings.api('/api/status')
-    .then((st) => (st.subscribed === false ? repairPush() : false))
+    .then((st) => { Settings.refresh(st); return st.subscribed === false ? repairPush() : false; })
     .catch(() => false)
     .finally(() => { pushCheck = null; });
   return pushCheck;
@@ -992,17 +994,34 @@ function explainError(e) {
   return e.message;
 }
 
-// 初回導線：合言葉 → 通知許可 → 購読登録 を1回のボタン操作で行う（iOSは許可ダイアログに利用者の操作が必要）
+// 初回導線：招待コード（作者は合言葉）→ 通知許可 → 登録 → 購読 を1回のボタン操作で行う（iOSは許可ダイアログに利用者の操作が必要。D-173）
 document.getElementById('setup-start').addEventListener('click', () => {
   const status = document.getElementById('setup-status');
+  const token = document.getElementById('setup-token').value.trim();
+  const invite = document.getElementById('setup-invite').value.trim();
+  const url = document.getElementById('setup-url').value.trim();
+  let prepare = null;
+  if (token) { // 前の送信サーバー（作者）
+    Settings.set('appToken', token);
+    Settings.useV1();
+  } else if (!(Settings.server() === 'v2' && Settings.device())) { // 登録済みで、許可だけ取り直すときは招待コードは要らない
+    if (!invite) {
+      status.textContent = '招待コードを入れてください（作者は「合言葉・自分の送信サーバーで始める」に合言葉を入れます）';
+      status.className = 'status ng';
+      return;
+    }
+    prepare = () => Settings.register(invite, url);
+  }
   status.textContent = '設定中…';
   status.className = 'status';
-  enablePush()
+  enablePush(prepare)
     .then(() => {
       Sound.play('decide'); // 有効にできた（D-145）
       try { localStorage.setItem(SETUP_DONE_KEY, '1'); } catch (_) {}
       setText('push-status', '有効（送信サーバーに登録済み）', 'ok');
       document.body.dataset.state = 'ready';
+      Settings.announce(); // 声掛けの予約を、この送信サーバーに入れる
+      renderPush();
     })
     .catch((e) => {
       Sound.play('open');
@@ -1010,6 +1029,128 @@ document.getElementById('setup-start').addEventListener('click', () => {
       status.className = 'status ng';
     });
 });
+
+// ---------- 通知の設定（仕様関連。D-173） ----------
+const $id = (id) => document.getElementById(id);
+for (const el of document.querySelectorAll('[data-privacy]')) el.append($id('privacy-text').content.cloneNode(true));
+function renderPush() {
+  const v2 = Settings.server() === 'v2';
+  const d = Settings.device();
+  const hasToken = Boolean(Settings.get('appToken').trim());
+  setText('push-server', v2 ? '招待制' : '前の送信サーバー（合言葉）');
+  $id('push-device-label').hidden = $id('push-device').hidden = !v2;
+  setText('push-device', d ? `${d.id.slice(0, 6)}…（${d.role === 'owner' ? '管理者' : '招待'}${d.weekly ? '・週報あり' : ''}）` : '未登録');
+  $id('push-v1').hidden = v2;
+  $id('enable-push').hidden = v2 && !d;
+  $id('push-registered').hidden = !(v2 && d);
+  $id('push-join').hidden = Boolean(v2 && d);
+  $id('push-join-note').textContent = v2
+    ? 'この端末は送信サーバーに登録されていません。招待コードを入れて押してください。'
+    : '招待制の送信サーバーに移るときは、招待コード（作者は管理者の鍵）を入れて押してください。';
+  const back = v2 ? hasToken : Boolean(d);
+  $id('push-switch').hidden = !back;
+  $id('push-switch').textContent = v2 ? '前の送信サーバーに戻す' : '招待制の送信サーバーに戻す';
+  $id('owner-card').hidden = !(v2 && d && d.role === 'owner');
+  $id('push-alert').hidden = !(v2 && !d && document.body.dataset.state === 'ready');
+}
+function pushAction(text, ok = true) { setText('push-action', text, ok ? 'status' : 'status ng'); }
+renderPush();
+window.addEventListener('pushdevicelost', () => {
+  renderPush();
+  setText('push-status', 'この端末の登録が送信サーバーから消えています。招待コードで登録し直してください', 'ng');
+});
+window.addEventListener('pushrolechange', renderPush);
+
+$id('push-join-go').addEventListener('click', () => {
+  const invite = $id('push-invite').value.trim();
+  if (!invite) { pushAction('招待コードを入れてください', false); return; }
+  pushAction('登録しています…');
+  const before = Settings.server();
+  enablePush(() => Settings.register(invite, $id('push-url').value))
+    .then(() => {
+      Sound.play('decide');
+      $id('push-invite').value = '';
+      pushAction('招待制の送信サーバーに登録し、通知を有効にしました');
+      setText('push-status', '有効（送信サーバーに登録済み）', 'ok');
+    })
+    .catch((e) => { Sound.play('open'); pushAction('失敗: ' + explainError(e), false); })
+    .finally(() => { if (Settings.server() !== before || Settings.device()) Settings.announce(); renderPush(); });
+});
+$id('push-switch').addEventListener('click', () => {
+  const toV1 = Settings.server() === 'v2';
+  if (toV1) Settings.useV1(); else Settings.useV2();
+  pushAction('切り替えています…');
+  enablePush()
+    .then(() => { Sound.play('decide'); pushAction(toV1 ? '前の送信サーバーに戻しました' : '招待制の送信サーバーに戻しました'); setText('push-status', '有効（送信サーバーに登録済み）', 'ok'); })
+    .catch((e) => { Sound.play('open'); pushAction('失敗: ' + explainError(e), false); })
+    .finally(() => { Settings.announce(); renderPush(); });
+});
+$id('push-rotate').addEventListener('click', () => {
+  pushAction('作り直しています…');
+  Settings.rotate()
+    .then(() => { Sound.play('decide'); pushAction('端末の鍵を作り直しました（前の鍵は使えません）'); })
+    .catch((e) => { Sound.play('open'); pushAction('失敗: ' + e.message, false); })
+    .finally(renderPush);
+});
+$id('push-unregister').addEventListener('click', async () => {
+  const ok = await confirmDialog('この端末の登録を解除します。通知が届かなくなり、作者の側にあるこの端末の番号・通知の宛先・予約を消します。この端末の日報や記録は消えません。', '解除する', true);
+  if (!ok) return;
+  pushAction('解除しています…');
+  try {
+    await Settings.unregister();
+    try { const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (_) {}
+    pushAction('解除しました。また使うときは、招待コードで登録してください');
+    setText('push-status', '未設定', '');
+  } catch (e) {
+    pushAction('失敗: ' + e.message, false);
+  }
+  renderPush();
+});
+
+// 開発者向け（管理者の端末だけ。D-171 ⑧）
+function makeInvite(weekly) {
+  setText('invite-status', '作っています…', 'status');
+  Settings.api('/api/admin/invite', { method: 'POST', body: { weekly, note: $id('invite-note').value.trim() } })
+    .then((r) => {
+      $id('invite-code').hidden = false;
+      $id('invite-code').textContent = r.code;
+      setText('invite-status', `${weekly ? '週報つきの' : ''}招待コードです。${new Date(r.expiresAt).toLocaleDateString('ja-JP')}まで、1回だけ使えます`, 'status');
+      $id('invite-note').value = '';
+    })
+    .catch((e) => setText('invite-status', '失敗: ' + e.message, 'status ng'));
+}
+$id('invite-make').addEventListener('click', () => makeInvite(false));
+$id('invite-make-weekly').addEventListener('click', () => makeInvite(true));
+function deviceRow(d) {
+  const li = document.createElement('li');
+  const seen = new Date(d.seen_at).toLocaleDateString('ja-JP');
+  const text = document.createElement('p');
+  text.textContent = `${d.self ? 'この端末' : (d.note || '名前なし')}・${d.role === 'owner' ? '管理者' : '招待'}・${d.weekly ? `週報あり（今月 ${d.weekly_used} 回）` : '週報なし'}・${d.subscribed ? '通知あり' : '通知なし'}・${seen} に使用`;
+  li.append(text);
+  if (!d.self) {
+    const row = document.createElement('div');
+    row.className = 'form-actions';
+    const w = document.createElement('button');
+    w.type = 'button'; w.className = 'cut-btn quiet'; w.textContent = d.weekly ? '週報を外す' : '週報を付ける';
+    w.addEventListener('click', () => Settings.api('/api/admin/device', { method: 'POST', body: { id: d.id, action: 'weekly', weekly: !d.weekly } }).then(loadDevices).catch((e) => setText('invite-status', '失敗: ' + e.message, 'status ng')));
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'cut-btn quiet'; del.textContent = '消す';
+    del.addEventListener('click', async () => {
+      if (!(await confirmDialog(`${d.note || 'この'}端末の登録を消します。その端末には、招待コードで登録し直すまで通知が届きません。`, '消す', true))) return;
+      Settings.api('/api/admin/device', { method: 'POST', body: { id: d.id, action: 'remove' } }).then(loadDevices).catch((e) => setText('invite-status', '失敗: ' + e.message, 'status ng'));
+    });
+    row.append(w, del);
+    li.append(row);
+  }
+  return li;
+}
+function loadDevices() {
+  return Settings.api('/api/admin/devices').then((r) => {
+    $id('device-list').replaceChildren(...r.devices.map(deviceRow));
+    setText('invite-status', `端末 ${r.devices.length}/${r.max} 台・使われていない招待コード ${r.invites} 件・今月の週報 ${r.weeklyTotal.used}/${r.weeklyTotal.limit} 回`, 'status');
+  }).catch((e) => setText('invite-status', '失敗: ' + e.message, 'status ng'));
+}
+$id('devices-load').addEventListener('click', loadDevices);
 
 document.getElementById('enable-push').addEventListener('click', () => {
   setText('push-status', '設定中…', '');

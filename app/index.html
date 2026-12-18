@@ -19,7 +19,7 @@
 <body data-state="loading">
   <!-- 初回導線（D-009, D-014）。状態は app.js が body[data-state] に設定する
        safari … Safariで開かれた：ホーム画面への追加を案内するだけ
-       setup  … ホーム画面のアプリで未設定：合言葉 → 通知許可 → 登録 を一続きで
+       setup  … ホーム画面のアプリで未設定：招待コード（作者は合言葉）→ 通知許可 → 登録 を一続きで（D-173）
        ready  … 設定済み：通常の画面 -->
   <section id="onboard-safari" class="card onboard">
     <h2>ホーム画面に追加してから使ってください</h2>
@@ -33,12 +33,27 @@
 
   <section id="onboard-setup" class="card onboard">
     <h2>はじめに：通知の設定</h2>
-    <p>声を掛けるために通知を使います。合言葉を入れて、ボタンを押してください。続けて出る確認で「許可」を選びます。</p>
-    <label for="setup-token">合言葉</label>
-    <input id="setup-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <p>声を掛けるために通知を使います。招待コードを入れて、ボタンを押してください。続けて出る確認で「許可」を選びます。</p>
+    <label for="setup-invite">招待コード</label>
+    <input id="setup-invite" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX">
     <button id="setup-start" type="button" class="cut-btn primary">通知を有効にして始める</button>
     <p id="setup-status" class="status"></p>
+    <details class="more"><summary>作者の側に残るもの・送るもの</summary><div class="note privacy" data-privacy></div></details>
+    <details class="more"><summary>合言葉・自分の送信サーバーで始める</summary>
+      <label for="setup-token" class="note">前の送信サーバーの合言葉（作者用。入れたときは招待コードは要りません）</label>
+      <input id="setup-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" class="field">
+      <label for="setup-url" class="note">自分の送信サーバーの URL（上級者向け。空なら作者の送信サーバー）</label>
+      <input id="setup-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" class="field" placeholder="https://…workers.dev">
+    </details>
   </section>
+
+  <!-- 作者の側に残るもの・送るもの（D-171 ⑪）。初期設定と仕様関連の「詳しく」に写す（app.js） -->
+  <template id="privacy-text">
+    <p><b>作者の側（送信サーバー）に残るもの：</b>この端末の番号（でたらめな文字の並び）、端末の鍵を変換した値（元には戻せません）、通知の宛先（iPhone の通知の窓口の番号）、予約した通知の種類と時刻、週報を作った回数、送った結果の控え（全員で直近50件。種類と成否だけ）。</p>
+    <p><b>残らないもの：</b>予定の名前、日報、記録、タスク、通知の文。通知の文はこの端末の中に置き、届いたときに差し替えて出します。データの正本はこの端末の中です。スプレッドシートへの控えは、自分で送り先を入れたときだけ、自分のスプレッドシートに送ります。</p>
+    <p><b>週報（使える人だけ）：</b>作るときに、その週の日報の中身と記録の数を、送信サーバーを通して Anthropic（Claude を作っている会社）に送ります。送信サーバーには残しません。はじめて作る前に確かめます。</p>
+    <p><b>やめるとき：</b>仕様関連の「通知の設定」→「登録を解除する」で、作者の側の分（端末の番号・宛先・予約）を消します。60日アプリを開かないときも自動で消えます。</p>
+  </template>
 
   <div id="main">
     <!-- ホーム（D-019 / A配置）：見出し行 → 舞台（立ち絵）→ 会話ウィンドウ → 次の予定の帯 → 記録。スクロールしない -->
@@ -448,6 +463,7 @@
     <section id="view-settings" class="view">
       <header class="sub-header"><a href="#home" class="back">‹ ホーム</a><h1><span class="label-en" aria-hidden="true">SETTINGS</span>設定</h1></header>
       <p id="sync-alert" class="status ng sync-alert" role="status" hidden></p>
+      <p id="push-alert" class="status ng sync-alert" role="status" hidden>通知の登録が消えています。仕様関連の「通知の設定」で、招待コードを入れて登録し直してください。</p>
       <!-- キィニチの話し方（距離感。D-082）。3つから1つ。この端末に覚える -->
       <section class="card">
         <h2 id="tone-title">キィニチの話し方</h2>
@@ -496,7 +512,7 @@
           <button id="pref-weekly" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="pref-weekly-label">オン</button>
         </div>
         <p class="note">日曜の夜から、その週の日報でキィニチが短く振り返ります（週次サマリー）。</p>
-        <details class="more"><summary>詳しく</summary><p class="note">週次サマリーか日報の画面を開いたときに作ります。日曜の日報を保存したらその週の分、それまでは先週の分です。日報に自由に書いた日がない週は、決まった一言を出します。作るときに、その週の日報の中身と記録の数、前の週の週報への返事が、送信サーバーに送られます（声掛けの通知の数・予定は送りません）。1週に1回だけ作ります。話し方を変えた週は、1回だけ書き直せます。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">週次サマリーか日報の画面を開いたときに作ります。日曜の日報を保存したらその週の分、それまでは先週の分です。日報に自由に書いた日がない週は、決まった一言を出します。作るときに、その週の日報の中身と記録の数、前の週の週報への返事が、送信サーバーを通して Anthropic（Claude を作っている会社）に送られます（声掛けの通知の数・予定は送りません。送信サーバーには残しません）。招待で登録した端末は、週報を使える人だけで、はじめて作る前に確かめます。1週に1回だけ作ります。話し方を変えた週は、1回だけ書き直せます。</p></details>
       </section>
       <section class="card">
         <h2>キィニチの一言</h2>
@@ -568,6 +584,14 @@
           </div>
         </section>
         <p id="weekly-status" class="status" role="status"></p>
+        <!-- 週報を使う前の同意（D-171 ⑤）。招待で登録した端末で、週報の権限があり、まだ同意していないときだけ -->
+        <div id="weekly-consent" class="weekly-consent" hidden>
+          <p class="note">週報を作るときは、その週の日報の中身と記録の数を、送信サーバーを通して Anthropic（Claude を作っている会社）に送ります。送信サーバーには残しません。</p>
+          <div class="form-actions">
+            <button id="weekly-consent-no" type="button" class="cut-btn quiet">今は作らない</button>
+            <button id="weekly-consent-yes" type="button" class="cut-btn quiet">送って作る</button>
+          </div>
+        </div>
         <!-- 毎日の時刻の見直しの提案（D-159。2026-12-14 の依頼 2・Q7 A）：直近7日で同じ向きに1時間以上ずれた記録が3回以上ある項目だけ。「変える」「このまま」 -->
         <section id="routine-review" class="dialogue dialogue-mini routine-review" aria-label="毎日の時刻の見直し" hidden>
           <div class="nameplate" aria-hidden="true">キィニチ</div>
@@ -605,15 +629,50 @@
           <dt>版</dt><dd id="app-version">-</dd>
         </dl>
       </section>
+      <!-- 通知の設定（D-173）。前の送信サーバー（合言葉）か、招待制の送信サーバー（端末の鍵）か -->
       <section class="card">
-        <h2>通知の再設定</h2>
-        <p class="note">通知が届かなくなったときや、合言葉を変えたときに使います。</p>
-        <label for="app-token" class="note">合言葉</label>
-        <input id="app-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" class="field">
-        <button id="enable-push" type="button" class="cut-btn primary">通知を有効にする</button>
+        <h2>通知の設定</h2>
         <dl>
+          <dt>送信サーバー</dt><dd id="push-server">-</dd>
+          <dt id="push-device-label" hidden>この端末</dt><dd id="push-device" hidden>-</dd>
           <dt>状態</dt><dd id="push-status">未設定</dd>
         </dl>
+        <div id="push-v1">
+          <p class="note">通知が届かなくなったときや、合言葉を変えたときに使います。</p>
+          <label for="app-token" class="note">合言葉</label>
+          <input id="app-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" class="field">
+        </div>
+        <button id="enable-push" type="button" class="cut-btn primary">通知を有効にする</button>
+        <div id="push-registered" class="form-actions" hidden>
+          <button id="push-rotate" type="button" class="cut-btn quiet">鍵を作り直す</button>
+          <button id="push-unregister" type="button" class="cut-btn quiet">登録を解除する</button>
+        </div>
+        <div id="push-join" class="push-join">
+          <p id="push-join-note" class="note">招待制の送信サーバーに移るときは、招待コード（作者は管理者の鍵）を入れて押してください。</p>
+          <label for="push-invite" class="note">招待コード</label>
+          <input id="push-invite" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" class="field" placeholder="XXXX-XXXX-XXXX">
+          <label for="push-url" class="note">自分の送信サーバーの URL（上級者向け。空なら作者の送信サーバー）</label>
+          <input id="push-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" class="field" placeholder="https://…workers.dev">
+          <button id="push-join-go" type="button" class="cut-btn quiet">登録して通知を有効にする</button>
+        </div>
+        <button id="push-switch" type="button" class="cut-btn quiet" hidden>前の送信サーバーに戻す</button>
+        <p id="push-action" class="status" role="status"></p>
+        <details class="more"><summary>作者の側に残るもの・送るもの</summary><div class="note privacy" data-privacy></div></details>
+      </section>
+      <!-- 開発者向け（D-171 ⑧）：招待制の送信サーバーの管理者（owner）の端末だけに出す -->
+      <section id="owner-card" class="card" hidden>
+        <h2>開発者向け：招待と端末</h2>
+        <label for="invite-note" class="note">メモ（あだ名など。任意。作者の側に残ります）</label>
+        <input id="invite-note" type="text" autocomplete="off" maxlength="20" class="field">
+        <div class="form-actions">
+          <button id="invite-make" type="button" class="cut-btn quiet">招待を作る</button>
+          <button id="invite-make-weekly" type="button" class="cut-btn quiet">週報つきで作る</button>
+        </div>
+        <p id="invite-code" class="invite-code" hidden></p>
+        <p id="invite-status" class="status" role="status"></p>
+        <button id="devices-load" type="button" class="cut-btn quiet">端末の一覧を見る</button>
+        <ul id="device-list" class="device-list"></ul>
+        <details class="more"><summary>詳しく</summary><p class="note">招待コードは1回使うと消え、7日で使えなくなります。友人には招待コードだけを渡します（管理者の鍵は渡さない）。週報つきの端末は月5回まで週報を作れます（全員で月40回まで）。端末は30台まで。一覧の「消す」は、その端末の購読と予約を消します（その端末は招待コードで登録し直すまで通知が届きません）。</p></details>
       </section>
       <section class="card">
         <h2>スプレッドシートへの控え</h2>
@@ -636,7 +695,7 @@
         </div>
         <input id="move-file" type="file" accept="application/json,.json" hidden>
         <p id="move-status" class="status" role="status"></p>
-        <details class="more"><summary>詳しく</summary><p class="note">日報・タスク・予定・記録・毎日の時刻・設定・週報・写真の立ち絵を移します。合言葉（通知・スプレッドシート）は移さないので、新しいアプリで入れ直し、「通知を有効にする」を押してください。ファイルはこの端末の中で作り、どこにも送りません。読み込むと、新しいアプリにあったデータは置き換わります。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">日報・タスク・予定・記録・毎日の時刻・設定・週報・写真の立ち絵を移します。合言葉（通知・スプレッドシート）と、招待で登録した端末の鍵は移さないので、新しいアプリで入れ直し（招待で登録した端末は新しい招待コードで登録し）、「通知を有効にする」を押してください。ファイルはこの端末の中で作り、どこにも送りません。読み込むと、新しいアプリにあったデータは置き換わります。</p></details>
       </section>
     </section>
 

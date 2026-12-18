@@ -97,7 +97,7 @@ const Voice = (() => {
   let timer = null;
   function sync(now = new Date()) {
     chain = chain.then(async () => {
-      if (document.body.dataset.state !== 'ready' || !Settings.get('appToken').trim()) return;
+      if (document.body.dataset.state !== 'ready' || !Settings.ready()) return;
       const want = plan(now);
       const have = sent();
       // 先に端末の控えを書く（届いた通知の本文はここから出す）。書けなくても予約は続ける（届けば汎用の一言になる）
@@ -133,7 +133,9 @@ const Voice = (() => {
   window.addEventListener('recordschange', soon);
   window.addEventListener('routinechange', soon);
   window.addEventListener('calendarchange', soon); // 予定を足す・直す・消したら、予定の前の声掛けを付け替える（消した予定の分は取り消す）
-  window.addEventListener('tonechange', soon); // 話し方を変えたら、通知の文をその話し方で選び直す（D-082）
+  window.addEventListener('tonechange', soon);
+  // 送信サーバーか端末が変わった（招待制に移った・戻した・登録し直した。D-173）：前の控えは新しい送信サーバーには無いので、忘れて全部入れ直す
+  window.addEventListener('pushserverchange', () => { chain = chain.then(() => Store.write(DB.notify, {})); sync(); }); // 話し方を変えたら、通知の文をその話し方で選び直す（D-082）
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') soon(); });
   dialogueReady.then(() => sync());
   return { plan, sync };

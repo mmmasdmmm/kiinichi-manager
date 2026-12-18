@@ -1,12 +1,12 @@
 // 引っ越し（D-152）：公開 URL を変えると、iPhone はデータを新しいサイトの分として別に持つため、空から始まる。
 // 古い URL のアプリで「書き出す」→ ファイル（JSON）→ 新しい URL のアプリで「読み込む」で、端末のデータを移す。
 // ・移すもの：この端末に保存しているもの全部（日報・タスク・予定・記録・毎日の時刻・設定・週報・写真の立ち絵）
-// ・移さないもの：合言葉（送信サーバー・スプレッドシート）と、予約した声掛けの控え（新しい端末で通知を有効にし直すと作り直す）
+// ・移さないもの：合言葉（送信サーバー・スプレッドシート）・招待で登録した端末の鍵と、予約した声掛けの控え（新しい端末で通知を有効にし直すと作り直す）
 // ・ファイルはこの端末の中で作り、外には送らない
 const Move = (() => {
   const KIND = 'kiinichi-move';
   const V = 1;
-  const SKIP = new Set(['phase0.appToken', 'db.notify']); // 合言葉・予約の控え
+  const SKIP = new Set(['phase0.appToken', 'db.notify', 'push.device', 'push.server', 'push.v2Url']); // 合言葉・予約の控え・招待で登録した端末の鍵（移った先で登録し直す。D-171 ⑦）
   const $ = (id) => document.getElementById(id);
 
   function status(text, ok = true) {
@@ -81,7 +81,7 @@ const Move = (() => {
   }
   async function unpack(obj) {
     const keep = {}; // この端末で入れた合言葉は残す
-    for (const key of ['phase0.appToken']) { const v = localStorage.getItem(key); if (v !== null) keep[key] = v; }
+    for (const key of ['phase0.appToken', 'push.device', 'push.server', 'push.v2Url']) { const v = localStorage.getItem(key); if (v !== null) keep[key] = v; }
     let syncToken = '';
     try { syncToken = (JSON.parse(localStorage.getItem(DB.sync)) || {}).token || ''; } catch (_) {}
     const portrait = obj.portrait ? dataUrlToBlob(obj.portrait) : null; // 先に形を確かめる（壊れていたら何も変えない）

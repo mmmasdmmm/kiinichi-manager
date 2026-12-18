@@ -104,6 +104,11 @@ const Timer = (() => {
       return Settings.api('/api/cancel', { method: 'POST', body: { key: NOTIFY_KEY } }).then(() => setCancelPending(false));
     }).catch(() => {}); // 届かなかったら「取り消し待ち」のまま残す
   }
+  // 送信サーバーが変わったら（D-173）、動いているタイマーの終わりの通知を新しい送信サーバーに入れ直す
+  window.addEventListener('pushserverchange', () => {
+    const state = load();
+    if (state.running && state.running.endAt > Date.now()) reserve(state.running);
+  });
   function retryCancel() {
     const state = load();
     if (state.cancelPending && !state.running) sendCancel();

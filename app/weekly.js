@@ -268,10 +268,12 @@ const Weekly = (() => {
     const body = {
       v: V, week: week.key, tone, level, input: input(week, { tone, level }), days: knownDays(week, reports, Records.all()),
       asideAllowed: !(prev && prev.parts && prev.parts.aside), redo,
-      // 古い送信サーバー（貼り替える前）のために、前の形の文と返事も送る
-      summary: legacySummary(week),
-      previous: prev && prev.reply && prev.reply.text ? { comment: String((prev.parts && prev.parts.headline) || prev.text || '').slice(0, 600), reply: prev.reply.text.slice(0, REPLY_MAX) } : undefined,
     };
+    // 古い送信サーバー（貼り替える前の v1）のために、前の形の文と返事も送る。招待制の送信サーバー（v2）は使わないので送らない（D-173）
+    if (Settings.server() === 'v1') {
+      body.summary = legacySummary(week);
+      body.previous = prev && prev.reply && prev.reply.text ? { comment: String((prev.parts && prev.parts.headline) || prev.text || '').slice(0, 600), reply: prev.reply.text.slice(0, REPLY_MAX) } : undefined;
+    }
     $('weekly-status').className = 'status';
     $('weekly-status').textContent = `${week.label}のふりかえりを書いてもらっています…`;
     return Settings.api('/api/weekly', { method: 'POST', body }).then((r) => {
@@ -307,7 +309,7 @@ const Weekly = (() => {
     const on = Prefs.get('weekly');
     const reports = Report.load();
     const level = levelOf(week.days, reports);
-    const token = Boolean(Settings.get('appToken').trim());
+    const allow = Settings.weekly(); // ok / consent（使う前の同意がまだ）/ none（鍵がない・週報の権限がない。D-171 ⑤）
     $('summary-review-title').textContent = `${week.label}のふりかえり（${span(week.days)}）`;
     // 相談先の案内（D-150）：その週の日報に重い言葉があれば、AI の結果に関係なく出す
     $('weekly-safety').hidden = !week.days.some((d) => HEAVY.test(freeText(reports[dateStr(d)])));
@@ -325,19 +327,27 @@ const Weekly = (() => {
       $('weekly-basis').hidden = false;
       $('weekly-basis').textContent = `${week.label}の日報 ${n} 日分と記録から書いています`; // CR-G05（AI の名前は出さない。D-169）
       // 話し方を変えた週は、今の話し方で1回だけ書き直せる（W-6）
-      $('weekly-redo').hidden = !(saved.parts && saved.tone && saved.tone !== currentTone() && !saved.redone && token);
+      $('weekly-redo').hidden = !(saved.parts && saved.tone && saved.tone !== currentTone() && !saved.redone && allow === 'ok');
       renderReply(week.key, saved.reply);
     } else if (showFixed) {
       showLine(level === 'none' ? 'weekly_empty.none' : 'weekly_empty.failed'); // 決まった一言（spec §5）
       $('weekly-basis').hidden = true;
       renderReply(week.key, null, false);
     }
-    if (!on || saved || level === 'none' || !token) return;
+    $('weekly-consent').hidden = !(on && !saved && level !== 'none' && allow === 'consent' && !declined);
+    if (!on || saved || level === 'none' || allow !== 'ok') return;
     const key = `${week.key}|${currentTone()}`;
     if (tried.has(key)) return;
     tried.add(key);
     request(week, level);
   }
+
+  // 使う前の同意（D-171 ⑤）。「今は作らない」はこの画面を開いている間だけ（次に開いたときにまた聞く）
+  let declined = false;
+  $('weekly-consent-yes').addEventListener('click', () => { Settings.consentWeekly(); render(); });
+  $('weekly-consent-no').addEventListener('click', () => { declined = true; render(); });
+  window.addEventListener('pushserverchange', () => render());
+  window.addEventListener('pushrolechange', () => render());
 
   render(); // 起動時（report.js の最初の描画はこのファイルより前に走るため、ここで入口のチップと、まだなら作る）
 
