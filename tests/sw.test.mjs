@@ -6,7 +6,24 @@ import vm from 'node:vm';
 
 const SCOPE = 'https://mmmasdmmm.github.io/x/app/';
 
-function loadSw({ windows = [], fetchImpl = () => {}, cachesImpl = {}, timers = {} } = {}) {
+// IndexedDB の偽物（sw.js が使う「開く → 読むだけ」の範囲）。notices に控え（キー → 中身）を入れておく。broken なら開けない
+function fakeIndexedDB(notices = {}, broken = false) {
+  const later = (req, fn) => setTimeout(() => { try { req.result = fn(); req.onsuccess && req.onsuccess(); } catch (e) { req.error = e; req.onerror && req.onerror(); } }, 0);
+  return {
+    open() {
+      const req = {};
+      if (broken) { setTimeout(() => { req.error = new Error('broken'); req.onerror && req.onerror(); }, 0); return req; }
+      later(req, () => ({
+        objectStoreNames: { contains: () => true },
+        transaction: () => ({ objectStore: () => ({ get: (key) => { const r = {}; later(r, () => notices[key]); return r; } }) }),
+        close() {},
+      }));
+      return req;
+    },
+  };
+}
+
+function loadSw({ windows = [], fetchImpl = () => {}, cachesImpl = {}, timers = {}, notices = {}, idbBroken = false } = {}) {
   const handlers = {};
   const shown = [];
   const opened = [];
@@ -21,7 +38,9 @@ function loadSw({ windows = [], fetchImpl = () => {}, cachesImpl = {}, timers = 
     skipWaiting: () => {},
     addEventListener: (type, fn) => { handlers[type] = fn; },
   };
-  vm.runInNewContext(readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8'), { self, caches: cachesImpl, fetch: fetchImpl, URL, Request, setTimeout: timers.setTimeout || setTimeout, clearTimeout });
+  const ctx = vm.createContext({ self, caches: cachesImpl, fetch: fetchImpl, URL, Request, setTimeout: timers.setTimeout || setTimeout, clearTimeout, indexedDB: fakeIndexedDB(notices, idbBroken), Math });
+  ctx.importScripts = (...files) => { for (const f of files) vm.runInContext(readFileSync(new URL('../app/' + f, import.meta.url), 'utf8'), ctx); };
+  vm.runInContext(readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8'), ctx);
   return { handlers, shown, opened };
 }
 
@@ -184,4 +203,47 @@ test('通知の種類（tag）：届いた種類を使い、なければ共通�
   await fire(handlers.push, { data: { json: () => ({ title: 't', body: 'b', tag: 'timer' }) } });
   await fire(handlers.push, { data: { json: () => ({ title: 't', body: 'b' }) } });
   assert.deepEqual(shown.map((x) => x.opts.tag), ['timer', 'kiinichi']);
+});
+
+// ---------- 通知の本文の控え（D-171 ④⑩） ----------
+const pushOf = (payload) => ({ data: { json: () => payload, text: () => JSON.stringify(payload) } });
+const FALLBACK = ['時間だ。開いて確かめてくれ。', '知らせることがある。アプリを開いてくれ。', 'そろそろだ。中を見ておいてくれ。'];
+
+test('キー（k）つきの通知は、端末の控えの題名・本文・開く先で出す（送信サーバーの汎用の一言は使わない）', async () => {
+  const saved = { at: 1, title: 'キィニチ', body: '「歯医者」まであと10分だ。', url: SCOPE + 'index.html?source=webpush&trigger=event_before.default&line=0&title=%E6%AD%AF%E5%8C%BB%E8%80%85' };
+  const { handlers, shown } = loadSw({ notices: { 'event:2026-11-09:abc': saved } });
+  await fire(handlers.push, pushOf({ title: 'キィニチ', body: FALLBACK[0], url: SCOPE + 'index.html?source=webpush&k=event%3A2026-11-09%3Aabc', tag: 'event' }));
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].title, 'キィニチ');
+  assert.equal(shown[0].opts.body, '「歯医者」まであと10分だ。');
+  assert.equal(shown[0].opts.data.url, saved.url);
+  assert.equal(shown[0].opts.tag, 'event');
+});
+
+test('控えがなければ、固定の3つの一言のどれかで必ず出す（開く先はキーだけの URL）', async () => {
+  for (const idbBroken of [false, true]) {
+    const { handlers, shown } = loadSw({ idbBroken });
+    const url = SCOPE + 'index.html?source=webpush&k=meal%3A2026-11-09%3Alunch';
+    await fire(handlers.push, pushOf({ title: 'キィニチ', body: 'x', url, tag: 'meal' }));
+    assert.equal(shown.length, 1, String(idbBroken));
+    assert.ok(FALLBACK.includes(shown[0].opts.body), shown[0].opts.body);
+    assert.equal(shown[0].opts.data.url, url);
+  }
+});
+
+test('控えのキーが見つからない一言は、3つからランダムに選ぶ', async () => {
+  const seen = new Set();
+  for (let i = 0; i < 60 && seen.size < 3; i++) {
+    const { handlers, shown } = loadSw();
+    await fire(handlers.push, pushOf({ title: 'キィニチ', body: 'x', url: SCOPE + 'index.html?source=webpush&k=timer' }));
+    seen.add(shown[0].opts.body);
+  }
+  assert.deepEqual([...seen].sort(), [...FALLBACK].sort());
+});
+
+test('控えの開く先がアプリの外なら、アプリのホームを開く（D-075 のまま）', async () => {
+  const { handlers, shown } = loadSw({ notices: { timer: { at: 1, title: 'キィニチ', body: '時間だ。', url: 'https://evil.example/' } } });
+  await fire(handlers.push, pushOf({ title: 'キィニチ', body: 'x', url: SCOPE + 'index.html?source=webpush&k=timer' }));
+  assert.equal(shown[0].opts.body, '時間だ。');
+  assert.equal(shown[0].opts.data.url, SCOPE + 'index.html?source=webpush');
 });

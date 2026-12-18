@@ -2379,9 +2379,12 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(body["key"], "timer")
         self.assertEqual(body["at"], self.timer_state(page)["running"]["endAt"])
         self.assertIs(body["notBefore"], True)  # 終わる前には届けない
-        self.assertEqual(body["title"], "キィニチ")
-        self.assertEqual(body["body"], "時間だ。……よくやった。手を止めろ。")
-        self.assertTrue(body["url"].endswith("/index.html?source=webpush&trigger=timer_done.work&line=0&h=%s#timer" % page.evaluate("lineHash('時間だ。……よくやった。手を止めろ。')")), body["url"])
+        self.assert_wire_only(body)  # 本文と開く先は送らない（D-171 ④）
+        local = self.notice(page, "timer")
+        self.assertEqual(local["at"], body["at"])
+        self.assertEqual(local["title"], "キィニチ")
+        self.assertEqual(local["body"], "時間だ。……よくやった。手を止めろ。")
+        self.assertTrue(local["url"].endswith("/index.html?source=webpush&trigger=timer_done.work&line=0&h=%s#timer" % page.evaluate("lineHash('時間だ。……よくやった。手を止めろ。')")), local["url"])
         page.wait_for_selector("#timer-notify.ok", timeout=3_000)
         self.assertIn("通知で知らせます", page.text_content("#timer-notify"))
         page.click("#timer-stop")
@@ -4509,25 +4512,55 @@ class PwaTest(unittest.TestCase):
     def voice_keys(self, calls, path="schedule"):
         return sorted(b["key"] for p, b in calls if p == path)
 
+    NOTICE_FALLBACK = ["時間だ。開いて確かめてくれ。", "知らせることがある。アプリを開いてくれ。", "そろそろだ。中を見ておいてくれ。"]
+
+    def notice(self, page, key):
+        """端末の通知の控え（IndexedDB。D-171 ④）。なければ None"""
+        return page.evaluate("(k) => Notice.get(k)", key)
+
+    def assert_wire_only(self, sent):
+        """送信サーバーに渡したのは、キーと時刻と汎用の一言・キーだけの URL（D-171 ④）"""
+        from urllib.parse import quote
+        self.assertEqual(set(sent) - {"notBefore"}, {"key", "at", "title", "body", "url"})
+        self.assertEqual(sent["title"], "キィニチ")
+        self.assertIn(sent["body"], self.NOTICE_FALLBACK)
+        self.assertTrue(sent["url"].endswith("/index.html?source=webpush&k=" + quote(sent["key"], safe="")), sent["url"])
+
     def test_voice_plan_for_the_rest_of_today(self):
         page, calls = self.voice_page(10, 0)
         self.wait_calls(page, calls, 4)
         sched = {b["key"]: b for p, b in calls if p == "schedule"}
         self.assertEqual(sorted(sched), ["meal:2026-11-09:dinner", "meal:2026-11-09:lunch", "night:2026-11-09", "sleep:2026-11-09"])  # 朝食は過ぎた
+        for b in sched.values():
+            self.assert_wire_only(b)  # 本文・題名・開く先は送らない（D-171 ④）
+        local = {k: self.notice(page, k) for k in sched}  # 本文・題名・開く先は端末の控えに
         self.assertEqual(sched["meal:2026-11-09:lunch"]["at"], self.at_ms(9, 12, 30))
-        self.assertEqual(sched["meal:2026-11-09:lunch"]["body"], "そろそろ飯の時間、過ぎてるぞ。食べたら開いて押しておけ。")
-        self.assertIn("trigger=midday_check.meal_overdue&line=0", sched["meal:2026-11-09:lunch"]["url"])
+        self.assertEqual(local["meal:2026-11-09:lunch"]["at"], self.at_ms(9, 12, 30))
+        self.assertEqual(local["meal:2026-11-09:lunch"]["body"], "そろそろ飯の時間、過ぎてるぞ。食べたら開いて押しておけ。")
+        self.assertIn("trigger=midday_check.meal_overdue&line=0", local["meal:2026-11-09:lunch"]["url"])
         self.assertEqual(sched["meal:2026-11-09:dinner"]["at"], self.at_ms(9, 20, 0))
         self.assertEqual(sched["night:2026-11-09"]["at"], self.at_ms(9, 22, 30))
-        self.assertEqual(sched["night:2026-11-09"]["body"], "結構残ってるな。今日はここまでにするかどうかは、自分で決めろ。")  # 夕食・入浴・歯磨きの3つ
+        self.assertEqual(local["night:2026-11-09"]["body"], "結構残ってるな。今日はここまでにするかどうかは、自分で決めろ。")  # 夕食・入浴・歯磨きの3つ
         self.assertEqual(sched["sleep:2026-11-09"]["at"], self.at_ms(9, 23, 30))
-        self.assertEqual(sched["sleep:2026-11-09"]["title"], "キィニチ｜押すと就寝を記録")  # D-099
-        self.assertIn("&record=sleep&day=2026-11-09", sched["sleep:2026-11-09"]["url"])
-        self.assertEqual(sched["night:2026-11-09"]["title"], "キィニチ")  # 夜の残りの声掛けは開くだけ
+        self.assertEqual(local["sleep:2026-11-09"]["title"], "キィニチ｜押すと就寝を記録")  # D-099
+        self.assertIn("&record=sleep&day=2026-11-09", local["sleep:2026-11-09"]["url"])
+        self.assertEqual(local["night:2026-11-09"]["title"], "キィニチ")  # 夜の残りの声掛けは開くだけ
         page.reload()  # 変わっていなければ送り直さない
         page.wait_for_function("dialogue !== null")
         page.wait_for_timeout(1200)
         self.assertEqual(len(calls), 4)
+        # 前の版で本文ごと予約したもの（控えに w がない）は、キーと時刻だけの形で送り直して置き換える（D-171 ④）
+        page.evaluate("localStorage.setItem('db.notify', JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem('db.notify'))).map(([k, v]) => [k, { at: v.at, body: v.body }]))))")
+        page.evaluate("Voice.sync()")
+        self.wait_calls(page, calls, 8)
+        self.assertEqual(self.voice_keys(calls[4:]), sorted(sched))
+        for p_, b in calls[4:]:
+            self.assert_wire_only(b)
+        # 控えが見つからず汎用の一言で届いた通知（キーだけの URL）から開くと、ホームを開いて URL からキーを外す
+        page.goto(self.base + "index.html?mode=standalone&source=webpush&k=meal%3A2026-11-09%3Alunch")
+        page.wait_for_function("dialogue !== null")
+        self.assertNotIn("k=", page.url)
+        self.assertNotIn("source=webpush", page.url)
 
     def test_call_modes_per_item(self):
         """毎日の時刻の項目ごとの声掛け（D-098）：ちょうど／30分後／なし。はじめは今までと同じ（食事は30分後・就寝はちょうど）。
@@ -4615,7 +4648,7 @@ class PwaTest(unittest.TestCase):
         self.wait_calls(page, calls, 5)
         self.assertEqual(calls[4][1]["key"], "break:2026-11-09")
         self.assertAlmostEqual(calls[4][1]["at"], self.at_ms(9, 11, 30), delta=5000)
-        self.assertEqual(calls[4][1]["body"], "休憩、挟んだほうがいいんじゃないか。取ったら開いて押しておけ。")
+        self.assertEqual(self.notice(page, "break:2026-11-09")["body"], "休憩、挟んだほうがいいんじゃないか。取ったら開いて押しておけ。")
         page.click("#records-more")
         page.click("#records-list .sheet-row[data-record=lunch] button:text-is('記録')")  # 昼食を記録 → 取り消す
         page.click("#records-list .sheet-row[data-record=dinner] button:text-is('今日はなし')")  # 夕食はなし → 取り消す・夜の数が減る
@@ -4625,7 +4658,7 @@ class PwaTest(unittest.TestCase):
         later = calls[5:]
         self.assertEqual(self.voice_keys(later, "cancel"), ["meal:2026-11-09:dinner", "meal:2026-11-09:lunch"])
         sched = {b["key"]: b for p, b in later if p == "schedule"}
-        self.assertEqual(sched["night:2026-11-09"]["body"], "あと少し残ってるが、無理にやらなくてもいい。")  # 入浴・歯磨きの2つ
+        self.assertEqual(self.notice(page, "night:2026-11-09")["body"], "あと少し残ってるが、無理にやらなくてもいい。")  # 入浴・歯磨きの2つ
         self.assertAlmostEqual(sched["break:2026-11-09"]["at"], self.at_ms(9, 11, 30), delta=5000)  # 休憩を記録した 10:00 から90分
         # 声掛けをオフ → 全部取り消す
         page.click("#records-sheet-close")
@@ -5194,10 +5227,17 @@ class PwaTest(unittest.TestCase):
         ev = list(sched.values())[0]
         self.assertTrue(ev["key"].startswith("event:2026-11-09:"))
         self.assertEqual(ev["at"], self.ms(9, 17, 20))
-        self.assertIn("歯医者", ev["body"])  # 文はテスト用のセリフ集（固定）から
+        # 送信サーバーには予定の名前もメモも送らない。キーにも名前は入れない（予定の id だけから作る。D-171 ④）
+        self.assert_wire_only(ev)
+        self.assertNotIn("歯医者", json.dumps(ev, ensure_ascii=False))
+        self.assertNotIn("%E6%AD%AF", json.dumps(ev))
         self.assertNotIn("保険証", json.dumps(ev, ensure_ascii=False))
-        self.assertIn("trigger=event_before.default", ev["url"])
-        self.assertIn("title=%E6%AD%AF%E5%8C%BB%E8%80%85", ev["url"])
+        self.assertEqual(ev["key"], "event:2026-11-09:" + page.evaluate("(() => { let h = 0; for (const c of 'a') h = (h * 31 + c.charCodeAt(0)) >>> 0; return h.toString(36); })()"))
+        local = self.notice(page, ev["key"])  # 名前入りの文と開く先は端末の控えにだけある
+        self.assertIn("歯医者", local["body"])  # 文はテスト用のセリフ集（固定）から
+        self.assertNotIn("保険証", json.dumps(local, ensure_ascii=False))
+        self.assertIn("trigger=event_before.default", local["url"])
+        self.assertIn("title=%E6%AD%AF%E5%8C%BB%E8%80%85", local["url"])
         # 予定を消すと、その声掛けを取り消す
         page.evaluate("Calendar.remove('a')")
         page.clock.run_for(3000)

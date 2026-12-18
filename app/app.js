@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v56';
+const APP_VERSION = 'phase3-v57';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -304,13 +304,14 @@ function openToRecord(params, now = new Date()) {
 // 残したままだと、再読み込みのたびに同じ通知のセリフと金の上辺が出直す（D-033）
 function clearOpenParams() {
   const params = new URLSearchParams(location.search);
-  if (!params.has('trigger') && !params.has('line') && !params.has('title') && !params.has('record') && params.get('source') !== 'webpush') return;
+  if (!params.has('trigger') && !params.has('line') && !params.has('title') && !params.has('record') && !params.has('k') && params.get('source') !== 'webpush') return;
   params.delete('record'); // 残すと、開き直すたびに記録し直してしまう（D-099）
   params.delete('day');
   params.delete('trigger');
   params.delete('line');
   params.delete('h');
   params.delete('title');
+  params.delete('k'); // 通知の控えのキー（D-171 ④。控えが見つからず汎用の一言で届いたとき）
   if (params.get('source') === 'webpush') params.delete('source');
   const query = params.toString();
   history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash);

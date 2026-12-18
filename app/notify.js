@@ -5,9 +5,11 @@
 //     セリフ：食事の30分後 midday_check.meal_overdue、就寝ちょうど before_sleep.default、ほかは call_on_time.<項目>・call_late.<項目>（文がなければ送らない）
 //   休憩   break:<日付>                 仕事開始（または最後の休憩）から90分後。仕事終わりの予定より前だけ
 //   夜     night:<日付>                 就寝の1時間前。夕食・入浴・歯磨きの残りの数でセリフを変える。残りがなければ送らない
-//   予定   event:<日付>:<印>            時刻のある予定の10分前（D-054・D-167）。予定の名前を本文に差し込む（メモは送らない）
+//   予定   event:<日付>:<印>            時刻のある予定の10分前（D-054・D-167）。予定の名前を本文に差し込む（メモは入れない）
+// 本文・題名・押したときの URL は端末の控え（notice.js の Notice。IndexedDB）にだけ置き、送信サーバーにはキーと時刻と汎用の一言だけを渡す（D-171 ④）。
+// 予定の印は予定の id だけから作る（名前・時刻は混ぜない。キーから予定が分からないように）
 // 通知の種類（tag）はキーの最初の「:」より前（worker.js）。同じ種類は新しい通知で置き換わる。
-// app.js（Records・plannedMinutes・repairPush）、routine.js、dialogue.js、settings.js の後に読み込む。
+// app.js（Records・plannedMinutes・repairPush）、routine.js、dialogue.js、settings.js、notice.js の後に読み込む。
 
 const Voice = (() => {
   const LATE_AFTER = 30;   // 分。「30分後」の声掛け（D-098）
@@ -42,10 +44,10 @@ const Voice = (() => {
     const title = record ? `キィニチ｜押すと${record.label}を記録` : 'キィニチ';
     return [key, { at, title, body: kinichOnly(fillLine(line.text, vars || {})), url }]; // 通知にはアハウを入れない（D-085）
   }
-  // 予定の印（キーに使える文字だけ。id がなければ名前と時刻から）
+  // 予定の印（キーに使える文字だけ）。予定の id（作ったときの乱数）だけから作り、名前や時刻は混ぜない（D-171 ④）
   function mark(ev) {
     let h = 0;
-    for (const c of `${ev.id}|${ev.title}|${ev.start}`) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    for (const c of String(ev.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     return h.toString(36);
   }
 
@@ -87,7 +89,9 @@ const Voice = (() => {
   }
 
   // ---------- 送信サーバーとのすり合わせ ----------
-  // db.notify = { 予約したキー: { at, body } }。届かなかった呼び出しは、次にすり合わせるときにやり直す
+  // db.notify = { 予約したキー: { at, body, w } }。届かなかった呼び出しは、次にすり合わせるときにやり直す。
+  // w は送信サーバーに渡した形の版（1＝キーと時刻と汎用の一言だけ。D-171 ④）。w のない控えは本文ごと送った前の形なので、送り直して置き換える
+  const WIRE = 1;
   function sent() { const s = Store.read(DB.notify, {}); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; }
   let chain = Promise.resolve();
   let timer = null;
@@ -96,12 +100,14 @@ const Voice = (() => {
       if (document.body.dataset.state !== 'ready' || !Settings.get('appToken').trim()) return;
       const want = plan(now);
       const have = sent();
+      // 先に端末の控えを書く（届いた通知の本文はここから出す）。書けなくても予約は続ける（届けば汎用の一言になる）
+      await Notice.put(want).catch(() => {});
       let lost = false;
       for (const [key, v] of Object.entries(want)) {
-        if (have[key] && have[key].at === v.at && have[key].body === v.body) continue;
+        if (have[key] && have[key].at === v.at && have[key].body === v.body && have[key].w === WIRE) continue;
         try {
-          const r = await Settings.api('/api/schedule', { method: 'POST', body: { key, ...v } });
-          have[key] = { at: v.at, body: v.body };
+          const r = await Settings.api('/api/schedule', { method: 'POST', body: Notice.wire(key, v, location.href) });
+          have[key] = { at: v.at, body: v.body, w: WIRE };
           Store.write(DB.notify, have);
           if (r.subscribed === false) lost = true;
         } catch (_) { return; } // 通信できない：次の機会にやり直す

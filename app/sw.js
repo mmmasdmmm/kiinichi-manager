@@ -1,6 +1,8 @@
 // Service Worker。オフラインでも画面が開けるよう静的ファイルをキャッシュし、通知の表示とタップを受け持つ。
 // ファイルを更新したら CACHE_VERSION を上げること（古いキャッシュが残るのを防ぐ）。
-const CACHE_VERSION = 'phase3-v56';
+const CACHE_VERSION = 'phase3-v57';
+// 通知の本文の控え（D-171 ④）。プッシュにはキーしか入っていないので、ここで端末の控えを引く
+importScripts('notice.js');
 const ASSETS = [
   './',
   './index.html',
@@ -14,6 +16,7 @@ const ASSETS = [
   './ui.js',
   './app.js',
   './stats.js',
+  './notice.js',
   './notify.js',
   './tasks.js',
   './report.js',
@@ -106,18 +109,27 @@ function appUrl(raw) {
     return u.href.startsWith(self.registration.scope) ? u.href : home;
   } catch (_) { return home; }
 }
+// 届いた通知に URL のキー（k）があれば、端末の控えから本当の題名・本文・開く先を出す（D-171 ④）。
+// 控えがなければ固定の3つの一言からランダム（D-171 ⑩）。キーのない通知（古い形・検証の送信ページ）は届いたまま出す
+async function resolveMessage(msg) {
+  const key = Notice.keyOf(msg.url, self.registration.scope);
+  if (!key) return msg;
+  let saved = null;
+  try { saved = await Notice.get(key); } catch (_) { saved = null; }
+  if (saved && saved.body) return { title: saved.title || msg.title, body: saved.body, url: saved.url };
+  return { title: msg.title, body: Notice.pick(), url: msg.url };
+}
 self.addEventListener('push', (event) => {
   let msg = {};
   try { msg = event.data ? event.data.json() : {}; } catch (_) { msg = { body: event.data && event.data.text() }; }
-  const url = appUrl(msg.url);
-  event.waitUntil(
-    self.registration.showNotification(msg.title || 'キィニチくん', {
-      body: msg.body || '',
+  // iOS は、プッシュを受けて通知を出さないことが続くと購読を切るので、控えが読めなくても必ず出す
+  event.waitUntil(resolveMessage(msg).catch(() => msg).then((shown) =>
+    self.registration.showNotification(shown.title || 'キィニチくん', {
+      body: shown.body || '',
       icon: 'icons/icon-192.png',
       tag: msg.tag || 'kiinichi',
-      data: { url },
-    })
-  );
+      data: { url: appUrl(shown.url) },
+    })));
 });
 
 // 通知タップ：開いている画面があれば前面に出して移動、なければホーム画面のアプリとして開く

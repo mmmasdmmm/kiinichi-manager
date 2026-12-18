@@ -71,12 +71,14 @@ const Timer = (() => {
   }
   function reserve(run) {
     const query = run.line === null ? '' : `&trigger=timer_done.${run.kind}&line=${run.line}&h=${lineHash(run.text)}`; // h は文の印（D-081）
-    const body = {
-      key: NOTIFY_KEY, at: run.endAt, notBefore: true, // 終わる前には届けない
-      title: 'キィニチ', body: kinichOnly(run.text),
+    const entry = {
+      at: run.endAt, title: 'キィニチ', body: kinichOnly(run.text),
       url: new URL('index.html?source=webpush' + query + '#timer', location.href).href,
     };
-    apiChain = apiChain.then(() => Settings.api('/api/schedule', { method: 'POST', body }))
+    // 本文と開く先は端末の控えにだけ置き、送信サーバーにはキーと時刻と汎用の一言だけを渡す（D-171 ④。notice.js）
+    const body = { ...Notice.wire(NOTIFY_KEY, entry, location.href), notBefore: true }; // 終わる前には届けない
+    apiChain = apiChain.then(() => Notice.put({ [NOTIFY_KEY]: entry }).catch(() => {}))
+      .then(() => Settings.api('/api/schedule', { method: 'POST', body }))
       // 購読が切れていたら（予約はできても届かない）、登録し直す（D-033）
       .then((r) => (r.subscribed === false ? repairPush() : true))
       .then((ok) => (ok ? setNotify(run.endAt, 'ok') : setNotify(run.endAt, 'ng', '通知の登録が切れています。設定の「通知を有効にする」を押してください')))
