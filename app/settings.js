@@ -2,7 +2,7 @@
 // 注意：iPhoneでは Safari とホーム画面のアプリで保存場所が別なので、それぞれで入力が必要。
 //
 // 送信サーバーは2つある（D-171 ⑨・D-173）：
-//   v1 … 今の kiinichi-push。合言葉（APP_TOKEN）で呼ぶ。作者だけ。保存キーの名前（phase0.*）は検証のときのまま
+//   v1 … 今の kiinichi-push。合言葉（APP_TOKEN）で呼ぶ。管理者だけ。保存キーの名前（phase0.*）は検証のときのまま
 //   v2 … 複数人で使う kiinichi-push-v2。端末が乱数で作った ID と鍵で呼ぶ（Bearer <ID>.<鍵>）。登録には招待コードが要る
 // どちらを使うかは push.server（'v1' / 'v2'。なければ v1＝前からの人）。v2 の端末の ID と鍵は push.device にだけ置き、引っ越しのファイルには入れない（D-171 ⑦）
 const Settings = (() => {
@@ -24,7 +24,7 @@ const Settings = (() => {
   const trimUrl = (u) => String(u || '').trim().replace(/\/+$/, '');
 
   function server() { return get('server') === 'v2' ? 'v2' : 'v1'; }
-  // 招待制は作者の送信サーバーを全員で使う（自分の送信サーバーの URL を入れる欄はやめた。D-175）
+  // 招待制は管理者の送信サーバーを全員で使う（自分の送信サーバーの URL を入れる欄はやめた。D-175）
   function workerUrl() { return server() === 'v2' ? V2_URL : trimUrl(get('workerUrl')); }
   function device() {
     try {

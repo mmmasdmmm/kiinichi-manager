@@ -342,7 +342,7 @@ const Weekly = (() => {
     request(week, level);
   }
 
-  // 使う前の同意（D-171 ⑤）。「今は作らない」はこの画面を開いている間だけ（次に開いたときにまた聞く）
+  // 使う前の同意（D-171 ⑤）。「作成しない」はこの画面を開いている間だけ（次に開いたときにまた聞く）
   let declined = false;
   $('weekly-consent-yes').addEventListener('click', () => { Settings.consentWeekly(); render(); });
   $('weekly-consent-no').addEventListener('click', () => { declined = true; render(); });

@@ -994,18 +994,18 @@ function explainError(e) {
   return e.message;
 }
 
-// 初回導線：招待コード（作者は合言葉）→ 通知許可 → 登録 → 購読 を1回のボタン操作で行う（iOSは許可ダイアログに利用者の操作が必要。D-173）
+// 初回導線：招待コード（管理者は合言葉）→ 通知許可 → 登録 → 購読 を1回のボタン操作で行う（iOSは許可ダイアログに利用者の操作が必要。D-173）
 document.getElementById('setup-start').addEventListener('click', () => {
   const status = document.getElementById('setup-status');
   const token = document.getElementById('setup-token').value.trim();
   const invite = document.getElementById('setup-invite').value.trim();
   let prepare = null;
-  if (token) { // 前の送信サーバー（作者）
+  if (token) { // 前の送信サーバー（管理者）
     Settings.set('appToken', token);
     Settings.useV1();
   } else if (!(Settings.server() === 'v2' && Settings.device())) { // 登録済みで、許可だけ取り直すときは招待コードは要らない
     if (!invite) {
-      status.textContent = '招待コードを入れてください';
+      status.textContent = '招待コードを入力してください';
       status.className = 'status ng';
       return;
     }
@@ -1038,14 +1038,14 @@ function renderPush() {
   const hasToken = Boolean(Settings.get('appToken').trim());
   setText('push-server', v2 ? '招待制' : '前の送信サーバー（合言葉）');
   $id('push-device-label').hidden = $id('push-device').hidden = !v2;
-  setText('push-device', d ? `${d.id.slice(0, 6)}…（${d.role === 'owner' ? '管理者' : '招待'}${d.weekly ? '・週報あり' : ''}）` : '未登録');
+  setText('push-device', d ? `${d.id.slice(0, 6)}…` : '未登録'); // 種類（招待制・週報）は出さない（D-176）
   $id('push-v1').hidden = v2;
   $id('enable-push').hidden = v2 && !d;
   $id('push-registered').hidden = !(v2 && d);
   $id('push-join').hidden = Boolean(v2 && d);
   $id('push-join-note').textContent = v2
-    ? 'この端末は登録されていません。招待コードを入れて押します。'
-    : '招待制に移るときは、招待コード（作者は管理者の鍵）を入れて押します。';
+    ? 'この端末は登録されていません。招待コードを入力してください。'
+    : '招待制の送信サーバーに移る場合は、招待コードを入力してください（管理者は管理者用の鍵）。';
   const back = v2 ? hasToken : Boolean(d);
   $id('push-switch').hidden = !back;
   $id('push-switch').textContent = v2 ? '前の送信サーバーに戻す' : '招待制の送信サーバーに戻す';
@@ -1062,7 +1062,7 @@ window.addEventListener('pushrolechange', renderPush);
 
 $id('push-join-go').addEventListener('click', () => {
   const invite = $id('push-invite').value.trim();
-  if (!invite) { pushAction('招待コードを入れてください', false); return; }
+  if (!invite) { pushAction('招待コードを入力してください', false); return; }
   pushAction('登録しています…');
   const before = Settings.server();
   enablePush(() => Settings.register(invite))
@@ -1092,7 +1092,7 @@ $id('push-rotate').addEventListener('click', () => {
     .finally(renderPush);
 });
 $id('push-unregister').addEventListener('click', async () => {
-  const ok = await confirmDialog('この端末の登録を解除します。通知が届かなくなり、作者の側にあるこの端末の番号・通知の宛先・予約を消します。この端末の日報や記録は消えません。', '解除する', true);
+  const ok = await confirmDialog('この端末の登録を解除します。通知は届かなくなり、送信サーバー上の端末ID・通知の送信先・予約を削除します。この端末の日報や記録は削除されません。', '解除する', true);
   if (!ok) return;
   pushAction('解除しています…');
   try {
@@ -1113,7 +1113,7 @@ function makeInvite(weekly) {
     .then((r) => {
       $id('invite-code').hidden = false;
       $id('invite-code').textContent = r.code;
-      setText('invite-status', `${weekly ? '週報つきの' : ''}招待コードです。${new Date(r.expiresAt).toLocaleDateString('ja-JP')}まで、1回だけ使えます`, 'status');
+      setText('invite-status', `${weekly ? '週報つきの' : ''}招待コードです（有効期限 ${new Date(r.expiresAt).toLocaleDateString('ja-JP')}、1回のみ使用可）`, 'status');
       $id('invite-note').value = '';
     })
     .catch((e) => setText('invite-status', '失敗: ' + e.message, 'status ng'));

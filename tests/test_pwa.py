@@ -409,11 +409,12 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.get_attribute("body", "data-state"), "ready")
         self.assertEqual(page.text_content("#push-server"), "招待制")
         self.assertIn(p["id"][:6], page.text_content("#push-device"))
+        self.assertNotIn("週報", page.text_content("#push-device"))  # 種類は出さない（D-176）
         self.assertTrue(page.is_visible("#push-unregister") and page.is_visible("#push-rotate"))
         self.assertFalse(page.is_visible("#push-join") or page.is_visible("#app-token") or page.is_visible("#owner-card") or page.is_visible("#push-switch"))
 
     def test_first_launch_setup_with_token_uses_previous_server(self):
-        """作者の初期設定：「合言葉で始める（作者用）」に合言葉 → 前の送信サーバー（今までどおり）"""
+        """作者の初期設定：「合言葉で始める（管理者用）」に合言葉 → 前の送信サーバー（今までどおり）"""
         page, calls = self.setup_page()
         page.click("#onboard-setup details:last-of-type summary")
         page.fill("#setup-token", "tok-xyz")
@@ -4130,7 +4131,7 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_hidden("#weekly-consent"))
         page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev(True))
         page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
-        self.assertIn("AI に送ります", page.text_content("#weekly-consent"))
+        self.assertIn("サーバーへ送信します", page.text_content("#weekly-consent"))
         self.assertNotIn("Anthropic", page.text_content("#weekly-consent"))  # 固有名詞は出さない（D-175）
         self.assertEqual(calls, [])
         page.click("#weekly-consent-no")
@@ -4687,7 +4688,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#push-server"), "前の送信サーバー（合言葉）")
         self.assertTrue(page.is_visible("#push-join") and page.is_visible("#app-token"))
         page.click("#push-join-go")
-        self.assertIn("招待コードを入れて", page.text_content("#push-action"))
+        self.assertIn("招待コードを入力して", page.text_content("#push-action"))
         page.fill("#push-invite", "admin-token-of-author")
         page.click("#push-join-go")
         page.wait_for_function("document.getElementById('push-action').textContent.includes('有効にしました')", timeout=5_000)
@@ -4738,7 +4739,7 @@ class PwaTest(unittest.TestCase):
         page.wait_for_function("dialogue !== null")
         page.wait_for_function("localStorage.getItem('push.device') === null", timeout=5_000)
         page.wait_for_selector("#push-alert", state="visible", timeout=3_000)
-        self.assertIn("招待コードを入れて登録し直して", page.text_content("#push-alert"))
+        self.assertIn("招待コードを入力して登録し直して", page.text_content("#push-alert"))
         self.assertEqual(page.get_attribute("body", "data-state"), "ready")  # アプリはそのまま使える
 
     def test_owner_makes_invites_and_manages_devices(self):
@@ -5683,7 +5684,7 @@ class PwaTest(unittest.TestCase):
         page.set_viewport_size({"width": 393, "height": 852})
         self.assertTrue(all(h <= line * 2 + 2 for h in page.eval_on_selector_all("#view-settings .card > p.note", "els => els.map(e => e.getBoundingClientRect().height)")))  # 2行以内
         page.evaluate("location.hash = '#system'")
-        self.assertIn("アプリを消すと記録は戻せません", page.text_content("#view-system"))
+        self.assertIn("アプリを削除すると、記録は復元できません", page.text_content("#view-system"))
 
     # ---------- 毎日の時刻をその日だけ変える（D-060 ⑭） ----------
     def routine_row(self, page, date, title):
