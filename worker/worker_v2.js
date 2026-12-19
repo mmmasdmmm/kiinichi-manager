@@ -18,6 +18,7 @@ const DEFAULT_ORIGIN = 'https://mmmasdmmm.github.io';
 const VAPID_SUBJECT = 'https://mmmasdmmm.github.io/';
 const CLAUDE_MODEL = 'claude-opus-5-5';
 const DAY = 24 * 3600 * 1000;
+const CODE_VERSION = 'D-181'; // 貼ったコードが新しいかを、トップの表示で確かめるため
 const MAX_DEVICES = 30; // 登録できる端末の数（D-171 ⑥）
 const MAX_QUEUE = 50; // 1端末あたりの予約
 const MAX_DELAY_SEC = 3 * 24 * 3600; // 予約は3日先まで
@@ -111,6 +112,14 @@ async function register(env, p, now) {
   if (await sql(env, 'SELECT 1 AS x FROM devices WHERE id = ?', id).first()) return [409, { error: 'この端末 ID はもう登録されています', code: 'exists' }];
   let role = 'owner', weekly = 1, note = '管理者の鍵で登録';
   if (!isAdmin(env, invite)) {
+    // 招待コード（12文字）より長いものは管理者用の鍵として入れたもの。何が違うのかを答える（D-181）。鍵そのものは返さない
+    if (normalizeInvite(invite).length > 12) {
+      const key = adminKey(env.ADMIN_TOKEN);
+      if (!key) return [403, { error: '送信サーバーに管理者用の鍵（ADMIN_TOKEN）が設定されていません', code: 'no_admin' }];
+      const typed = adminKey(invite);
+      const odd = /[^\x21-\x7e]/.test(typed) ? '。入力に全角の文字か見えない文字が含まれています' : '';
+      return [403, { error: `管理者用の鍵が一致しません（入力 ${[...typed].length} 文字・送信サーバー ${[...key].length} 文字。前後の空白と引用符は数えていません${odd}）`, code: 'bad_admin' }];
+    }
     const { n } = await sql(env, 'SELECT COUNT(*) AS n FROM devices').first();
     if (n >= MAX_DEVICES) return [403, { error: `登録できる端末の数（${MAX_DEVICES}台）に達しています。招待してくれた人に知らせてください`, code: 'full' }];
     const hash = await sha256(normalizeInvite(invite));
@@ -439,7 +448,8 @@ async function handle(request, env) {
   const reply = ([status, body]) => json(body, status, h);
 
   if (pathname === '/' && method === 'GET') {
-    return new Response('kiinichi push worker v2: OK', { headers: { ...h, 'Content-Type': 'text/plain; charset=utf-8' } });
+    const admin = adminKey(env.ADMIN_TOKEN) ? '設定済み' : '未設定';
+    return new Response(`kiinichi push worker v2: OK\n版: ${CODE_VERSION}\n管理者用の鍵（ADMIN_TOKEN）: ${admin}`, { headers: { ...h, 'Content-Type': 'text/plain; charset=utf-8' } });
   }
   if (pathname === '/api/vapid-public-key' && method === 'GET') {
     return json({ publicKey: (await getVapid(env)).publicKey, v: 2 }, 200, h);

@@ -149,7 +149,7 @@ Claude API は**利用料がかかる**（Cloudflare ではなく Anthropic へ�
 
 ### 10-2. 動いているか確かめる（PC のブラウザでよい）
 
-1. `https://kiinichi-push-v2.<サブドメイン>.workers.dev/` を開き、`kiinichi push worker v2: OK` と出る（`D1 バインディング DB が未設定です` と出たら手順4をやり直す）
+1. `https://kiinichi-push-v2.<サブドメイン>.workers.dev/` を開き、`kiinichi push worker v2: OK` と出る（`D1 バインディング DB が未設定です` と出たら手順4をやり直す）。その下の `版:` が `worker_v2.js` の `CODE_VERSION` と同じで、`管理者用の鍵（ADMIN_TOKEN）: 設定済み` と出る（`未設定` なら手順5をやり直す。D-181）
 2. 末尾に `/api/vapid-public-key` を付けて開き、`{"publicKey":"…","v":2}` と出る（`v":2` がなければ、貼ったのが `worker.js` のほう）
 3. 末尾に `/api/status` を付けて開き、`端末の鍵がありません` と出る（鍵なしでは何も見えない）
 

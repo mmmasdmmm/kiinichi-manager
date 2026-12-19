@@ -121,12 +121,22 @@ test('管理者の鍵（D-179）：前後の空白・引用符、大文字と小
   }
   const bad = await s.post('/api/register', null, { invite: 'admin-token-very-long-012345678', ...newDevice() });
   assert.equal(bad.status, 403);
-  assert.equal(bad.data.code, 'bad_invite');
+  assert.equal(bad.data.code, 'bad_admin');
+  assert.match(bad.data.error, /管理者用の鍵が一致しません（入力 31 文字・送信サーバー 32 文字/);
+  assert.ok(!bad.data.error.includes('admin-token'), '鍵そのものは返さない');
+  const wide = await s.post('/api/register', null, { invite: 'ａdmin-token-very-long-0123456789', ...newDevice() });
+  assert.match(wide.data.error, /全角の文字か見えない文字/);
+  // 招待コードの長さ（12文字）なら、今までどおり招待コードの誤り
+  assert.equal((await s.post('/api/register', null, { invite: 'ZZZZ-ZZZZ-ZZZZ', ...newDevice() })).data.code, 'bad_invite');
+  assert.match(await (await worker.fetch(new Request('https://x.workers.dev/'), s.env)).text(), /^kiinichi push worker v2: OK\n版: D-\d+\n管理者用の鍵（ADMIN_TOKEN）: 設定済み$/);
   assert.equal((await s.call('/api/admin/devices', { token: 'ADMIN-TOKEN-VERY-LONG-0123456789' })).status, 200);
   assert.equal(_internal.adminKey(''), '');
   // 鍵が設定されていなければ、空の入力でも管理者にならない
   const none = setup({ ADMIN_TOKEN: '' });
   assert.equal((await none.post('/api/register', null, { invite: "''", ...newDevice() })).status, 403);
+  const unset = await none.post('/api/register', null, { invite: 'admin-token-very-long-0123456789', ...newDevice() });
+  assert.equal(unset.data.code, 'no_admin');
+  assert.match(await (await worker.fetch(new Request('https://x.workers.dev/'), none.env)).text(), /管理者用の鍵（ADMIN_TOKEN）: 未設定$/);
 });
 
 test('端末は30台まで。31台目は招待コードがあっても断り、コードは使われずに残る', async () => {
