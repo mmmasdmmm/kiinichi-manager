@@ -18,7 +18,7 @@ const DEFAULT_ORIGIN = 'https://mmmasdmmm.github.io';
 const VAPID_SUBJECT = 'https://mmmasdmmm.github.io/';
 const CLAUDE_MODEL = 'claude-opus-5-5';
 const DAY = 24 * 3600 * 1000;
-const CODE_VERSION = 'D-181'; // 貼ったコードが新しいかを、トップの表示で確かめるため
+const CODE_VERSION = 'D-182'; // 貼ったコードが新しいかを、トップの表示で確かめるため
 const MAX_DEVICES = 30; // 登録できる端末の数（D-171 ⑥）
 const MAX_QUEUE = 50; // 1端末あたりの予約
 const MAX_DELAY_SEC = 3 * 24 * 3600; // 予約は3日先まで
@@ -77,12 +77,14 @@ function newInvite() {
   return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
 }
 // 打ち間違えを許す：小文字・ハイフンや空白の有無は問わない
-const normalizeInvite = (code) => String(code).toUpperCase().replace(/[^A-Z0-9]/g, '');
+// 全角の英数字は半角にそろえる（日本語の入力のまま打っても通るように。D-182）
+const normalizeInvite = (code) => String(code).normalize('NFKC').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 // ---------- 認証 ----------
 // 管理者の鍵の比べ方（D-179）：前後の空白・引用符を除き、大文字と小文字を区別しない。
 // iPhone で打つと先頭や全体が大文字になり、ブラウザのコンソールから写すと ' が付くため。鍵は32文字以上なので、強さはほぼ変わらない
-const adminKey = (s) => String(s || '').trim().replace(/^["'\u2018\u2019\u201c\u201d`]+|["'\u2018\u2019\u201c\u201d`]+$/g, '').trim().toLowerCase();
+// 全角は半角に、見えない文字（ゼロ幅の空白など）は除く（D-182）
+const adminKey = (s) => String(s || '').normalize('NFKC').replace(/[\u200b-\u200d\u2060\ufeff]/g, '').trim().replace(/^["'\u2018\u2019\u201c\u201d`]+|["'\u2018\u2019\u201c\u201d`]+$/g, '').trim().toLowerCase();
 function isAdmin(env, got) {
   const key = adminKey(env.ADMIN_TOKEN);
   return key.length > 0 && timingSafeEqual(adminKey(got), key);
@@ -113,10 +115,12 @@ async function register(env, p, now) {
   let role = 'owner', weekly = 1, note = '管理者の鍵で登録';
   if (!isAdmin(env, invite)) {
     // 招待コード（12文字）より長いものは管理者用の鍵として入れたもの。何が違うのかを答える（D-181）。鍵そのものは返さない
-    if (normalizeInvite(invite).length > 12) {
+    const typedKey = adminKey(invite);
+    const inviteLike = /^[a-z0-9\s-]*$/.test(typedKey) && typedKey.length <= 14;
+    if (!inviteLike) {
       const key = adminKey(env.ADMIN_TOKEN);
       if (!key) return [403, { error: '送信サーバーに管理者用の鍵（ADMIN_TOKEN）が設定されていません', code: 'no_admin' }];
-      const typed = adminKey(invite);
+      const typed = typedKey;
       const odd = /[^\x21-\x7e]/.test(typed) ? '。入力に全角の文字か見えない文字が含まれています' : '';
       return [403, { error: `管理者用の鍵が一致しません（入力 ${[...typed].length} 文字・送信サーバー ${[...key].length} 文字。前後の空白と引用符は数えていません${odd}）`, code: 'bad_admin' }];
     }
@@ -124,7 +128,7 @@ async function register(env, p, now) {
     if (n >= MAX_DEVICES) return [403, { error: `登録できる端末の数（${MAX_DEVICES}台）に達しています。招待してくれた人に知らせてください`, code: 'full' }];
     const hash = await sha256(normalizeInvite(invite));
     const inv = await sql(env, 'SELECT role, weekly, note FROM invites WHERE code_hash = ? AND expires_at > ?', hash, now).first();
-    const bad = [403, { error: '招待コードが違うか、期限が切れたか、もう使われています', code: 'bad_invite' }];
+    const bad = [403, { error: `招待コードが違うか、期限が切れたか、もう使われています（入力 英数字 ${normalizeInvite(invite).length} 文字。招待コードは12文字）`, code: 'bad_invite' }];
     if (!inv) return bad;
     // 1回きり：消せた1回だけが登録に進む（同時に2台で使われても、どちらか1台だけ）
     if (changes(await sql(env, 'DELETE FROM invites WHERE code_hash = ?', hash).run()) !== 1) return bad;

@@ -124,9 +124,15 @@ test('管理者の鍵（D-179）：前後の空白・引用符、大文字と小
   assert.equal(bad.data.code, 'bad_admin');
   assert.match(bad.data.error, /管理者用の鍵が一致しません（入力 31 文字・送信サーバー 32 文字/);
   assert.ok(!bad.data.error.includes('admin-token'), '鍵そのものは返さない');
-  const wide = await s.post('/api/register', null, { invite: 'ａdmin-token-very-long-0123456789', ...newDevice() });
+  const wide = await s.post('/api/register', null, { invite: 'admin-token-very-long-0123456789あ', ...newDevice() });
   assert.match(wide.data.error, /全角の文字か見えない文字/);
-  // 招待コードの長さ（12文字）なら、今までどおり招待コードの誤り
+  // 全角で打った鍵・見えない文字が混じった鍵も通る（D-182）
+  assert.equal((await s.post('/api/register', null, { invite: 'ＡＤＭＩＮ－ＴＯＫＥＮ－ＶＥＲＹ－ＬＯＮＧ－０１２３４５６７８９', ...newDevice() })).status, 200);
+  assert.equal((await s.post('/api/register', null, { invite: '\u200badmin-token-very-long-0123456789\ufeff', ...newDevice() })).status, 200);
+  // 記号ばかりの短い入力も、管理者用の鍵の誤りとして文字数を返す
+  assert.equal((await s.post('/api/register', null, { invite: '!!@@##$$%%^^&&', ...newDevice() })).data.code, 'bad_admin');
+  // 招待コードの長さ（12文字）なら、今までどおり招待コードの誤り。届いた文字数も返す
+  assert.match((await s.post('/api/register', null, { invite: 'ZZZZ-ZZZZ-ZZ', ...newDevice() })).data.error, /入力 英数字 10 文字/);
   assert.equal((await s.post('/api/register', null, { invite: 'ZZZZ-ZZZZ-ZZZZ', ...newDevice() })).data.code, 'bad_invite');
   assert.match(await (await worker.fetch(new Request('https://x.workers.dev/'), s.env)).text(), /^kiinichi push worker v2: OK\n版: D-\d+\n管理者用の鍵（ADMIN_TOKEN）: 設定済み$/);
   assert.equal((await s.call('/api/admin/devices', { token: 'ADMIN-TOKEN-VERY-LONG-0123456789' })).status, 200);
