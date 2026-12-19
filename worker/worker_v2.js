@@ -79,10 +79,17 @@ function newInvite() {
 const normalizeInvite = (code) => String(code).toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 // ---------- 認証 ----------
+// 管理者の鍵の比べ方（D-179）：前後の空白・引用符を除き、大文字と小文字を区別しない。
+// iPhone で打つと先頭や全体が大文字になり、ブラウザのコンソールから写すと ' が付くため。鍵は32文字以上なので、強さはほぼ変わらない
+const adminKey = (s) => String(s || '').trim().replace(/^["'\u2018\u2019\u201c\u201d`]+|["'\u2018\u2019\u201c\u201d`]+$/g, '').trim().toLowerCase();
+function isAdmin(env, got) {
+  const key = adminKey(env.ADMIN_TOKEN);
+  return key.length > 0 && timingSafeEqual(adminKey(got), key);
+}
 async function authenticate(env, request, now) {
   const got = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
   if (!got) return { error: '端末の鍵がありません（初期設定で招待コードを入れて登録してください）', code: 'no_auth' };
-  if (env.ADMIN_TOKEN && timingSafeEqual(got, env.ADMIN_TOKEN)) return { admin: true, role: 'owner' };
+  if (isAdmin(env, got)) return { admin: true, role: 'owner' };
   const dot = got.indexOf('.');
   const id = got.slice(0, dot), secret = got.slice(dot + 1);
   if (dot < 0 || !ID_RE.test(id) || !SECRET_RE.test(secret)) return { error: '端末の鍵の形式が正しくありません', code: 'bad_secret' };
@@ -103,7 +110,7 @@ async function register(env, p, now) {
   if (!invite) return [400, { error: '招待コードがありません', code: 'bad_invite' }];
   if (await sql(env, 'SELECT 1 AS x FROM devices WHERE id = ?', id).first()) return [409, { error: 'この端末 ID はもう登録されています', code: 'exists' }];
   let role = 'owner', weekly = 1, note = '管理者の鍵で登録';
-  if (!(env.ADMIN_TOKEN && timingSafeEqual(invite, env.ADMIN_TOKEN))) {
+  if (!isAdmin(env, invite)) {
     const { n } = await sql(env, 'SELECT COUNT(*) AS n FROM devices').first();
     if (n >= MAX_DEVICES) return [403, { error: `登録できる端末の数（${MAX_DEVICES}台）に達しています。招待してくれた人に知らせてください`, code: 'full' }];
     const hash = await sha256(normalizeInvite(invite));
@@ -821,4 +828,4 @@ async function encryptPayload(subscription, plaintext) {
 // --- 写しここまで ---
 
 // テスト用（Workers では使わない）
-export const _internal = { FALLBACK, origins, wireUrl, normalizeInvite, newInvite, getVapid, runDue, cleanup, stats, sha256, b64url, unb64url, hkdf, concat, MAX_DEVICES, WEEKLY_PER_MONTH };
+export const _internal = { FALLBACK, origins, wireUrl, normalizeInvite, newInvite, getVapid, runDue, cleanup, stats, adminKey, sha256, b64url, unb64url, hkdf, concat, MAX_DEVICES, WEEKLY_PER_MONTH };

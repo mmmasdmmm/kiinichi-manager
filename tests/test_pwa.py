@@ -4676,6 +4676,26 @@ class PwaTest(unittest.TestCase):
             page.wait_for_timeout(100)
         self.fail("待っている呼び出しが来ない")
 
+    def test_wrong_admin_key_says_which_is_wrong(self):
+        """管理者用の鍵が違うとき（D-179）：招待コードより長い入力なら「管理者用の鍵が一致しません」と言い分ける。
+        前の送信サーバーのまま。招待コードの欄は大文字にしない"""
+        bad = {"error": "招待コードが違うか、期限が切れたか、もう使われています", "code": "bad_invite"}
+        page, calls = self.v2_voice_page(respond=lambda h, p, b: (403, bad) if p == "register" else None)
+        page.goto(self.base + "index.html?mode=standalone#system")
+        page.wait_for_function("dialogue !== null")
+        for sel in ("#push-invite", "#setup-invite"):
+            self.assertEqual(page.get_attribute(sel, "autocapitalize"), "off")
+        page.fill("#push-invite", "0f3c9a2e-1b7d-4c8e-9a61-2d5f7e8b9c10")
+        page.click("#push-join-go")
+        page.wait_for_function("document.getElementById('push-action').textContent.includes('失敗')", timeout=5_000)
+        self.assertIn("管理者用の鍵が一致しません", page.text_content("#push-action"))
+        self.assertEqual(page.text_content("#push-server"), "前の送信サーバー（合言葉）")
+        self.assertIsNone(page.evaluate("localStorage.getItem('push.device')"))
+        # 招待コード（12文字）のときは、送信サーバーの言葉のまま
+        page.fill("#push-invite", "K7QM-3WZP-H2RA")
+        page.click("#push-join-go")
+        page.wait_for_function("document.getElementById('push-action').textContent.includes('招待コードが違う')", timeout=5_000)
+
     def test_switch_to_invite_server_and_back_reschedules(self):
         """作者の移行（D-171 ⑨）：前の送信サーバーで予約 → 招待コード（管理者の鍵）で招待制へ移ると、
         同じ声掛けを招待制の送信サーバーに端末の鍵で入れ直す → 前に戻すと、前の送信サーバーに入れ直す"""

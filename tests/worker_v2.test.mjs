@@ -112,6 +112,23 @@ test('招待コード：期限切れ・でたらめは登録できない。管�
   assert.equal(dup.status, 409);
 });
 
+test('管理者の鍵（D-179）：前後の空白・引用符、大文字と小文字の違いは許す。中身が違えば断る', async () => {
+  const s = setup({ ADMIN_TOKEN: " 'Admin-Token-Very-Long-0123456789'\n" });
+  for (const typed of ['admin-token-very-long-0123456789', 'ADMIN-TOKEN-VERY-LONG-0123456789', '\u2018Admin-Token-Very-Long-0123456789\u2019', '  "admin-token-very-long-0123456789"  ']) {
+    const r = await s.post('/api/register', null, { invite: typed, ...newDevice() });
+    assert.equal(r.status, 200, typed);
+    assert.equal(r.data.role, 'owner');
+  }
+  const bad = await s.post('/api/register', null, { invite: 'admin-token-very-long-012345678', ...newDevice() });
+  assert.equal(bad.status, 403);
+  assert.equal(bad.data.code, 'bad_invite');
+  assert.equal((await s.call('/api/admin/devices', { token: 'ADMIN-TOKEN-VERY-LONG-0123456789' })).status, 200);
+  assert.equal(_internal.adminKey(''), '');
+  // 鍵が設定されていなければ、空の入力でも管理者にならない
+  const none = setup({ ADMIN_TOKEN: '' });
+  assert.equal((await none.post('/api/register', null, { invite: "''", ...newDevice() })).status, 403);
+});
+
 test('端末は30台まで。31台目は招待コードがあっても断り、コードは使われずに残る', async () => {
   const s = setup();
   const own = await s.owner();

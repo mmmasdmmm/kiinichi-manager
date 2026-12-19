@@ -35,7 +35,7 @@
     <h2>はじめに：通知の設定</h2>
     <p>声を掛けるために通知を使います。招待コードを入れて、ボタンを押してください。続けて出る確認で「許可」を選びます。</p>
     <label for="setup-invite">招待コード</label>
-    <input id="setup-invite" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX">
+    <input id="setup-invite" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX">
     <button id="setup-start" type="button" class="cut-btn primary">通知を有効にして始める</button>
     <p id="setup-status" class="status"></p>
     <details class="more"><summary>データの取り扱い</summary><div class="note privacy" data-privacy></div></details>
@@ -648,7 +648,7 @@
         <div id="push-join" class="push-join">
           <p id="push-join-note" class="note">招待制の送信サーバーに移る場合は、招待コードを入力してください（管理者は管理者用の鍵）。</p>
           <label for="push-invite" class="note">招待コード</label>
-          <input id="push-invite" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" class="field" placeholder="XXXX-XXXX-XXXX">
+          <input id="push-invite" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" class="field" placeholder="XXXX-XXXX-XXXX">
           <button id="push-join-go" type="button" class="cut-btn quiet">登録して通知を有効にする</button>
         </div>
         <button id="push-switch" type="button" class="cut-btn quiet" hidden>前の送信サーバーに戻す</button>

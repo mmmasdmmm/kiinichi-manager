@@ -102,7 +102,18 @@ const Settings = (() => {
     const code = String(invite || '').trim();
     if (!code) throw new Error('招待コードを入れてください');
     const id = randomKey(16), secret = randomKey(32);
-    const r = await api('/api/register', { method: 'POST', auth: false, base, body: { invite: code, id, secret } });
+    let r;
+    try {
+      r = await api('/api/register', { method: 'POST', auth: false, base, body: { invite: code, id, secret } });
+    } catch (e) {
+      // 招待コード（12文字）より長いものは管理者用の鍵として入れたもの。どちらが違うのか分かるように言い分ける（D-179）
+      if (e.code === 'bad_invite' && code.replace(/[\s-]/g, '').length > 16) {
+        const err = new Error('管理者用の鍵が一致しません。送信サーバーに設定した文字列と同じか確認してください');
+        err.code = e.code; err.status = e.status;
+        throw err;
+      }
+      throw e;
+    }
     setDevice({ id, secret, role: r.role === 'owner' ? 'owner' : 'member', weekly: r.weekly === true });
     set('server', 'v2');
     return r; // 声掛けの予約のし直し（announce）は、通知を登録したあとに呼ぶ側が行う
