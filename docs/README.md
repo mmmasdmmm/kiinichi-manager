@@ -12,7 +12,7 @@
 | 画面の見た目を作る・直す | `docs/visual_rules.md`（CR-*）→ `docs/ui_knowledge.md`（V1〜M3）→ `docs/design.md`（トークン・コントラスト表）→ `app/style.css` の `:root` |
 | キャラクターらしさを判断する | `docs/research/2026-11-08_round3_visual/kinich_design_research_for_ai.md`（事実と権利の範囲） |
 | 見た目の不満に対応する | `docs/feedback/README.md`（原文）→ `docs/research/2026-11-08_round3_visual/first_impression_response_flow_for_ai.md`（手順） |
-| 通知・送信サーバー | `docs/cloudflare_setup.md` → `worker/worker.js` → `app/sw.js` |
+| 通知・送信サーバー | `docs/cloudflare_setup.md` → `worker/worker_v2.js` → `app/sw.js` |
 | スプレッドシートへの控え | `docs/gas_setup.md` → `gas/Code.gs` → `app/sync.js` |
 | 決まったことを確かめる | `docs/decisions.md`（D-001〜。上書きせず追記） |
 | 複数人で使う・友人に配る | `docs/research/2026-12-18_multi_user/README.md`（今の作りの問題点・設計案・推奨・確認事項 F-1〜F-10）→ `docs/decisions.md` の D-171〜D-173 → `worker/worker_v2.js`（新しい送信サーバー）→ `docs/cloudflare_setup.md` の「送信サーバー v2」→ `app/settings.js`（アプリ側。D-174）→ `app/notify.js` → `app/sw.js` |
@@ -92,7 +92,7 @@
 | `app/sample-data.js` | その日の予定の一覧（毎日の生活の時刻＋`calendar.js` の予定）。ホーム・予定画面・月表示が共通で読む `eventsOn(日付)`（名前は仮データだったころのまま。仮の予定はもうない。D-032, D-164） |
 | `app/sw.js` | Service Worker（キャッシュ・遅い回線ではキャッシュを先に返す・通知の表示とタップ。届いた通知は URL のキー（`k`）で `notice.js` の控えを引いて出す。D-172）。`CACHE_VERSION` は `APP_VERSION` と同じにする |
 | `app/manifest.webmanifest` | ホーム画面に追加したときの名前・色・アイコン |
-| `app/send.html`, `app/send.js` | 検証用の送信ページ（ntfy と Web Push） |
+| `app/send.html`, `app/send.js` | 検証用の送信ページ（ntfy。Web Push の欄は段 8 で外した。D-185） |
 | `app/data/dialogue.json` | セリフ集（`data/dialogue_template.yaml` から生成。直接編集しない） |
 | `app/img/` | 装飾の SVG（紋章・吊り線・段々の帯・粒、各画面の一言の面の小さな紋章 `mini-emblem.svg`：D-059）。立ち絵を置く場所（`portrait.webp`） |
 | `app/icons/` | アプリのアイコン |
@@ -103,21 +103,19 @@
 | パス | 内容 |
 | --- | --- |
 | `data/dialogue_template.yaml` | セリフ集の正本。編集したら `python3 scripts/build_dialogue.py` |
-| `worker/worker.js` | 送信サーバー（Cloudflare のダッシュボードに貼り付けて使う）。即時送信・予約（`/api/send`）、キー付きの予約と取り消し（`/api/schedule`・`/api/cancel`。D-015, D-028）、送れなかった予約のやり直しと送信結果の記録（D-033） |
 | `gas/Code.gs` | スプレッドシートへの控えの受け口（Google Apps Script。スプレッドシートの「拡張機能 → Apps Script」に貼り付けて使う。D-050） |
-| `worker/worker_v2.js` | 複数人で使う版の送信サーバー（D-171・D-173。今の `kiinichi-push` とは別の Worker `kiinichi-push-v2` に貼る）。端末ごとの鍵と招待コードで登録し、購読・予約・週報の回数を端末ごとに分ける。通知の本文・予定の名前・週報の結果は残さない。週報・暗号の部分は `worker.js` の写し |
+| `worker/worker_v2.js` | 送信サーバー（D-171・D-173。Cloudflare の Worker `kiinichi-push-v2` のダッシュボードに貼り付けて使う。前の `worker.js` は段 8 で消した。D-185）。端末ごとの鍵と招待コードで登録し、購読・キー付きの予約と取り消し・週報の回数を端末ごとに分ける。通知の本文・予定の名前・週報の結果は残さない |
 | `worker/package.json` | テストで読み込むための設定（デプロイには不要） |
 | `scripts/build_dialogue.py` | セリフ集の YAML → JSON |
 | `scripts/contrast_check.py` | 色の明暗差の計算（トークンを変えたら実行し、`docs/design.md` に貼る） |
 | `scripts/ntfy_send.py` | PC から ntfy に通知を送る（予備経路） |
-| `tests/` | 自動テスト。`python3 -m unittest discover -s tests` と `node --test tests/worker.test.mjs tests/worker_v2.test.mjs tests/sw.test.mjs tests/gas.test.mjs` |
+| `tests/` | 自動テスト。`python3 -m unittest discover -s tests` と `node --test tests/worker_v2.test.mjs tests/sw.test.mjs tests/gas.test.mjs` |
 | `tests/test_pwa.py` | 画面の動き（ヘッドレス Chrome） |
 | `tests/fixtures/dialogue_fixture.json` | 画面のテスト用の、文面を固定したセリフ集（2026-11-20 までの文。文面を直してもテストを書き直さずに済むように。本物は `/real/` の下で確かめる。D-085） |
 | `tests/test_style.py` | トークン・コントラスト・装飾画像のキャッシュ |
 | `tests/test_dialogue.py` | セリフ集の YAML と JSON の一致 |
 | `tests/test_ntfy_send.py` | ntfy 送信スクリプト |
 | `tests/test_docs_index.py` | この目次にすべてのファイルが載っているか |
-| `tests/worker.test.mjs` | 送信サーバー（暗号化・予約・認証・キー付きの予約と取り消し） |
-| `tests/worker_v2.test.mjs` | 送信サーバー v2（招待・端末の鍵・端末ごとの予約と週報の回数・解除・再発行・本文を残さないこと・`worker.js` からの写しが同じこと） |
+| `tests/worker_v2.test.mjs` | 送信サーバー（招待・端末の鍵・暗号化と VAPID の署名・端末ごとの予約と週報の回数・週報の確かめ・解除・再発行・本文を残さないこと） |
 | `tests/gas.test.mjs` | スプレッドシートへの控えの受け口（合言葉、記録・日報・タスクを消さずに書く） |
 | `tests/sw.test.mjs` | Service Worker（通知の表示とタップ・キャッシュの取り方） |

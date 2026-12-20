@@ -1,5 +1,5 @@
 // キィニチくん 送信サーバー v2（複数人で使う版。D-171・D-173）
-// 今の worker.js（kiinichi-push）とは別の Worker（例 kiinichi-push-v2）として、並べて動かす（D-171 ⑨）。
+// Worker kiinichi-push-v2 に貼る。前の worker.js（kiinichi-push）は段 8 でやめた（D-185）。
 // 貼り付けるのはこのファイル1つ。手順は docs/cloudflare_setup.md の「送信サーバー v2」
 //   バインディング … D1 を DB の名前で（新しいデータベース。表はこのコードが最初に作る）。KV は使わない
 //   シークレット   … ADMIN_TOKEN（管理者の鍵。友人には渡さない）、ANTHROPIC_API_KEY（週報を使うときだけ）
@@ -530,8 +530,8 @@ export default {
   scheduled: (event, env, ctx) => ctx.waitUntil(runDue(env)),
 };
 
-// ==================== ここから下は worker.js からの写し（週報 weekly-v2 の指示文と確かめ・小道具・暗号化） ====================
-// 直すときは worker.js と両方を直す（tests/worker_v2.test.mjs が、写しが同じであることを確かめる）
+// ==================== ここから下は前の worker.js から写した部分（週報 weekly-v2 の指示文と確かめ・小道具・暗号化） ====================
+// 元の worker.js は段 8 で消した（D-185）。ここが唯一の置き場所
 
 // --- 写し：週報 weekly-v2 ---
 const WEEKLY_V2 = 'weekly-v2';
@@ -842,4 +842,4 @@ async function encryptPayload(subscription, plaintext) {
 // --- 写しここまで ---
 
 // テスト用（Workers では使わない）
-export const _internal = { FALLBACK, origins, wireUrl, normalizeInvite, newInvite, getVapid, runDue, cleanup, stats, adminKey, sha256, b64url, unb64url, hkdf, concat, MAX_DEVICES, WEEKLY_PER_MONTH };
+export const _internal = { FALLBACK, checkWeekly, origins, wireUrl, normalizeInvite, newInvite, getVapid, runDue, cleanup, stats, adminKey, sha256, b64url, unb64url, hkdf, concat, MAX_DEVICES, WEEKLY_PER_MONTH };

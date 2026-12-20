@@ -135,7 +135,7 @@
 守ること（詳しくは CLAUDE.md と docs/handoff.md の「4」）
 ・1コミット＝1つの検証できる変更。毎回すべてのテストを通す
   python3 -m unittest discover -s tests
-  node --test tests/worker.test.mjs tests/worker_v2.test.mjs tests/sw.test.mjs tests/gas.test.mjs
+  node --test tests/worker_v2.test.mjs tests/sw.test.mjs tests/gas.test.mjs
   python3 scripts/contrast_check.py
 ・画面を変えるときは、先に改善前と改善後の画像（iPhone 15 と SE）を見せて確認を取る。「OK」をもらうまでは作業ブランチにだけ入れ、main には出さない
 ・版を上げるときは APP_VERSION と CACHE_VERSION をそろえ、実機確認の手順を docs/roadmap.md に書く

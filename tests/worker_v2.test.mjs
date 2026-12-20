@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker, { _internal } from '../worker/worker_v2.js';
 
-const { b64url, hkdf, concat, FALLBACK } = _internal;
+const { b64url, unb64url, hkdf, concat, FALLBACK } = _internal;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const ORIGIN = 'https://mmmasdmmm.github.io';
@@ -77,6 +77,21 @@ async function decrypt(browser, body) {
   const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']);
   const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, key, cipher));
   return JSON.parse(dec.decode(plain.slice(0, -1)));
+}
+
+// VAPID の署名を確かめる（前の tests/worker.test.mjs から移した。D-185）
+async function verifyVapid(authHeader, endpoint, vapidPublic) {
+  const m = authHeader.match(/^vapid t=([^,]+), k=(.+)$/);
+  assert.ok(m, 'vapid t=..., k=... の形式');
+  const [h, c, s] = m[1].split('.');
+  assert.equal(m[2], vapidPublic);
+  const claims = JSON.parse(dec.decode(unb64url(c)));
+  assert.equal(claims.aud, new URL(endpoint).origin);
+  assert.ok(claims.sub.startsWith('https://') || claims.sub.startsWith('mailto:'));
+  assert.ok(claims.exp - Date.now() / 1000 <= 24 * 3600, 'exp は24時間以内');
+  const key = await crypto.subtle.importKey('raw', unb64url(vapidPublic), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, unb64url(s), enc.encode(`${h}.${c}`));
+  assert.ok(ok, 'VAPID署名が正しい');
 }
 
 const soon = () => Date.now() + 10 * 60 * 1000;
@@ -224,6 +239,7 @@ test('Cron：時刻が来た予約を、その端末の購読にだけ送る。�
   assert.equal(s.sent.length, 1);
   assert.equal(s.sent[0].url, ba.subscription.endpoint);
   assert.match(s.sent[0].init.headers.Authorization, /^vapid t=.+, k=/);
+  await verifyVapid(s.sent[0].init.headers.Authorization, ba.subscription.endpoint, (await s.call('/api/vapid-public-key')).data.publicKey);
   const msg = await decrypt(ba, s.sent[0].init.body);
   assert.equal(msg.title, 'キィニチ');
   assert.ok(FALLBACK.includes(msg.body));
@@ -475,13 +491,50 @@ test('VAPID の鍵は D1 に一度だけ作り、同じ値を返す。CORS と D
   assert.match((await none.json()).error, /DB/);
 });
 
-test('worker.js からの写し（週報の指示文と確かめ・小道具・暗号化）が、元と同じ', () => {
-  const v2 = readFileSync(new URL('../worker/worker_v2.js', import.meta.url), 'utf8');
-  const v1 = readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8');
-  const blocks = v2.split(/^\/\/ --- 写し(?:：.*|ここまで) ---$/m).slice(1, -1);
-  assert.equal(blocks.length, 3);
-  for (const b of blocks) assert.ok(v1.includes(b.trim()), '写しが worker.js と違う：' + b.trim().slice(0, 60));
-  // 通知の固定の一言は、アプリ（app/notice.js）と同じ
+test('通知の固定の一言は、アプリ（app/notice.js）と同じ', () => {
   const notice = readFileSync(new URL('../app/notice.js', import.meta.url), 'utf8');
   for (const line of FALLBACK) assert.ok(notice.includes(`'${line}'`), line);
+});
+
+// 前の tests/worker.test.mjs から移した（D-185）
+test('週報 v2 の確かめ（prompt §5）：言い回し・根拠の曜日・長さ・数・問いかけ・「……」・安全', () => {
+  const { checkWeekly } = _internal;
+  const item = (text, days = ['月']) => ({ text, days });
+  const base = (over) => ({ ...V2_OK, ...over });
+  // 依頼人の禁止（進捗・お前・文末のしろ）は項目ごと落とす。引用の中は見ない。「〜するな」は落とさない
+  let r = checkWeekly(base({ items: [item('進捗はよい。'), item('お前はよくやった。'), item('早く寝ろ。休みしろ。')] }));
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.parts.items, []);
+  r = checkWeekly(base({ items: [item('「ストレスがたまる」と書いていた。'), item('夜更かしはするな。')] }));
+  assert.equal(r.parts.items.length, 2);
+  r = checkWeekly(base({ items: [item('お前の週だ。'), item('遊びも抜かりないな。')] }), { tone: 'friend' });
+  assert.equal(r.parts.items.length, 2); // 友人は「お前」でよい
+  // 記録のない曜日・空の曜日の項目は落とす
+  r = checkWeekly(base({ items: [item('土曜は休んだ。', ['土']), item('月曜は早く寝た。', []), item('火曜はよく寝た。', ['火'])] }), { days: ['月', '火'] });
+  assert.deepEqual(r.parts.items.map((x) => x.text), ['火曜はよく寝た。']);
+  // 問いかけ・記号で始まる・長すぎる項目を落とす。改行は取り除く
+  r = checkWeekly(base({ items: [item('何をしていた？'), item('・水曜は進んだ。'), item('水曜は\n進んだ。')] }));
+  assert.deepEqual(r.parts.items.map((x) => x.text), ['水曜は進んだ。']);
+  assert.deepEqual(checkWeekly(base({ items: [item('あ'.repeat(66)), item('い'.repeat(65))] })).parts.items.map((x) => x.text.length), [65]);
+  // ひとことが崩れていたら書き直し（retry）
+  assert.equal(checkWeekly(base({ headline: 'いい週だった？' })).ok, false);
+  assert.match(checkWeekly(base({ headline: '充実した一週間だった。' })).retry, /充実した一週間/);
+  assert.equal(checkWeekly(base({ items: [item('一つだけ。')] })).ok, false); // 通常版で1個
+  assert.equal(checkWeekly(null).retry, 'JSON として読めない');
+  assert.equal(checkWeekly({ headline: 'x', items: 'a' }).ok, false);
+  // 短い版：項目は1つまで、添えは出さない、全体160字まで
+  r = checkWeekly(base({ aside: '本音だ。' }), { level: 'short' });
+  assert.equal(r.parts.items.length, 1);
+  assert.equal(r.parts.aside, null);
+  assert.equal(checkWeekly(base({ items: [item('あ'.repeat(60)), item('い'.repeat(60))], headline: 'う'.repeat(60), next: { text: 'え'.repeat(50), days: ['日'] } }), { level: 'short' }).ok, false);
+  // 「……」は全体で1回まで（2回目以降を含む項目を落とす）
+  r = checkWeekly(base({ headline: '……下書きは通った。', items: [item('水曜は……止まった。'), item('木曜に仕上げた。')] }));
+  assert.deepEqual(r.parts.items.map((x) => x.text), ['木曜に仕上げた。']);
+  // 添え：前の週に添えがあった（asideAllowed: false）・40字を超えたら出さない
+  assert.equal(checkWeekly(base({ aside: '本音だ。' }), { asideAllowed: false }).parts.aside, null);
+  assert.equal(checkWeekly(base({ aside: 'あ'.repeat(41) })).parts.aside, null);
+  assert.equal(checkWeekly(base({ aside: '本音だ。' })).parts.aside, '本音だ。');
+  // 安全：来週へ・添えは出さない。項目は1つまで
+  r = checkWeekly(base({ safety: true, aside: '本音だ。' }));
+  assert.deepEqual([r.parts.safety, r.parts.next, r.parts.aside, r.parts.items.length], [true, null, null, 1]);
 });
