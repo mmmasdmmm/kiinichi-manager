@@ -12,11 +12,11 @@
 | --- | --- |
 | アプリ形式 | PWA（ホーム画面に追加して起動。App Store配信はしない） |
 | 画面 | HTML / CSS / JavaScript |
-| 通知 | PWAのWeb Push（主。送信はCloudflare Workers、予約はD1＋毎分のCron Trigger）＋ ntfy（予備）。経緯は `docs/decisions.md` D-008〜D-015 |
+| 通知 | PWAのWeb Push（主。送信はCloudflare Workers、予約はD1＋毎分のCron Trigger）＋ ntfy（予備）。経緯は `docs/decisions.md` D-008〜D-015、複数人で使う形は D-171 |
 | ローカル保存 | localStorage / IndexedDB（主）＋ GAS経由でGoogleスプレッドシートに同期（従） |
 | データ処理 | Google Apps Script（GAS） |
 | 予定管理 | アプリ内で管理（端末の localStorage が正本。スプレッドシートに控え）。Googleカレンダーは使わない（D-164） |
-| 送信サーバー | Cloudflare Workers（無料プラン）。購読情報・鍵はKV、通知予約はD1。コードは `worker/worker.js` |
+| 送信サーバー | Cloudflare Workers（無料プラン）の `kiinichi-push-v2`（招待制。端末ごとの鍵）。端末・購読・鍵・通知予約はD1。コードは `worker/worker_v2.js`（D-171・D-173・D-185） |
 | 会話の作り方 | ハイブリッド：定型の挨拶・催促はセリフ集（`data/dialogue_template.yaml`）、相談・提案の場面のみLLM |
 | LLM呼び出し | 必ずサーバー経由。APIキーをクライアント（PWA）側に置かない |
 
