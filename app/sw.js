@@ -1,6 +1,6 @@
 // Service Worker。オフラインでも画面が開けるよう静的ファイルをキャッシュし、通知の表示とタップを受け持つ。
 // ファイルを更新したら CACHE_VERSION を上げること（古いキャッシュが残るのを防ぐ）。
-const CACHE_VERSION = 'phase3-v60';
+const CACHE_VERSION = 'phase3-v61';
 // 通知の本文の控え（D-171 ④）。プッシュにはキーしか入っていないので、ここで端末の控えを引く
 importScripts('notice.js');
 const ASSETS = [
@@ -97,10 +97,10 @@ self.addEventListener('fetch', (event) => {
 });
 
 // ---- Web Push ----
-// 送信サーバー（worker/worker.js）から {title, body, url, tag} が届く。
+// 送信サーバー（worker/worker_v2.js）から {title, body, url, tag} が届く。
 // tag は通知の種類。同じ種類は新しい通知で置き換わり、違う種類は並んで残る（D-033）
 // 押して開く先は、このアプリの中（scope の下）だけにする。外のサイトの URL が届いたら、アプリのホームを開く
-// （合言葉が漏れて偽の通知を送られても、通知から別のサイトへ誘導されないように。D-075）
+// （送信サーバーの鍵が漏れて偽の通知を送られても、通知から別のサイトへ誘導されないように。D-075）
 function appUrl(raw) {
   const home = new URL('index.html?source=webpush', self.registration.scope).href;
   if (typeof raw !== 'string' || !raw) return home;

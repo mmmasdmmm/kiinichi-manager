@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <!-- 読み込んでよいものの決まり（CSP。D-076 ③）。スクリプトと見た目はこのサイトのファイルだけ。
        通信は送信サーバー（workers.dev）と GAS（script.google.com とその転送先）だけ。画像はこのサイトと写真から選んだ立ち絵（blob:） -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' https://kiinichi-push.numwm.workers.dev https://*.workers.dev https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' https://kiinichi-push-v2.numwm.workers.dev https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>マネージャー</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -19,7 +19,7 @@
 <body data-state="loading">
   <!-- 初回導線（D-009, D-014）。状態は app.js が body[data-state] に設定する
        safari … Safariで開かれた：ホーム画面への追加を案内するだけ
-       setup  … ホーム画面のアプリで未設定：招待コード（管理者は合言葉）→ 通知許可 → 登録 を一続きで（D-173）
+       setup  … ホーム画面のアプリで未設定：招待コード（管理者は管理者用の鍵）→ 通知許可 → 登録 を一続きで（D-173）
        ready  … 設定済み：通常の画面 -->
   <section id="onboard-safari" class="card onboard">
     <h2>ホーム画面に追加してから使ってください</h2>
@@ -39,10 +39,6 @@
     <button id="setup-start" type="button" class="cut-btn primary">通知を有効にして始める</button>
     <p id="setup-status" class="status"></p>
     <details class="more"><summary>データの取り扱い</summary><div class="note privacy" data-privacy></div></details>
-    <details class="more"><summary>合言葉で始める（管理者用）</summary>
-      <label for="setup-token" class="note">合言葉</label>
-      <input id="setup-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" class="field">
-    </details>
   </section>
 
   <!-- データの取り扱い（D-171 ⑪。D-175・D-176 で短く、固有名詞なし、設定画面の言葉づかいに）。初期設定と仕様関連の「詳しく」に写す（app.js） -->
@@ -627,31 +623,24 @@
           <dt>版</dt><dd id="app-version">-</dd>
         </dl>
       </section>
-      <!-- 通知の設定（D-173）。前の送信サーバー（合言葉）か、招待制の送信サーバー（端末の鍵）か -->
+      <!-- 通知の設定（D-173）。送信サーバーは招待制の1つだけ（D-185） -->
       <section class="card">
         <h2>通知の設定</h2>
         <dl>
-          <dt>送信サーバー</dt><dd id="push-server">-</dd>
-          <dt id="push-device-label" hidden>この端末</dt><dd id="push-device" hidden>-</dd>
+          <dt>この端末</dt><dd id="push-device">-</dd>
           <dt>状態</dt><dd id="push-status">未設定</dd>
         </dl>
-        <div id="push-v1">
-          <p class="note">通知が届かなくなったときや、合言葉を変えたときに使います。</p>
-          <label for="app-token" class="note">合言葉</label>
-          <input id="app-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" class="field">
-        </div>
         <button id="enable-push" type="button" class="cut-btn primary">通知を有効にする</button>
         <div id="push-registered" class="form-actions" hidden>
           <button id="push-rotate" type="button" class="cut-btn quiet">鍵を作り直す</button>
           <button id="push-unregister" type="button" class="cut-btn quiet">登録を解除する</button>
         </div>
         <div id="push-join" class="push-join">
-          <p id="push-join-note" class="note">招待制の送信サーバーに移る場合は、招待コードを入力してください（管理者は管理者用の鍵）。</p>
+          <p class="note">この端末は登録されていません。招待コードを入力してください。</p>
           <label for="push-invite" class="note">招待コード</label>
           <input id="push-invite" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" class="field" placeholder="XXXX-XXXX-XXXX">
           <button id="push-join-go" type="button" class="cut-btn quiet">登録して通知を有効にする</button>
         </div>
-        <button id="push-switch" type="button" class="cut-btn quiet" hidden>前の送信サーバーに戻す</button>
         <p id="push-action" class="status" role="status"></p>
         <details class="more"><summary>データの取り扱い</summary><div class="note privacy" data-privacy></div></details>
       </section>

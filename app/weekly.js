@@ -145,27 +145,6 @@ const Weekly = (() => {
     }
     return out.join('\n');
   }
-  // 古い送信サーバー（貼り替える前）に読ませる前の形の文。声掛けの数・記録が無かった分は送らない（P-05・P-06）
-  function legacySummary(week) {
-    const reports = Report.load();
-    const records = Records.all();
-    return week.days.map((d) => {
-      const r = reports[dateStr(d)];
-      const parts = [labelShort(d)];
-      if (r) {
-        parts.push(`調子：${MOODS[r.mood] || '未記入'}`);
-        for (const [label, v] of [['今日の記録', r.log], ['完了したタスク', taskNames(r).join('、')], ['気になったこと', r.concern], ['やり残したこと', r.left], ['明日へのメモ', r.memo]]) {
-          if (v) parts.push(`${label}：${flat(v, 300)}`);
-        }
-      } else {
-        parts.push('日報なし');
-      }
-      const life = lifeOf(records[dateStr(d)]);
-      if (life) parts.push(`記録：${life}`);
-      return parts.join(' ／ ');
-    }).join('\n') + '\n（記録が無い項目は、押し忘れかもしれない。していないとみなさないこと）';
-  }
-
   // ---------- 返ってきた週報の確かめ（prompt §5。送信サーバーでも確かめる。古い送信サーバーのままでも最低限守る） ----------
   function clean(p, days) {
     if (!p || typeof p !== 'object' || typeof p.headline !== 'string' || !p.headline.trim() || !Array.isArray(p.items)) return null;
@@ -269,11 +248,6 @@ const Weekly = (() => {
       v: V, week: week.key, tone, level, input: input(week, { tone, level }), days: knownDays(week, reports, Records.all()),
       asideAllowed: !(prev && prev.parts && prev.parts.aside), redo,
     };
-    // 古い送信サーバー（貼り替える前の v1）のために、前の形の文と返事も送る。招待制の送信サーバー（v2）は使わないので送らない（D-173）
-    if (Settings.server() === 'v1') {
-      body.summary = legacySummary(week);
-      body.previous = prev && prev.reply && prev.reply.text ? { comment: String((prev.parts && prev.parts.headline) || prev.text || '').slice(0, 600), reply: prev.reply.text.slice(0, REPLY_MAX) } : undefined;
-    }
     $('weekly-status').className = 'status';
     $('weekly-status').textContent = `${week.label}のふりかえりを書いてもらっています…`;
     return Settings.api('/api/weekly', { method: 'POST', body }).then((r) => {
@@ -351,5 +325,5 @@ const Weekly = (() => {
 
   render(); // 起動時（report.js の最初の描画はこのファイルより前に走るため、ここで入口のチップと、まだなら作る）
 
-  return { target, levelOf, input, facts, lifeOf, legacySummary, clean, render, load };
+  return { target, levelOf, input, facts, lifeOf, clean, render, load };
 })();

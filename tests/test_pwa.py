@@ -279,60 +279,14 @@ class PwaTest(unittest.TestCase):
         page.reload()
         self.assertEqual(page.input_value("#topic"), t1)
 
-    def test_send_page_web_push_calls_worker_with_token(self):
+    def test_send_page_has_only_ntfy(self):
+        """検証用の送信ページは ntfy だけ（Web Push の欄は前の送信サーバーの /api/send を使っていたので外した。D-185）"""
         page = self.new_page()
-        calls = []
-
-        def fake_worker(route):
-            calls.append(route.request)
-            if route.request.method == "OPTIONS":
-                route.fulfill(status=204, headers={"Access-Control-Allow-Origin": "*",
-                                                   "Access-Control-Allow-Headers": "Authorization, Content-Type",
-                                                   "Access-Control-Allow-Methods": "GET, POST, OPTIONS"})
-                return
-            route.fulfill(status=200, content_type="application/json",
-                          headers={"Access-Control-Allow-Origin": "*"},
-                          body='{"ok":true,"scheduled":true,"at":1800000000000}')
-
-        page.route("https://kiinichi.example.workers.dev/**", fake_worker)
         page.goto(self.base + "send.html")
-        # 送信サーバーのURLは最初から入っている（D-014）。合言葉は空
-        self.assertEqual(page.input_value("#wp-worker-url"), "https://kiinichi-push.numwm.workers.dev")
-        self.assertEqual(page.input_value("#wp-token"), "")
-        page.click("#wp-send")
-        self.assertIn("合言葉", page.text_content("#wp-status"))  # 合言葉が未入力なら入力を促す
-        page.fill("#wp-worker-url", "https://kiinichi.example.workers.dev/")
-        page.dispatch_event("#wp-worker-url", "change")
-        page.fill("#wp-token", "tok-123")
-        page.dispatch_event("#wp-token", "change")
-        page.select_option("#delay", "5")
-        page.click("#wp-send")
-        page.wait_for_selector("#wp-status.ok", timeout=5_000)
-        self.assertIn("予約しました", page.text_content("#wp-status"))
-        post = [c for c in calls if c.method == "POST"][0]
-        self.assertEqual(post.url, "https://kiinichi.example.workers.dev/api/send")
-        self.assertEqual(post.headers["authorization"], "Bearer tok-123")
-        body = json.loads(post.post_data)
-        self.assertEqual(body["delaySeconds"], 300)
-        self.assertTrue(body["url"].endswith("/index.html?source=webpush"))
-        # 声掛けの種類を選ぶと、タップ先URLに trigger が付く
-        page.select_option("#wp-trigger", "midday_check.meal_overdue")
-        page.select_option("#delay", "0")
-        page.click("#wp-send")
-        # 偽サーバーは常に「予約済み」と返すので、表示ではなく2回目の送信が届いたことで待つ
-        deadline = 50
-        while len([c for c in calls if c.method == "POST"]) < 2 and deadline:
-            page.wait_for_timeout(100)
-            deadline -= 1
-        post2 = [c for c in calls if c.method == "POST"][-1]
-        body2 = json.loads(post2.post_data)
-        # 本文はセリフそのもの、URL にその番号（line）が付く（T07, C5-05）
-        self.assertTrue(body2["url"].endswith("?source=webpush&trigger=midday_check.meal_overdue&line=0"), body2["url"])
-        self.assertEqual(body2["body"], "そろそろ飯の時間、過ぎてるぞ。食べたら開いて押しておけ。")
-        self.assertEqual(body2["title"], "キィニチ（テスト）")
-        self.assertNotIn("delaySeconds", body2)
-        page.reload()  # 設定は端末に保存される
-        self.assertEqual(page.input_value("#wp-worker-url"), "https://kiinichi.example.workers.dev/")
+        self.assertTrue(page.is_visible("#send"))
+        self.assertEqual(page.locator("#wp-send, #wp-token, #wp-worker-url").count(), 0)
+        html = (APP_DIR / "send.html").read_text(encoding="utf-8")
+        self.assertNotIn("workers.dev", html)
 
     def test_safari_shows_only_add_to_home_screen_guide(self):
         page = self.new_page()
@@ -366,7 +320,6 @@ class PwaTest(unittest.TestCase):
             else:
                 route.fulfill(status=200, content_type="application/json", headers=cors, body='{"ok":true}')
 
-        page.route("https://kiinichi-push.numwm.workers.dev/**", fake_worker)
         page.route("https://kiinichi-push-v2.numwm.workers.dev/**", fake_worker)
         page.goto(self.base + "index.html?mode=standalone")
         self.assertEqual(page.get_attribute("body", "data-state"), "setup")
@@ -399,41 +352,38 @@ class PwaTest(unittest.TestCase):
         self.assertNotIn("authorization", reg.headers)
         dev = json.loads(page.evaluate("localStorage.getItem('push.device')"))
         self.assertEqual((dev["id"], dev["secret"], dev["role"], dev["weekly"]), (p["id"], p["secret"], "member", False))
-        self.assertEqual(page.evaluate("localStorage.getItem('push.server')"), "v2")
         sub = [c for c in calls if c.method == "POST" and c.url.endswith("/api/subscribe")][0]
         self.assertTrue(sub.url.startswith("https://kiinichi-push-v2.numwm.workers.dev/"))
         self.assertEqual(sub.headers["authorization"], f"Bearer {p['id']}.{p['secret']}")
         self.assertFalse(any("kiinichi-push.numwm" in c.url for c in calls), "前の送信サーバーは呼ばない")
-        # 仕様関連の通知の設定：招待制・この端末・解除と作り直しのボタン。管理者向けは出ない
+        # 仕様関連の通知の設定：この端末・解除と作り直しのボタン。管理者向けは出ない
         page.goto(self.base + "index.html?mode=standalone#system")
         self.assertEqual(page.get_attribute("body", "data-state"), "ready")
-        self.assertEqual(page.text_content("#push-server"), "招待制")
         self.assertIn(p["id"][:6], page.text_content("#push-device"))
         self.assertNotIn("週報", page.text_content("#push-device"))  # 種類は出さない（D-176）
         self.assertTrue(page.is_visible("#push-unregister") and page.is_visible("#push-rotate"))
-        self.assertFalse(page.is_visible("#push-join") or page.is_visible("#app-token") or page.is_visible("#owner-card") or page.is_visible("#push-switch"))
+        self.assertFalse(page.is_visible("#push-join") or page.is_visible("#owner-card"))
 
-    def test_first_launch_setup_with_token_uses_previous_server(self):
-        """作者の初期設定：「合言葉で始める（管理者用）」に合言葉 → 前の送信サーバー（今までどおり）"""
-        page, calls = self.setup_page()
-        page.click("#onboard-setup details:last-of-type summary")
-        page.fill("#setup-token", "tok-xyz")
-        page.click("#setup-start")
-        page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
-        self.assertTrue(page.is_visible("#main"))
-        sub = [c for c in calls if c.method == "POST" and c.url.endswith("/api/subscribe")][0]
-        self.assertTrue(sub.url.startswith("https://kiinichi-push.numwm.workers.dev/"))
-        self.assertEqual(sub.headers["authorization"], "Bearer tok-xyz")
-        self.assertEqual(json.loads(sub.post_data)["endpoint"], "https://web.push.apple.com/fake")
-        self.assertFalse(any(c.url.endswith("/api/register") for c in calls))
-        page.reload()  # 次に開いたときは ready のまま
-        self.assertEqual(page.get_attribute("body", "data-state"), "ready")
-
-    def test_phase0_users_with_saved_token_skip_setup(self):
-        page = self.new_page(permissions=["notifications"],
-                             init_script="localStorage.setItem('phase0.appToken','old-token')")
+    def test_previous_server_keys_are_removed_and_device_registers_by_invite(self):
+        """段 8（D-185）：前の送信サーバーの合言葉・URL・印は起動時に消す。合言葉だけの端末は初期設定に戻り、
+        設定を終えていた端末は「登録が消えています」を出して、招待コードでの登録を促す"""
+        old = ("localStorage.setItem('phase0.appToken','old-token'); localStorage.setItem('push.server','v1');"
+               "localStorage.setItem('workerUrl.v2','https://kiinichi-push.numwm.workers.dev'); localStorage.setItem('phase0.workerUrl','https://x.workers.dev');")
+        page = self.new_page(permissions=["notifications"], init_script="if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); " + old + " }")
         page.goto(self.base + "index.html?mode=standalone")
-        self.assertEqual(page.get_attribute("body", "data-state"), "ready")
+        self.assertEqual(page.get_attribute("body", "data-state"), "setup")
+        for key in ("phase0.appToken", "push.server", "workerUrl.v2", "phase0.workerUrl"):
+            self.assertIsNone(page.evaluate(f"localStorage.getItem('{key}')"), key)
+        self.assertEqual(page.locator("#setup-token, #app-token, #push-switch, #push-server").count(), 0)
+        done = self.new_page(permissions=["notifications"], init_script="localStorage.setItem('setup.done','1'); " + old)
+        done.goto(self.base + "index.html?mode=standalone#settings")
+        self.assertEqual(done.get_attribute("body", "data-state"), "ready")
+        self.assertIsNone(done.evaluate("localStorage.getItem('phase0.appToken')"))
+        done.wait_for_selector("#push-alert", state="visible", timeout=3_000)
+        done.goto(self.base + "index.html?mode=standalone#system")
+        self.assertTrue(done.is_visible("#push-join"))
+        self.assertIn("未登録", done.text_content("#push-device"))
+        self.assertFalse(done.is_visible("#push-registered") or done.is_visible("#enable-push"))
 
     def test_mode_param_is_ignored_outside_localhost(self):
         app_js = (APP_DIR / "app.js").read_text(encoding="utf-8")
@@ -2140,7 +2090,7 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#view-system", state="visible")
         want = page.eval_on_selector("#sync-url", "e => { const i = document.createElement('input'); e.after(i); const v = getComputedStyle(i).backgroundColor; i.remove(); return v; }")
         self.assertEqual(want, "rgba(244, 241, 232, 0.05)")
-        for sel in ("#app-token", "#sync-url", "#sync-token"):
+        for sel in ("#push-invite", "#sync-url", "#sync-token"):
             self.assertEqual(page.eval_on_selector(sel, "e => getComputedStyle(e).backgroundColor"), want, sel)
 
     def test_settings_more_toggle_is_44px(self):
@@ -2249,14 +2199,13 @@ class PwaTest(unittest.TestCase):
 
 
     # ---------- タイマー画面（D-026 ③, D-028） ----------
-    WORKER = "https://kiinichi-push.numwm.workers.dev"
-    WORKER_V2 = "https://kiinichi-push-v2.numwm.workers.dev"  # 招待制の送信サーバー（D-173）
+    WORKER = "https://kiinichi-push-v2.numwm.workers.dev"  # 招待制の送信サーバー（D-173。前の送信サーバーは段 8 でやめた。D-185）
     GOLD_FILLS = """() => [...document.querySelectorAll('#view-timer *')]
       .filter((e) => e.getClientRects().length && getComputedStyle(e).backgroundColor === 'rgb(232, 196, 92)')
       .map((e) => e.id || e.className)"""
 
     def timer_page(self, hour=10, minute=0, day=9, state=None, size=(393, 852)):
-        """合言葉なし（送信サーバーは呼ばれない）でタイマー画面を開く。"""
+        """端末の鍵なし（送信サーバーは呼ばれない）でタイマー画面を開く。"""
         init = None
         if state is not None:
             init = "localStorage.setItem('db.timer', %s)" % json.dumps(json.dumps(state))
@@ -2281,7 +2230,7 @@ class PwaTest(unittest.TestCase):
 
     def routed_timer_page(self, calls, status=200, body='{"ok":true}', **kw):
         """送信サーバーを偽物にしてからタイマー画面を開く（読み込み時の呼び出しも受けられるよう、開く前に差し替える）。"""
-        init = "localStorage.setItem('phase0.appToken', 'tok-123');"
+        init = "localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123' }));" if kw.get("device", True) else ""  # 招待で登録済みの端末（Bearer tok.123）
         if not kw.get("voice"):  # タイマーの呼び出しだけを数えるため、声掛けの予約（D-049）は止める
             init += "if (!localStorage.getItem('db.prefs')) localStorage.setItem('db.prefs', JSON.stringify({ voice: false }));"
         if kw.get("state") is not None:
@@ -2294,7 +2243,6 @@ class PwaTest(unittest.TestCase):
         if kw.get("fake_push"):
             ctx.add_init_script(FAKE_PUSH)
         ctx.route(self.WORKER + "/**", kw.get("handler") or self.fake_timer_worker(calls, status, body))
-        ctx.route(self.WORKER_V2 + "/**", kw.get("handler") or self.fake_timer_worker(calls, status, body))
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -2425,7 +2373,7 @@ class PwaTest(unittest.TestCase):
         self.wait_calls(page, calls, 1)
         req = calls[0]
         self.assertEqual(req.url, self.WORKER + "/api/schedule")
-        self.assertEqual(req.headers["authorization"], "Bearer tok-123")
+        self.assertEqual(req.headers["authorization"], "Bearer tok.123")
         body = json.loads(req.post_data)
         self.assertEqual(body["key"], "timer")
         self.assertEqual(body["at"], self.timer_state(page)["running"]["endAt"])
@@ -2484,11 +2432,11 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#bubble-text"), "休憩は終わりだ。戻るかどうかは任せる。")  # ホームのセリフも同じ
 
     def test_timer_shows_reason_when_reservation_fails(self):
-        # 合言葉がない：送信サーバーは呼ばず、画面内の表示だけになることを伝える
+        # 端末が未登録：送信サーバーは呼ばず、画面内の表示だけになることを伝える
         page = self.timer_page()
         page.click("#timer-list li[data-id=work] .task-main")
         page.wait_for_selector("#timer-notify.ng", timeout=3_000)
-        self.assertIn("通知を予約できませんでした（合言葉を入力してください）", page.text_content("#timer-notify"))
+        self.assertIn("通知を予約できませんでした（この端末は送信サーバーに登録されていません。招待コードで登録してください）", page.text_content("#timer-notify"))
         self.assertEqual(page.text_content("#timer-rest"), "25:00")  # タイマー自体は動く
         # 送信サーバーが古い版（/api/schedule がない）
         calls = []
@@ -3417,13 +3365,6 @@ class PwaTest(unittest.TestCase):
         self.assertIn("保存できませんでした", page.text_content("#toast"))
         self.assertNotIn("done", page.get_attribute(".act[data-record=wake]", "class"))
 
-    def test_old_saved_worker_url_is_dropped(self):
-        # 送信サーバーの URL を変えた（D-035）。端末に残った以前の URL は使わず、消す
-        page = self.new_page(init_script="localStorage.setItem('phase0.workerUrl', 'https://old.example.workers.dev')")
-        page.goto(self.base + "send.html")
-        self.assertEqual(page.input_value("#wp-worker-url"), "https://kiinichi-push.numwm.workers.dev")
-        self.assertIsNone(page.evaluate("localStorage.getItem('phase0.workerUrl')"))
-
     # ---------- 機能画面の一言・小さな反応・開始の印（D-039 ⑧） ----------
     def visible_says(self, page, view):
         return page.evaluate("""(v) => [...document.querySelectorAll('#view-' + v + ' .dialogue')]
@@ -4060,9 +4001,8 @@ class PwaTest(unittest.TestCase):
         self.addCleanup(ctx.close)
         ctx.add_init_script(READY)
         ctx.add_init_script(VISIBILITY)
-        ctx.add_init_script("localStorage.setItem('phase0.appToken', 'tok-123'); if (!localStorage.getItem('db.prefs')) localStorage.setItem('db.prefs', JSON.stringify({ voice: false }));" + init)
+        ctx.add_init_script("localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123', weekly: true, consent: true })); if (!localStorage.getItem('db.prefs')) localStorage.setItem('db.prefs', JSON.stringify({ voice: false }));" + init)
         ctx.route(self.WORKER + "/**", handler)
-        ctx.route(self.WORKER_V2 + "/**", handler)
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -4097,7 +4037,7 @@ class PwaTest(unittest.TestCase):
             self.assertIn(part, x)
         for word in ("声掛け", "記録が無かった", "使わなかった", "previous_week", "前の週との違い"):
             self.assertNotIn(word, x)
-        self.assertIn("今日の記録：資料作り", c["summary"])  # 古い送信サーバーのための前の形の文
+        self.assertNotIn("summary", c)  # 前の送信サーバー向けの形は送らない（D-185）
         self.assertEqual(page.text_content("#summary-review-title"), "先週のふりかえり（11/9(月)〜11/15(日)）")
         self.assertEqual(page.text_content("#weekly-line"), "月曜の資料作りから始まって、金曜は片づけまで済ませた。")
         self.assertEqual(page.eval_on_selector_all("#weekly-item-list li", "els => els.map((e) => e.textContent)"), ["疲れたと書いた日が2日あった。（月・金）"])
@@ -4124,7 +4064,7 @@ class PwaTest(unittest.TestCase):
     def test_weekly_on_invite_server_needs_permission_and_consent(self):
         """招待制の送信サーバー（D-171 ⑤・D-173）：週報の権限がない端末は作らない。権限があっても、送るものに同意するまでは作らない。
         同意したら作り、前の送信サーバー向けの形（summary・previous）は送らない"""
-        dev = lambda weekly: "localStorage.setItem('push.server', 'v2'); localStorage.setItem('push.device', %s);" % json.dumps(json.dumps({"id": "Dev0123456789abcdefABC", "secret": "S" * 43, "role": "member", "weekly": weekly}))
+        dev = lambda weekly: "localStorage.setItem('push.device', %s);" % json.dumps(json.dumps({"id": "Dev0123456789abcdefABC", "secret": "S" * 43, "role": "member", "weekly": weekly}))
         page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev(False))
         page.wait_for_timeout(800)
         self.assertEqual(calls, [])
@@ -4365,7 +4305,7 @@ class PwaTest(unittest.TestCase):
 
     def test_move_export_and_import(self):
         """引っ越し（D-152）：前の URL のアプリで書き出したファイルを、新しい URL のアプリ（保存先が別）で読み込むと、
-        日報・設定・立ち絵の写真が移る。合言葉と予約の控えは移さない。新しいほうで入れた合言葉は残る。違うファイルは何も変えない"""
+        日報・設定・立ち絵の写真が移る。端末の鍵と予約の控えは移さない。新しいほうで登録した端末の鍵は残る。違うファイルは何も変えない"""
         import base64
         old = ("localStorage.setItem('db.reports', JSON.stringify({ '2026-11-09': { mood: 'good', log: '資料作り', savedAt: 1 } }));"
                "localStorage.setItem('db.prefs', JSON.stringify({ voice: false, tone: 'friend' }));"
@@ -4390,7 +4330,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(json.loads(moved["data"]["db.sync"])["url"], "https://script.google.com/macros/s/x/exec")
         self.assertIn("書き出しました", page.text_content("#move-status"))
 
-        new = self.clock_page(10, 0, query="#system", init_script="if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('phase0.appToken', 'tok-new'); localStorage.setItem('db.reports', JSON.stringify({ '2026-11-08': { mood: 'tired', log: '新しい側', savedAt: 1 } })); }")
+        new = self.clock_page(10, 0, query="#system", init_script="if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('push.device', JSON.stringify({ id: 'dev-new-0123456789ab', secret: 'devsecret-new' })); localStorage.setItem('db.reports', JSON.stringify({ '2026-11-08': { mood: 'tired', log: '新しい側', savedAt: 1 } })); }")
         new.set_input_files("#move-file", files=[{"name": "bad.json", "mimeType": "application/json", "buffer": b'{"kind":"other"}'}])
         new.wait_for_function("document.getElementById('move-status').textContent.includes('引っ越しのファイルではありません')", timeout=3_000)
         new.set_input_files("#move-file", files=[{"name": "m.json", "mimeType": "application/json", "buffer": body.encode()}])
@@ -4406,7 +4346,8 @@ class PwaTest(unittest.TestCase):
         reports = json.loads(new.evaluate("localStorage.getItem('db.reports')"))
         self.assertEqual(list(reports), ["2026-11-09"])
         self.assertEqual(json.loads(new.evaluate("localStorage.getItem('db.prefs')"))["tone"], "friend")
-        self.assertEqual(new.evaluate("localStorage.getItem('phase0.appToken')"), "tok-new")
+        self.assertEqual(json.loads(new.evaluate("localStorage.getItem('push.device')"))["secret"], "devsecret-new")
+        self.assertIsNone(new.evaluate("localStorage.getItem('phase0.appToken')"))  # 前の送信サーバーの合言葉は起動時に消す（D-185）
         self.assertIsNone(new.evaluate("localStorage.getItem('db.notify')"))
         self.assertGreater(new.evaluate("Portrait.getBlob().then((b) => b ? b.size : 0)"), 0)
 
@@ -4580,7 +4521,7 @@ class PwaTest(unittest.TestCase):
         page2, calls2 = self.weekly_page(reports, day=23, extra_init="localStorage.setItem('db.weekly', %s);" % json.dumps(weekly))
         page2.wait_for_selector("#weekly", state="visible", timeout=5_000)
         self.assertEqual(calls2[0]["week"], "2026-11-16")
-        self.assertEqual(calls2[0]["previous"], {"comment": "疲れた日が多い週だったな。", "reply": "短めで、具体的に"})  # 古い送信サーバーのため
+        self.assertNotIn("previous", calls2[0])
         self.assertIn("<previous_week>\n<headline>疲れた日が多い週だったな。</headline>\n<next>なし</next>\n<aside>なし</aside>\n<reply>短めで、具体的に</reply>\n</previous_week>", calls2[0]["input"])
         self.assertIn("前の週との違い：日報を書いた日 3日→3日、疲れた 2日→0日", calls2[0]["input"])
         self.assertEqual(page2.text_content("#weekly-reply-open"), "返事をする")  # 新しい週は新しく書ける
@@ -4653,7 +4594,7 @@ class PwaTest(unittest.TestCase):
             if req.method == "OPTIONS":
                 route.fulfill(status=204, headers=self.CORS)
                 return
-            host = "v2" if req.url.startswith(self.WORKER_V2) else "v1"
+            host = "v2" if req.url.startswith(self.WORKER) else "other"
             path = req.url.split("/api/", 1)[1]
             body = json.loads(req.post_data) if req.post_data else None
             calls.append((host, path, req.headers.get("authorization"), body))
@@ -4663,7 +4604,7 @@ class PwaTest(unittest.TestCase):
             if path == "register" and status == 200:
                 data = {"ok": True, "id": body["id"], "role": "member", "weekly": True}
             route.fulfill(status=status, content_type="application/json", headers=self.CORS, body=json.dumps(data))
-        page = self.routed_timer_page(calls, handler=handler, hour=10, minute=0, voice=True, fake_push=True)
+        page = self.routed_timer_page(calls, handler=handler, hour=10, minute=0, voice=True, fake_push=True, device=False)
         if init:
             page.evaluate(init)
         return page, calls
@@ -4678,7 +4619,7 @@ class PwaTest(unittest.TestCase):
 
     def test_wrong_admin_key_says_which_is_wrong(self):
         """管理者用の鍵が違うとき（D-179）：招待コードより長い入力なら「管理者用の鍵が一致しません」と言い分ける。
-        前の送信サーバーのまま。招待コードの欄は大文字にしない"""
+        登録しないまま。招待コードの欄は大文字にしない"""
         bad = {"error": "招待コードが違うか、期限が切れたか、もう使われています", "code": "bad_invite"}
         page, calls = self.v2_voice_page(respond=lambda h, p, b: (403, bad) if p == "register" else None)
         page.goto(self.base + "index.html?mode=standalone#system")
@@ -4689,24 +4630,24 @@ class PwaTest(unittest.TestCase):
         page.click("#push-join-go")
         page.wait_for_function("document.getElementById('push-action').textContent.includes('失敗')", timeout=5_000)
         self.assertIn("管理者用の鍵が一致しません", page.text_content("#push-action"))
-        self.assertEqual(page.text_content("#push-server"), "前の送信サーバー（合言葉）")
+        self.assertTrue(page.is_visible("#push-join"))
         self.assertIsNone(page.evaluate("localStorage.getItem('push.device')"))
         # 招待コード（12文字）のときは、送信サーバーの言葉のまま
         page.fill("#push-invite", "K7QM-3WZP-H2RA")
         page.click("#push-join-go")
         page.wait_for_function("document.getElementById('push-action').textContent.includes('招待コードが違う')", timeout=5_000)
 
-    def test_switch_to_invite_server_and_back_reschedules(self):
-        """作者の移行（D-171 ⑨）：前の送信サーバーで予約 → 招待コード（管理者の鍵）で招待制へ移ると、
-        同じ声掛けを招待制の送信サーバーに端末の鍵で入れ直す → 前に戻すと、前の送信サーバーに入れ直す"""
+    def test_register_by_invite_in_settings_schedules_voice(self):
+        """未登録の端末（D-171 ⑨・D-185）：声掛けの予約はしない → 通知の設定で招待コード（管理者は管理者用の鍵）を入れて登録すると、
+        声掛けを端末の鍵で送信サーバーに入れる"""
         page, calls = self.v2_voice_page()
-        sched = lambda host: sorted(b["key"] for h, p, a, b in calls if h == host and p == "schedule")
-        self.wait_for(page, lambda: len(sched("v1")) == 4)
-        self.assertTrue(all(a == "Bearer tok-123" for h, p, a, b in calls if h == "v1"))
+        sched = lambda: sorted(b["key"] for h, p, a, b in calls if p == "schedule")
+        page.wait_for_timeout(800)
+        self.assertEqual(sched(), [])
         page.goto(self.base + "index.html?mode=standalone#system")
         page.wait_for_function("dialogue !== null")
-        self.assertEqual(page.text_content("#push-server"), "前の送信サーバー（合言葉）")
-        self.assertTrue(page.is_visible("#push-join") and page.is_visible("#app-token"))
+        self.assertTrue(page.is_visible("#push-join"))
+        self.assertFalse(page.is_visible("#enable-push") or page.is_visible("#push-registered"))
         page.click("#push-join-go")
         self.assertIn("招待コードを入力して", page.text_content("#push-action"))
         page.fill("#push-invite", "admin-token-of-author")
@@ -4715,19 +4656,11 @@ class PwaTest(unittest.TestCase):
         reg = [b for h, p, a, b in calls if p == "register"][0]
         self.assertEqual(reg["invite"], "admin-token-of-author")
         auth = f"Bearer {reg['id']}.{reg['secret']}"
-        self.wait_for(page, lambda: sched("v2") == sched("v1"))
-        self.assertTrue(all(a == auth for h, p, a, b in calls if h == "v2" and p != "vapid-public-key" and p != "register"))
-        self.assertEqual(page.text_content("#push-server"), "招待制")
-        self.assertTrue(page.is_visible("#push-switch"))
-        self.assertEqual(page.text_content("#push-switch"), "前の送信サーバーに戻す")
-        self.assertFalse(page.is_visible("#app-token"))
-        n1 = len(sched("v1"))
-        page.click("#push-switch")
-        page.wait_for_function("document.getElementById('push-action').textContent.includes('戻しました')", timeout=5_000)
-        self.wait_for(page, lambda: len(sched("v1")) == n1 * 2)
-        self.assertEqual(page.evaluate("localStorage.getItem('push.server')"), "v1")
-        self.assertIsNotNone(page.evaluate("localStorage.getItem('push.device')"))  # 端末の鍵は残す（もう一度切り替えられる）
-        self.assertEqual(page.text_content("#push-switch"), "招待制の送信サーバーに戻す")
+        self.wait_for(page, lambda: len(sched()) == 4)
+        self.assertTrue(all(h == "v2" for h, p, a, b in calls))
+        self.assertTrue(all(a == auth for h, p, a, b in calls if p not in ("vapid-public-key", "register")))
+        self.assertTrue(page.is_visible("#push-registered") and page.is_visible("#enable-push"))
+        self.assertFalse(page.is_visible("#push-join"))
 
     def test_invite_device_lost_and_unregister(self):
         """送信サーバーに端末が無い（unknown_device）：鍵を忘れ、設定の上に登録し直す案内。
@@ -4735,7 +4668,7 @@ class PwaTest(unittest.TestCase):
         dev = json.dumps(json.dumps(self.DEVICE))
         lost = {"on": False}
         page, calls = self.v2_voice_page(respond=lambda h, p, b: (401, {"error": "この端末は登録されていません", "code": "unknown_device"}) if lost["on"] else None)
-        page.evaluate(f"localStorage.setItem('push.server', 'v2'); localStorage.setItem('push.device', {dev}); localStorage.setItem('db.reports', JSON.stringify({{ '2026-11-09': {{ mood: 'good', savedAt: 1 }} }}))")
+        page.evaluate(f"localStorage.setItem('push.device', {dev}); localStorage.setItem('db.reports', JSON.stringify({{ '2026-11-09': {{ mood: 'good', savedAt: 1 }} }}))")
         page.goto(self.base + "index.html?mode=standalone#system")
         page.reload()  # 同じ文書の中の移動なので読み直す
         page.wait_for_function("dialogue !== null")
@@ -4776,7 +4709,7 @@ class PwaTest(unittest.TestCase):
                 return 200, devices
             return None
         page, calls = self.v2_voice_page(respond=respond)
-        page.evaluate(f"localStorage.setItem('push.server', 'v2'); localStorage.setItem('push.device', {owner})")
+        page.evaluate(f"localStorage.setItem('push.device', {owner})")
         page.goto(self.base + "index.html?mode=standalone#system")
         page.reload()
         page.wait_for_function("dialogue !== null")
@@ -4817,7 +4750,7 @@ class PwaTest(unittest.TestCase):
                 return 200, state["stats"]
             return None
         page, calls = self.v2_voice_page(respond=respond)
-        page.evaluate(f"localStorage.setItem('push.server', 'v2'); localStorage.setItem('push.device', {owner})")
+        page.evaluate(f"localStorage.setItem('push.device', {owner})")
         page.goto(self.base + "index.html?mode=standalone#system")
         page.reload()
         page.wait_for_function("dialogue !== null")
@@ -5033,7 +4966,7 @@ class PwaTest(unittest.TestCase):
         if local_events is not None:  # アプリの予定（db.events。D-165）
             init += "localStorage.setItem('db.events', %s);" % json.dumps(json.dumps(local_events))
         if voice:
-            init += "localStorage.setItem('phase0.appToken', 'tok-123');"
+            init += "localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123' }));"
         if configured:
             init += "if (!localStorage.getItem('db.sync')) localStorage.setItem('db.sync', JSON.stringify({ url: %s, token: 'sync-secret' }));" % json.dumps(self.GAS)
         ctx = self.browser.new_context(permissions=["notifications"], viewport={"width": 393, "height": 852})
@@ -5947,7 +5880,7 @@ class PwaTest(unittest.TestCase):
         self.assertNotIn("lunch", st["days"]["2026-11-08"]["missed"])
         self.assertNotIn("break", st["days"]["2026-11-08"]["missed"])  # 休憩は数えない
         # 声掛けの数：取り消されないまま時刻を過ぎた分（すり合わせのときに数える）
-        page.evaluate("localStorage.setItem('phase0.appToken', 'tok')")
+        page.evaluate("localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123' }));")
         # 画面の route は Service Worker が動き出すと素通りすることがあるので、ブラウザ全体（context）で受ける
         page.context.route(self.WORKER + "/**", lambda r: r.fulfill(status=200, content_type="application/json", headers=self.CORS, body='{"ok":true,"subscribed":true}') if r.request.method != "OPTIONS" else r.fulfill(status=204, headers=self.CORS))
         page.evaluate("Voice.sync()")

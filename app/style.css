@@ -1121,7 +1121,7 @@ body.no-screen-lines .dialogue-mini:not(.weekly-say):not(.routine-review) { disp
 #push-action:empty, #invite-status:empty { display: none; } /* 空の知らせで面の下が空かないように */
 .privacy b { color: var(--color-text); font-weight: 600; }
 .push-join { margin-top: var(--space-4); }
-.push-join .cut-btn, #push-switch, #devices-load { margin-top: var(--space-3); }
+.push-join .cut-btn, #devices-load { margin-top: var(--space-3); }
 #push-registered { margin-top: var(--space-3); }
 .invite-code { margin: var(--space-3) 0 0; font-size: var(--fs-title2); font-weight: 700; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; user-select: all; -webkit-user-select: all; }
 .device-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; }

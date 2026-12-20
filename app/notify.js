@@ -8,7 +8,7 @@
 //   予定   event:<日付>:<印>            時刻のある予定の10分前（D-054・D-167）。予定の名前を本文に差し込む（メモは入れない）
 // 本文・題名・押したときの URL は端末の控え（notice.js の Notice。IndexedDB）にだけ置き、送信サーバーにはキーと時刻と汎用の一言だけを渡す（D-171 ④）。
 // 予定の印は予定の id だけから作る（名前・時刻は混ぜない。キーから予定が分からないように）
-// 通知の種類（tag）はキーの最初の「:」より前（worker.js）。同じ種類は新しい通知で置き換わる。
+// 通知の種類（tag）はキーの最初の「:」より前（worker_v2.js）。同じ種類は新しい通知で置き換わる。
 // app.js（Records・plannedMinutes・repairPush）、routine.js、dialogue.js、settings.js、notice.js の後に読み込む。
 
 const Voice = (() => {
