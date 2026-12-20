@@ -3857,6 +3857,43 @@ class PwaTest(unittest.TestCase):
                          {"wake": "07:00", "breakfast": "07:30", "work_start": "09:00", "lunch": "12:00", "work_end": "18:30", "dinner": "19:30", "bath": "22:30", "sleep": "23:30"})
         self.assertIsNotNone(old.evaluate("localStorage.getItem('db.routine')"))
 
+    def test_break_period_makes_weekdays_holiday(self):
+        """休みの期間（D-189）：期間の中の平日は休日の時刻（仕事なし）。足す・消す、まちがった期間は足さない、終わって60日たったものは消す"""
+        old = "localStorage.setItem('db.routine', JSON.stringify({ breaks: [{ start: '2026-08-10', end: '2026-09-01' }, { start: '2026-11-02', end: '2026-11-05' }] }))"
+        page = self.clock_page(10, 0, "#schedule", day=10, init_script=old)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routine')"))["breaks"], [{"start": "2026-11-02", "end": "2026-11-05"}])
+        self.assertEqual(page.evaluate("Routine.typeOf(parseDay('2026-11-04'))"), "holiday")
+        self.assertEqual(page.evaluate("Routine.typeOf(parseDay('2026-11-11'))"), "weekday")
+        page.click("#routine-open")
+        self.assertEqual(page.locator("#routine-breaks li").count(), 0)  # 過ぎた期間は出さない
+        self.assertTrue(page.is_hidden("#routine-break-form"))
+        page.click("#routine-break-add")
+        self.assertTrue(page.is_hidden("#routine-break-add"))
+        self.assertEqual(page.text_content("#routine-break-start-text"), "11/10(火)")
+
+        def add(start, end):
+            page.fill("#routine-break-start", start)
+            page.fill("#routine-break-end", end)
+            page.click("#routine-break-save")
+            return page.text_content("#routine-status")
+        self.assertEqual(add("2026-11-13", "2026-11-12"), "終わりの日は、始めの日と同じ日かそれよりあとにしてください")
+        self.assertEqual(add("2026-11-01", "2026-11-03"), "過ぎた期間は足せません")
+        self.assertEqual(add("2026-11-11", "2027-02-15"), "1つの期間は92日までにしてください")
+        self.assertEqual(add("2026-11-11", "2026-11-13"), "11/11(水)〜11/13(金)を休みの期間にしました")
+        self.assertTrue(page.is_hidden("#routine-break-form"))
+        self.assertEqual(page.text_content("#routine-breaks li .break-range"), "11/11(水)〜11/13(金)")
+        self.assertEqual(page.text_content("#routine-breaks li .break-days"), "3日間")
+        self.assertEqual(page.evaluate("Routine.typeOf(parseDay('2026-11-12'))"), "holiday")
+        self.assertIsNone(page.evaluate("Routine.timesFor(parseDay('2026-11-12')).work_start"))
+        self.assertEqual(page.evaluate("Routine.typeOf(parseDay('2026-11-16'))"), "weekday")
+        page.evaluate("RoutineDay.open({ id: 'wake', title: '起床', day: '2026-11-12' })")
+        self.assertIn("休日（休みの期間）の時刻", page.text_content("#routine-day-base"))
+        page.click("#routine-day-close")
+        page.click("#routine-breaks li button:text-is('消す')")
+        self.assertEqual(page.text_content("#routine-status"), "11/11(水)〜11/13(金)の休みの期間を消しました")
+        self.assertEqual(page.locator("#routine-breaks li").count(), 0)
+        self.assertEqual(page.evaluate("Routine.typeOf(parseDay('2026-11-12'))"), "weekday")
+
     def test_routine_settings_change_and_persist(self):
         page = self.clock_page(12, 30, "#schedule")
         self.assertTrue(page.is_hidden("#routine-panel"))  # ふだんは閉じている（D-060 ⑭）

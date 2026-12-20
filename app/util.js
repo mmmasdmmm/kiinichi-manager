@@ -89,6 +89,10 @@ const DAYTIME = (() => {
   const [band, start, end] = kind === 'school' ? ['学校', '授業開始', '授業終わり'] : ['仕事', '仕事開始', '仕事終わり'];
   return { kind, uses: kind !== 'none', band, start, end };
 })();
+// 休みの期間（D-189）：1つの期間の長さ（日）の上限と、これから先の期間の数の上限。長さは終わりの日を含めて数える
+const BREAK_MAX_DAYS = 92;
+const BREAK_MAX_COUNT = 10;
+function breakDays(b) { return Math.round((parseDay(b.end) - parseDay(b.start)) / 86400000) + 1; }
 const ROUTINE_BANDS = [['sleep', '睡眠'], ['breakfast', '朝食'], ['work', DAYTIME.band], ['lunch', '昼食'], ['dinner', '夕食'], ['bath', '入浴']];
 // 画面に出す帯（「なし」のときは仕事の帯を出さない。保存した値は消さない）
 const SHOWN_BANDS = ROUTINE_BANDS.filter(([id]) => DAYTIME.uses || id !== 'work');

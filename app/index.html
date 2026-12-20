@@ -237,6 +237,35 @@
           <span id="routine-public-label">祝日も休日にする</span>
           <button id="routine-public" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="routine-public-label">オン</button>
         </div>
+        <!-- 休みの期間（D-189）：年末年始・夏休みなど、平日でも休日の時刻にする期間。終わりの日を含む。過ぎた期間は出さない -->
+        <div class="field-label-row routine-breaks-head">
+          <span class="form-label" id="routine-breaks-label">休みの期間</span>
+          <small class="field-label-aside">この間は休日の時刻にします</small>
+        </div>
+        <ul id="routine-breaks" class="routine-breaks" aria-labelledby="routine-breaks-label"></ul>
+        <button id="routine-break-add" type="button" class="add-slot" aria-expanded="false" aria-controls="routine-break-form"><span>＋ 休みの期間を足す</span></button>
+        <div id="routine-break-form" class="routine-break-form" hidden>
+          <div class="routine-break-dates">
+            <div>
+              <span class="form-label" id="routine-break-start-label">始めの日</span>
+              <label class="date-field">
+                <span class="date-field-text" id="routine-break-start-text" aria-hidden="true">-</span>
+                <input id="routine-break-start" type="date" aria-labelledby="routine-break-start-label">
+              </label>
+            </div>
+            <div>
+              <span class="form-label" id="routine-break-end-label">終わりの日</span>
+              <label class="date-field">
+                <span class="date-field-text" id="routine-break-end-text" aria-hidden="true">-</span>
+                <input id="routine-break-end" type="date" aria-labelledby="routine-break-end-label">
+              </label>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button id="routine-break-cancel" type="button" class="cut-btn quiet">やめる</button>
+            <button id="routine-break-save" type="button" class="cut-btn">足す</button>
+          </div>
+        </div>
         <p id="routine-status" class="status" role="status"></p>
       </section>
 
