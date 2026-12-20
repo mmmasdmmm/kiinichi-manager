@@ -389,7 +389,7 @@ const Summary = (() => {
     }
     return true;
   }
-  const reviewNote = (s) => (s.id === 'wake' ? '（睡眠の長さを変えます）' : s.id === 'sleep' ? '（起床はそのまま）' : s.id === 'work_start' ? '（仕事終わりはそのまま）' : s.id === 'work_end' ? '（仕事の長さを変えます）' : '');
+  const reviewNote = (s) => (s.id === 'wake' ? '（睡眠の長さを変えます）' : s.id === 'sleep' ? '（起床はそのまま）' : s.id === 'work_start' ? `（${DAYTIME.end}はそのまま）` : s.id === 'work_end' ? `（${DAYTIME.band}の長さを変えます）` : '');
   // 案を当てる。保存できたら取り消しの関数、できなければ null
   function change(s) {
     const prev = Routine.load();

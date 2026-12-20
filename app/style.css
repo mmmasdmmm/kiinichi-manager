@@ -212,6 +212,11 @@ body[data-state="ready"] #main { display: block; }
 .onboard { margin-top: var(--space-6); }
 .onboard p, .onboard ol { font-size: var(--fs-subhead); line-height: var(--lh-body); }
 .status { font-size: var(--fs-footnote); min-height: calc(1em * var(--lh-body)); }
+/* 初期設定の起きる時刻・寝る時刻（D-187 ⑤）。2列に並べる */
+.setup-times { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-3); }
+.setup-times label { margin-top: var(--space-2); }
+#setup-routine .schedule-modes { margin-top: var(--space-2); }
+#setup-start { margin-top: var(--space-4); }
 
 /* ========== 見た目の決まり v7「懸木の狩人」（D-021。CR-*） ==========
    静かな深緑と黒の面 ＋ 金は細線（塗りは主ボタン 1 つ）＋ 差し色は小さく ＋ 角は斜めに落とす。 */

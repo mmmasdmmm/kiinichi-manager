@@ -82,7 +82,16 @@ const SYNCED = [DB.tasks, DB.reports, DB.records, DB.routine, DB.routineOverride
 // ---------- 毎日の時刻の形（D-155）：開始＋長さ ----------
 // 帯は睡眠・朝食・仕事・昼食・夕食・入浴の6つ。{ start: 'HH:MM', min: 分 } か null（なし）。終わり＝開始＋長さ。
 // 版 3 までは8つの時刻（起床・朝食・仕事開始・昼食・仕事終わり・夕食・入浴・就寝）で持っていた。routineBandsFromPoints がそこから逆算する
-const ROUTINE_BANDS = [['sleep', '睡眠'], ['breakfast', '朝食'], ['work', '仕事'], ['lunch', '昼食'], ['dinner', '夕食'], ['bath', '入浴']];
+// 日中の過ごし方（D-187）：仕事（はじめ）・学校・なし。名前と、仕事の帯を記録と声掛けに使うかを決める。変えたら画面を読み直す（読み込んだときの値で決まる）
+const DAYTIME = (() => {
+  const p = Store.read(DB.prefs, {});
+  const kind = p && ['work', 'school', 'none'].includes(p.daytime) ? p.daytime : 'work';
+  const [band, start, end] = kind === 'school' ? ['学校', '授業開始', '授業終わり'] : ['仕事', '仕事開始', '仕事終わり'];
+  return { kind, uses: kind !== 'none', band, start, end };
+})();
+const ROUTINE_BANDS = [['sleep', '睡眠'], ['breakfast', '朝食'], ['work', DAYTIME.band], ['lunch', '昼食'], ['dinner', '夕食'], ['bath', '入浴']];
+// 画面に出す帯（「なし」のときは仕事の帯を出さない。保存した値は消さない）
+const SHOWN_BANDS = ROUTINE_BANDS.filter(([id]) => DAYTIME.uses || id !== 'work');
 const BAND_DEFAULT_MIN = { sleep: 450, work: 480, breakfast: 30, lunch: 30, dinner: 30, bath: 30 };
 const BAND_RANGE = { sleep: [60, 960], work: [60, 960], breakfast: [5, 180], lunch: [5, 180], dinner: [5, 180], bath: [5, 180] };
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -189,7 +198,7 @@ migrateData();
 const CALL_DEFAULTS = { wake: 'off', breakfast: 'late', work_start: 'off', lunch: 'late', work_end: 'off', dinner: 'late', bath: 'off', sleep: 'on' };
 // routineView：予定の一覧での毎日の時刻の出し方（D-101）。D-169 で選ぶ所をなくし、いつも1行にまとめる（前に選んだ値は読まない）
 // ringColors：1日の輪の項目ごとの色（D-111。{ sleep: 'c1', … }。ないものははじめの色）
-const PREF_DEFAULTS = { screenLines: true, voice: true, weekly: true, taskFolded: [], tone: 'client', callModes: CALL_DEFAULTS, routineView: 'compact', ringColors: {}, sound: { select: true, volume: 60 } }; // taskFolded：タスクのたたんだ優先度（D-070）。tone：話し方（D-082）。sound：効果音（D-139）
+const PREF_DEFAULTS = { screenLines: true, voice: true, weekly: true, taskFolded: [], tone: 'client', callModes: CALL_DEFAULTS, routineView: 'compact', ringColors: {}, sound: { select: true, volume: 60 }, daytime: 'work' }; // taskFolded：タスクのたたんだ優先度（D-070）。tone：話し方（D-082）。sound：効果音（D-139）
 const Prefs = {
   get(name) {
     const p = Store.read(DB.prefs, {});

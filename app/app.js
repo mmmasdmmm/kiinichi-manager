@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v61';
+const APP_VERSION = 'phase3-v62';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -337,11 +337,11 @@ const untilDayEnd = (t, before) => (t === null ? null : [Math.max(DAY_STARTS_AT 
 const RECORD_KINDS = [
   { id: 'wake', label: '起きた', trigger: 'morning_wake.on_time', win: (m) => around(m.wake, 180, 240) },
   { id: 'breakfast', label: '朝食', trigger: 'record_done.breakfast', win: (m) => around(m.breakfast, 150, 210) },
-  { id: 'work_start', label: '仕事開始', trigger: 'work_start.default', win: (m) => around(m.work_start, 120, 240) },
+  { id: 'work_start', label: DAYTIME.start, trigger: DAYTIME.kind === 'school' ? 'work_start.school' : 'work_start.default', win: (m) => around(m.work_start, 120, 240) },
   { id: 'lunch', label: '昼食', trigger: 'record_done.lunch', win: (m) => around(m.lunch, 60, 180) },
   { id: 'break', label: '休憩', trigger: 'record_done.break', repeat: true,
     win: (m) => (m.work_start === null || m.work_end === null ? null : [m.work_start + 60, Math.min(DAY_END, m.work_end + 30)]) },
-  { id: 'work_end', label: '仕事終わり', trigger: 'record_done.work_end', win: (m) => around(m.work_end, 150, 270) },
+  { id: 'work_end', label: DAYTIME.end, trigger: DAYTIME.kind === 'school' ? 'record_done.school_end' : 'record_done.work_end', win: (m) => around(m.work_end, 150, 270) },
   { id: 'dinner', label: '夕食', trigger: 'record_done.dinner', win: (m) => around(m.dinner, 150, 210) },
   { id: 'bath', label: '入浴', trigger: 'record_done.bath', win: (m) => untilDayEnd(m.bath, 210) },
   { id: 'brush', label: '歯磨き', trigger: 'record_done.brush', win: (m) => untilDayEnd(m.sleep, 210) },
@@ -594,7 +594,7 @@ function offerEvening(now = new Date()) {
   if (typeof Tasks === 'undefined' || typeof Report === 'undefined') return false;
   const shown = Store.read(DB.evening, null);
   if (shown && shown.date === todayKey(now)) return false;
-  return isEvening(now) && offerPostpone(now, 'work_end_check.evening');
+  return isEvening(now) && offerPostpone(now, DAYTIME.kind === 'school' ? 'work_end_check.evening_school' : 'work_end_check.evening');
 }
 for (const b of document.querySelectorAll('#bubble-mood [data-mood]')) {
   b.addEventListener('click', () => {
@@ -689,7 +689,8 @@ function manualActs(k, st, used, now) {
 function renderSheet(now = new Date()) {
   const day = Records.day(now);
   document.getElementById('records-sheet-title').textContent = `${labelLong(logicalDay(now))}の記録`;
-  document.getElementById('records-list').replaceChildren(...RECORD_KINDS.map((k) => {
+  // 日中の過ごし方が「なし」なら、仕事開始・仕事終わりは出さない（D-187 ③）
+  document.getElementById('records-list').replaceChildren(...RECORD_KINDS.filter((k) => DAYTIME.uses || !k.id.startsWith('work_')).map((k) => {
     const st = Records.status(k.id, day);
     const used = Records.manualUsed(k.id, day);
     const li = document.createElement('li');
@@ -805,7 +806,7 @@ setSwitch('pref-voice', Prefs.get('voice'));
 // 毎日の時刻の項目ごとの声掛け（D-098）：ちょうど／30分後／なし
 const CALL_LABELS = [['on', 'ちょうど'], ['late', '30分後'], ['off', 'なし']];
 function renderCalls() {
-  document.getElementById('call-list').replaceChildren(...ROUTINE_ITEMS.map(([id, label]) => {
+  document.getElementById('call-list').replaceChildren(...ROUTINE_ITEMS.filter(([id]) => DAYTIME.uses || !id.startsWith('work_')).map(([id, label]) => {
     const li = document.createElement('li');
     li.className = 'routine-row call-row';
     const name = document.createElement('span');
@@ -852,7 +853,7 @@ function swatchButton(c, pressed, onClick) {
   return b;
 }
 function renderRingColors() {
-  document.getElementById('ring-colors').replaceChildren(...RING_ITEMS.map(([kind, name]) => {
+  document.getElementById('ring-colors').replaceChildren(...RING_ITEMS.filter(([kind]) => DAYTIME.uses || kind !== 'work').map(([kind, name]) => {
     const li = document.createElement('li');
     li.className = 'ring-color-row';
     const label = document.createElement('span');
@@ -991,6 +992,30 @@ function explainError(e) {
   return e.message;
 }
 
+// 初期設定の毎日の時刻（D-187 ⑤）：まだ保存していない端末だけ聞く。日中の過ごし方は3つから1つ
+const setupRoutine = Store.read(DB.routine) === null;
+document.getElementById('setup-routine').hidden = !setupRoutine;
+let setupDaytime = DAYTIME.kind;
+for (const b of document.querySelectorAll('#setup-daytime [data-daytime]')) {
+  b.setAttribute('aria-pressed', String(b.dataset.daytime === setupDaytime));
+  b.addEventListener('click', () => {
+    setupDaytime = b.dataset.daytime;
+    Sound.play('select');
+    for (const x of document.querySelectorAll('#setup-daytime [data-daytime]')) x.setAttribute('aria-pressed', String(x === b));
+  });
+}
+// 起きる時刻・寝る時刻を確かめて保存する。だめなら理由を返す
+function saveSetupRoutine() {
+  if (!setupRoutine) return null;
+  const wake = document.getElementById('setup-wake').value, sleep = document.getElementById('setup-sleep').value;
+  if (!HHMM.test(wake) || !HHMM.test(sleep)) return '起きる時刻と寝る時刻を入れてください';
+  const [lo, hi] = BAND_RANGE.sleep;
+  const len = ((clockMin(wake) - clockMin(sleep)) % 1440 + 1440) % 1440;
+  if (len < lo || len > hi) return `寝る時刻から起きる時刻までは、${lo / 60}〜${hi / 60}時間にしてください`;
+  if (!Prefs.set('daytime', setupDaytime) || !Routine.save(Routine.defaults(wake, sleep, setupDaytime))) return SAVE_FAILED;
+  return null;
+}
+
 // 初回導線：招待コード（管理者は管理者用の鍵）→ 通知許可 → 登録 → 購読 を1回のボタン操作で行う（iOSは許可ダイアログに利用者の操作が必要。D-173）
 document.getElementById('setup-start').addEventListener('click', () => {
   const status = document.getElementById('setup-status');
@@ -1004,6 +1029,12 @@ document.getElementById('setup-start').addEventListener('click', () => {
     }
     prepare = () => Settings.register(invite);
   }
+  const bad = saveSetupRoutine();
+  if (bad) {
+    status.textContent = bad;
+    status.className = 'status ng';
+    return;
+  }
   status.textContent = '設定中…';
   status.className = 'status';
   enablePush(prepare)
@@ -1014,6 +1045,8 @@ document.getElementById('setup-start').addEventListener('click', () => {
       document.body.dataset.state = 'ready';
       Settings.announce(); // 声掛けの予約を、この送信サーバーに入れる
       renderPush();
+      if (setupRoutine && setupDaytime !== DAYTIME.kind) location.reload(); // 日中の過ごし方の名前・記録を読み直す（D-187）
+      else window.dispatchEvent(new Event('routinechange'));
     })
     .catch((e) => {
       Sound.play('open');

@@ -45,7 +45,7 @@ const RING_COLORS = {
 };
 // 項目と、はじめの色：毎日のルーティンは青緑の濃淡、自分で入れたものは金の系統
 const RING_ITEMS = [
-  ['sleep', '睡眠', 'c1'], ['work', '仕事', 'c2'], ['meal', '食事', 'c3'], ['bath', '入浴', 'c4'],
+  ['sleep', '睡眠', 'c1'], ['work', DAYTIME.band, 'c2'], ['meal', '食事', 'c3'], ['bath', '入浴', 'c4'],
   ['event', '予定', 'c5'], ['task', 'タスク', 'c6'], ['free', '自由時間', 'c7'],
 ];
 const RingColors = {

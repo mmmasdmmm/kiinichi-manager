@@ -36,6 +36,23 @@
     <p>声を掛けるために通知を使います。招待コードを入れて、ボタンを押してください。続けて出る確認で「許可」を選びます。</p>
     <label for="setup-invite">招待コード</label>
     <input id="setup-invite" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX">
+    <!-- 毎日の時刻（D-187 ⑤）。まだ保存していない端末だけに出す（app.js）。押したときに保存する -->
+    <div id="setup-routine" hidden>
+      <span class="form-label">毎日の時刻</span>
+      <div class="setup-times">
+        <label for="setup-wake">起きる時刻</label>
+        <label for="setup-sleep">寝る時刻</label>
+        <input id="setup-wake" type="time" value="06:30">
+        <input id="setup-sleep" type="time" value="23:00">
+      </div>
+      <span class="form-label" id="setup-daytime-label">日中の過ごし方</span>
+      <div id="setup-daytime" class="schedule-modes" role="group" aria-labelledby="setup-daytime-label">
+        <button type="button" class="cut-btn quiet chip" data-daytime="work" aria-pressed="true">仕事</button>
+        <button type="button" class="cut-btn quiet chip" data-daytime="school" aria-pressed="false">学校</button>
+        <button type="button" class="cut-btn quiet chip" data-daytime="none" aria-pressed="false">なし</button>
+      </div>
+      <p class="note">ほかの時刻は目安で入れます。あとで「予定」→「毎日の時刻」で変更できます。</p>
+    </div>
     <button id="setup-start" type="button" class="cut-btn primary">通知を有効にして始める</button>
     <p id="setup-status" class="status"></p>
     <details class="more"><summary>データの取り扱い</summary><div class="note privacy" data-privacy></div></details>
@@ -197,6 +214,13 @@
       <section id="routine-panel" class="card routine-panel" aria-labelledby="routine-panel-title" hidden>
         <h2 id="routine-panel-title">毎日の時刻</h2>
         <p class="note">ホームの記録ボタンを出す時間帯、予定の一覧、声掛けの時刻の基準になります（自動保存）。</p>
+        <!-- 日中の過ごし方（D-187）。仕事・学校・なし。変えると画面を読み直す -->
+        <span class="form-label" id="routine-daytime-label">日中の過ごし方</span>
+        <div id="routine-daytime" class="schedule-modes" role="group" aria-labelledby="routine-daytime-label">
+          <button type="button" class="cut-btn quiet chip" data-daytime="work" aria-pressed="true">仕事</button>
+          <button type="button" class="cut-btn quiet chip" data-daytime="school" aria-pressed="false">学校</button>
+          <button type="button" class="cut-btn quiet chip" data-daytime="none" aria-pressed="false">なし</button>
+        </div>
         <div class="schedule-modes" role="group" aria-label="平日と休日">
           <button id="routine-mode-weekday" type="button" class="cut-btn quiet chip" aria-pressed="true">平日</button>
           <button id="routine-mode-holiday" type="button" class="cut-btn quiet chip" aria-pressed="false">休日</button>
@@ -479,7 +503,7 @@
         <h3 class="call-head" id="call-head">毎日の時刻ごとの声掛け</h3>
         <p class="note">「ちょうど」は時刻になったら、「30分後」は時刻を30分過ぎてもまだ記録がないときに声を掛けます。</p>
         <ul id="call-list" class="routine-list" aria-labelledby="call-head"></ul>
-        <details class="more"><summary>詳しく</summary><p class="note">毎日の時刻の項目ごとの声掛けのほかに、仕事中に休憩なしで90分たったとき、就寝の1時間前に夕食・入浴・歯磨きが残っているとき、時刻のある予定の10分前に送ります（終日の予定には送りません）。記録するか「今日はなし」にすると取り消します。毎日の時刻ごとの声掛けと休憩の声掛けは、通知を押すとアプリが開き、その場で押した時刻で記録します（取り消せます）。項目に合うセリフがまだないときは送りません。タイマーの通知はこの設定と別です。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">毎日の時刻の項目ごとの声掛けのほかに、仕事・学校の時間に休憩なしで90分たったとき、就寝の1時間前に夕食・入浴・歯磨きが残っているとき、時刻のある予定の10分前に送ります（終日の予定には送りません）。記録するか「今日はなし」にすると取り消します。毎日の時刻ごとの声掛けと休憩の声掛けは、通知を押すとアプリが開き、その場で押した時刻で記録します（取り消せます）。項目に合うセリフがまだないときは送りません。タイマーの通知はこの設定と別です。</p></details>
       </section>
       <!-- 効果音（R8。D-139）。この端末に覚える -->
       <section class="card">
@@ -497,7 +521,7 @@
         <h2>1日の輪の色</h2>
         <ul id="ring-colors" class="routine-list"></ul>
         <p class="note">予定の「1日」の輪の色です。押すと8色から選べます。</p>
-        <details class="more"><summary>詳しく</summary><p class="note">はじめは、毎日のルーティン（睡眠・仕事・食事・入浴）が青緑の濃淡、自分で入れたもの（予定・タスク・自由時間）が金の系統です。「そのほか」は入れるときに色を選びます。この端末にだけ覚えます（予定のデータは変わりません）。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">はじめは、毎日のルーティン（睡眠・仕事または学校・食事・入浴）が青緑の濃淡、自分で入れたもの（予定・タスク・自由時間）が金の系統です。「そのほか」は入れるときに色を選びます。この端末にだけ覚えます（予定のデータは変わりません）。</p></details>
       </section>
       <section class="card">
         <h2>週次コメント</h2>

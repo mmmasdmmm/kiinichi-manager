@@ -373,7 +373,7 @@ const Schedule = (() => {
     }
     const today = shown(startOfDay(date)), t = today.times;
     const ws = routineAt(startOfDay(date), t.work_start), we = routineAt(startOfDay(date), t.work_end);
-    if (ws !== null && we !== null && we > ws) push({ kind: 'work', title: '仕事', start: ws, end: we, rt: { key: 'work', start: { day: key, id: 'work_start' }, end: { day: key, id: 'work_end' } },
+    if (ws !== null && we !== null && we > ws) push({ kind: 'work', title: DAYTIME.band, start: ws, end: we, rt: { key: 'work', start: { day: key, id: 'work_start' }, end: { day: key, id: 'work_end' } },
       fixed: { start: Boolean(today.moved.work_start), end: Boolean(today.moved.work_end) } });
     for (const [id, title] of [['breakfast', '朝食'], ['lunch', '昼食'], ['dinner', '夕食'], ['bath', '入浴']]) {
       const at = routineAt(startOfDay(date), t[id]);
@@ -718,7 +718,7 @@ const Schedule = (() => {
     root.addEventListener('contextmenu', (e) => e.preventDefault()); // 長押しで出るメニューを出さない
     $('day-ring').replaceChildren(root);
     paintSel(root, blocks);
-    $('day-legend').replaceChildren(...RING_ITEMS.map(([kind, name]) => {
+    $('day-legend').replaceChildren(...RING_ITEMS.filter(([kind]) => DAYTIME.uses || kind !== 'work').map(([kind, name]) => {
       const li = document.createElement('li');
       const i = document.createElement('i');
       i.className = 'swatch ' + RingColors.of(kind);

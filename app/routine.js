@@ -4,8 +4,8 @@
 // 設定の画面は予定の画面に移した（「毎日の時刻」のボタンで開く。D-060 ⑭）。util.js の後、sample-data.js・app.js の前に読み込む。
 
 const ROUTINE_ITEMS = [
-  ['wake', '起床'], ['breakfast', '朝食'], ['work_start', '仕事開始'], ['lunch', '昼食'],
-  ['work_end', '仕事終わり'], ['dinner', '夕食'], ['bath', '入浴'], ['sleep', '就寝'],
+  ['wake', '起床'], ['breakfast', '朝食'], ['work_start', DAYTIME.start], ['lunch', '昼食'],
+  ['work_end', DAYTIME.end], ['dinner', '夕食'], ['bath', '入浴'], ['sleep', '就寝'],
 ];
 const ROUTINE_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const WEEK_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
@@ -75,11 +75,17 @@ const JpHoliday = (() => {
 })();
 
 const Routine = {
-  // 既定値（D-155。版 3 の既定の時刻から逆算）：睡眠 23:30 から7時間30分（起床 7:00）・仕事 9:00 から9時間30分（18:30 まで）。
-  // 休日は同じで仕事なし。休日は土日
-  defaults() {
-    const weekday = routineBandsFromPoints({ wake: '07:00', breakfast: '07:30', work_start: '09:00', lunch: '12:00', work_end: '18:30', dinner: '19:30', bath: '22:30', sleep: '23:30' });
+  // はじめの値（D-187 ④。一般的な目安）：睡眠 23:00 から7時間30分（起床 6:30）・仕事 9:00〜18:00（学校は 8:30〜15:30）。
+  // 休日は同じで仕事なし。休日は土日。wake・sleep を渡すと、起床・就寝と朝食（起床の30分後）をそれに合わせる（初期設定。D-187 ⑤）
+  defaults(wake = '06:30', sleep = '23:00', daytime = DAYTIME.kind) {
+    const [ws, we] = daytime === 'school' ? ['08:30', '15:30'] : ['09:00', '18:00'];
+    const weekday = routineBandsFromPoints({ wake, breakfast: clockHm(clockMin(wake) + 30), work_start: ws, lunch: '12:00', work_end: we, dinner: '19:00', bath: '21:00', sleep });
     return { weekday, holiday: { ...weekday, work: null }, holidays: [0, 6], publicHolidays: true }; // publicHolidays：祝日も休日にする（D-094）
+  },
+  // D-187 より前のはじめの値（D-155。作者の時刻）。設定を終えていて毎日の時刻を保存していない端末は、これを保存して時刻を変えない（D-187 ⑥）
+  oldDefaults() {
+    const weekday = routineBandsFromPoints({ wake: '07:00', breakfast: '07:30', work_start: '09:00', lunch: '12:00', work_end: '18:30', dinner: '19:30', bath: '22:30', sleep: '23:30' });
+    return { weekday, holiday: { ...weekday, work: null }, holidays: [0, 6], publicHolidays: true };
   },
   // 帯の値を確かめる。null は「なし」、形が違えば既定値
   band(id, v, base) {
@@ -167,7 +173,9 @@ const Routine = {
     const r = this.load();
     const p = r[this.typeOf(day)];
     const next = r[this.typeOf(addDays(day, 1))];
-    return { ...this.pointsOf(p), sleep: next.sleep ? next.sleep.start : null };
+    const out = { ...this.pointsOf(p), sleep: next.sleep ? next.sleep.start : null };
+    if (!DAYTIME.uses) out.work_start = out.work_end = null; // 日中の過ごし方が「なし」（D-187 ③）
+    return out;
   },
   // その日の予定時刻 { wake: '07:00', work_start: null, … }。その日だけの変更を先に見る
   timesFor(day) {
@@ -175,7 +183,7 @@ const Routine = {
     const o = this.overrides()[dateStr(day)];
     if (!o) return base;
     const out = { ...base };
-    for (const [id] of ROUTINE_ITEMS) if (this.overrideOf(day, id)) out[id] = o[id];
+    for (const [id] of ROUTINE_ITEMS) if (this.overrideOf(day, id) && (DAYTIME.uses || !id.startsWith('work_'))) out[id] = o[id];
     return out;
   },
   // その日の生活の時刻を予定の形で（深夜0〜4時の時刻は次の暦日の時点にする）
@@ -196,6 +204,8 @@ const Routine = {
   },
 };
 Routine.prune();
+// 今使っている端末の時刻を変えない（D-187 ⑥）
+if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routine.save(Routine.oldDefaults());
 
 // ---------- 設定の「毎日の時刻」 ----------
 (() => {
@@ -259,7 +269,7 @@ Routine.prune();
   // 1日の帯：0〜24時に6つの帯を塗る。0時をまたぐものは両端に分ける。ほかの長い帯に重なるもの（仕事の中の昼食など）は上に細く
   function renderStrip(times) {
     $('routine-strip-title').textContent = `${modeLabel()}の1日`;
-    const spans = ROUTINE_BANDS.filter(([id]) => times[id]).map(([id]) => {
+    const spans = SHOWN_BANDS.filter(([id]) => times[id]).map(([id]) => {
       const s = clockMin(times[id].start);
       return { id, s, e: s + times[id].min, min: times[id].min };
     });
@@ -352,7 +362,7 @@ Routine.prune();
     $('routine-mode-weekday').setAttribute('aria-pressed', String(mode === 'weekday'));
     $('routine-mode-holiday').setAttribute('aria-pressed', String(mode === 'holiday'));
     renderStrip(times);
-    $('routine-list').replaceChildren(...ROUTINE_BANDS.map(([id, label]) => bandRow(id, label, times[id])));
+    $('routine-list').replaceChildren(...SHOWN_BANDS.map(([id, label]) => bandRow(id, label, times[id])));
     $('routine-holidays').replaceChildren(...WEEK_LABELS.map((w, n) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -370,6 +380,19 @@ Routine.prune();
     $('routine-public').textContent = r.publicHolidays ? 'オン' : 'オフ';
   }
   $('routine-public').addEventListener('click', () => { update((x) => { x.publicHolidays = !x.publicHolidays; }); render(); });
+  // 日中の過ごし方（D-187）。名前・記録・声掛けが変わるので、保存して画面を読み直す（読み直したあとも、この欄を開いておく）
+  const DAYTIME_NAMES = { work: '仕事', school: '学校', none: 'なし' };
+  for (const b of document.querySelectorAll('#routine-daytime [data-daytime]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.daytime === DAYTIME.kind));
+    b.addEventListener('click', () => {
+      if (b.dataset.daytime === DAYTIME.kind) return;
+      if (!Prefs.set('daytime', b.dataset.daytime)) { $('routine-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+      Sound.play('select');
+      try { sessionStorage.setItem('routine.reopen', b.dataset.daytime); } catch (_) {}
+      window.dispatchEvent(new Event('routinechange'));
+      location.reload();
+    });
+  }
   $('routine-mode-weekday').addEventListener('click', () => { mode = 'weekday'; render(); });
   $('routine-mode-holiday').addEventListener('click', () => { mode = 'holiday'; render(); });
   // 予定の画面の「毎日の時刻」のボタンで開く・閉じる（D-060 ⑭）
@@ -386,6 +409,12 @@ Routine.prune();
     }
   });
   render();
+  let reopen = null;
+  try { reopen = sessionStorage.getItem('routine.reopen'); sessionStorage.removeItem('routine.reopen'); } catch (_) {}
+  if (reopen && DAYTIME_NAMES[reopen]) {
+    $('routine-open').click();
+    $('routine-status').textContent = `日中の過ごし方を「${DAYTIME_NAMES[reopen]}」にしました`;
+  }
 })();
 
 // ---------- その日だけ変える（D-060 ⑭）。予定のリストの生活の時刻の行から開く ----------

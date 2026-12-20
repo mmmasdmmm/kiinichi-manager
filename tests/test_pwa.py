@@ -364,6 +364,36 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_visible("#push-unregister") and page.is_visible("#push-rotate"))
         self.assertFalse(page.is_visible("#push-join") or page.is_visible("#owner-card"))
 
+    def test_first_launch_setup_asks_wake_sleep_and_daytime(self):
+        """初期設定で起きる時刻・寝る時刻・日中の過ごし方を聞く（D-187 ⑤）。間が短すぎれば保存しない。学校なら読み直して名前が変わる"""
+        page, calls = self.setup_page()
+        self.assertTrue(page.is_visible("#setup-routine"))
+        self.assertEqual((page.input_value("#setup-wake"), page.input_value("#setup-sleep")), ("06:30", "23:00"))
+        page.fill("#setup-invite", "ABCD-EFGH-JKLM")
+        page.fill("#setup-wake", "23:30")
+        page.click("#setup-start")
+        self.assertIn("1〜16時間にしてください", page.text_content("#setup-status"))
+        self.assertIsNone(page.evaluate("localStorage.getItem('db.routine')"))
+        page.fill("#setup-wake", "07:30")
+        page.fill("#setup-sleep", "00:30")
+        page.click("#setup-daytime [data-daytime=school]")
+        with page.expect_navigation(timeout=10_000):
+            page.click("#setup-start")
+        page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
+        r = json.loads(page.evaluate("localStorage.getItem('db.routine')"))
+        self.assertEqual(r["weekday"]["sleep"], {"start": "00:30", "min": 420})
+        self.assertEqual(r["weekday"]["breakfast"]["start"], "08:00")
+        self.assertEqual(r["weekday"]["work"], {"start": "08:30", "min": 420})
+        self.assertIsNone(r["holiday"]["work"])
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["daytime"], "school")
+        self.assertEqual(page.evaluate("ROUTINE_ITEMS.find(([id]) => id === 'work_start')[1]"), "授業開始")
+        # 毎日の時刻を保存済みなら、初期設定では聞かない（許可を取り直すとき）
+        page.evaluate("localStorage.removeItem('setup.done')")
+        page.context.clear_permissions()
+        page.reload()
+        self.assertEqual(page.get_attribute("body", "data-state"), "setup")
+        self.assertTrue(page.is_hidden("#setup-routine"))
+
     def test_previous_server_keys_are_removed_and_device_registers_by_invite(self):
         """段 8（D-185）：前の送信サーバーの合言葉・URL・印は起動時に消す。合言葉だけの端末は初期設定に戻り、
         設定を終えていた端末は「登録が消えています」を出して、招待コードでの登録を促す"""
@@ -3765,6 +3795,67 @@ class PwaTest(unittest.TestCase):
         """毎日の時刻の行を押して、下から出る画面を開く（D-157）"""
         page.click("#routine-list li[data-band=%s] button" % band_id)
         page.wait_for_selector("#routine-band", state="visible")
+
+    def school_lines(self, key, cond):
+        real = json.loads((APP_DIR / "data" / "dialogue.json").read_text(encoding="utf-8"))
+        return next(c for c in real[key]["conditions"] if c["id"] == cond)["lines"]
+
+    def test_daytime_school_names_lines_and_switch(self):
+        """日中の過ごし方（D-187）：「学校」は名前が 学校・授業開始・授業終わり、一言は学校向け。設定で変えると読み直し、欄は開いたまま"""
+        page = self.clock_page(9, 0, init_script="if (!localStorage.getItem('db.prefs')) localStorage.setItem('db.prefs', JSON.stringify({ daytime: 'school' }))")
+        page.goto(self.base + "real/index.html?mode=standalone")
+        page.wait_for_function("dialogue !== null")
+        self.assertIn("授業開始", page.text_content(".act[data-record=work_start]"))
+        page.click(".act[data-record=work_start]")
+        self.assertIn(page.text_content("#bubble-text"), self.school_lines("work_start", "school"))
+        page.click("#records-more")
+        self.assertIn("授業終わり", page.text_content("#records-list li[data-record=work_end]"))
+        # 授業終わりを押すと、学校向けの一言（このあと調子を聞くので吹き出しは上書きされる）
+        self.assertEqual(page.evaluate("recordTrigger('work_end')"), "record_done.school_end")
+        page.click("#records-sheet-close")
+        page.goto(self.base + "real/index.html?mode=standalone#schedule")
+        page.wait_for_function("dialogue !== null")
+        page.click("#routine-open")
+        self.assertEqual(page.evaluate("document.querySelector('#routine-list li[data-band=work] .band-name').firstChild.textContent"), "学校")
+        self.assertEqual(page.get_attribute("#routine-daytime [data-daytime=school]", "aria-pressed"), "true")
+        with page.expect_navigation():
+            page.click("#routine-daytime [data-daytime=work]")
+        page.wait_for_function("dialogue !== null")
+        self.assertTrue(page.is_visible("#routine-panel"))
+        self.assertEqual(page.text_content("#routine-status"), "日中の過ごし方を「仕事」にしました")
+        self.assertEqual(page.evaluate("document.querySelector('#routine-list li[data-band=work] .band-name').firstChild.textContent"), "仕事")
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["daytime"], "work")
+
+    def test_daytime_none_hides_work_but_keeps_times(self):
+        """日中の過ごし方「なし」（D-187 ③）：仕事開始・仕事終わり・休憩の時間帯・仕事の帯を出さない。保存した仕事の時刻は消さない"""
+        page = self.clock_page(10, 0, "#schedule", init_script="localStorage.setItem('db.prefs', JSON.stringify({ voice: false, daytime: 'none' }))")
+        self.assertIsNone(page.evaluate("Routine.timesFor(logicalDay(new Date())).work_start"))
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routine')"))["weekday"]["work"]["start"], "09:00")
+        page.click("#routine-open")
+        self.assertEqual(page.locator("#routine-list li[data-band=work]").count(), 0)
+        self.assertEqual(page.locator("#routine-strip-bar [data-band=work]").count(), 0)
+        page.goto(self.base + "index.html?mode=standalone#settings")
+        page.wait_for_function("dialogue !== null")
+        self.assertEqual(page.locator("#call-name-work_start, #call-name-work_end").count(), 0)
+        page.goto(self.base + "index.html?mode=standalone")
+        page.wait_for_function("dialogue !== null")
+        self.assertFalse(any(k in self.docked(page) for k in ("work_start", "work_end", "break")))
+        page.click("#records-more")
+        rows = page.eval_on_selector_all("#records-list .sheet-row", "els => els.map(e => e.dataset.record)")
+        self.assertEqual(rows, ["wake", "breakfast", "lunch", "break", "dinner", "bath", "brush", "sleep"])
+
+    def test_routine_defaults_are_general_and_existing_devices_keep_theirs(self):
+        """毎日の時刻のはじめの値（D-187 ④⑥）：新しい端末は一般的な目安。設定を終えていて保存していない端末は、前のはじめの値を保存して変えない"""
+        page = self.new_page()
+        page.goto(self.base + "index.html?mode=standalone")
+        self.assertIsNone(page.evaluate("localStorage.getItem('db.routine')"))
+        self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-09'))"),
+                         {"wake": "06:30", "breakfast": "07:00", "work_start": "09:00", "lunch": "12:00", "work_end": "18:00", "dinner": "19:00", "bath": "21:00", "sleep": "23:00"})
+        old = self.new_page(init_script="localStorage.setItem('setup.done','1')")
+        old.goto(self.base + "index.html?mode=standalone")
+        self.assertEqual(old.evaluate("Routine.timesFor(parseDay('2026-11-09'))"),
+                         {"wake": "07:00", "breakfast": "07:30", "work_start": "09:00", "lunch": "12:00", "work_end": "18:30", "dinner": "19:30", "bath": "22:30", "sleep": "23:30"})
+        self.assertIsNotNone(old.evaluate("localStorage.getItem('db.routine')"))
 
     def test_routine_settings_change_and_persist(self):
         page = self.clock_page(12, 30, "#schedule")
