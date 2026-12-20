@@ -424,6 +424,38 @@ test('週報：権限のある端末だけ。結果も入力も送信サーバ�
   assert.equal((await s.post('/api/weekly', tokenOf(w), { week: '2027-01-11', text: 'x' })).status, 400);
 });
 
+test('週報：Claude の鍵（D-186）。貼り付けで入った空白・改行・引用符は除く。鍵が通らなければ分かる文で断り、回数も書き直しの印も戻す', async () => {
+  assert.equal(_internal.claudeKey({ ANTHROPIC_API_KEY: ' "sk-ant-abc_DEF-1"\n' }), 'sk-ant-abc_DEF-1');
+  assert.equal(_internal.claudeKey({ ANTHROPIC_API_KEY: 'ｓｋ-ant-x\u200B' }), 'sk-ant-x');
+  assert.equal(_internal.claudeKey({ ANTHROPIC_API_KEY: '  \n' }), '');
+  const blank = setup({ ANTHROPIC_API_KEY: ' \n ' });
+  const o = await blank.owner();
+  const wb = await blank.member(o, { weekly: true });
+  assert.equal((await blank.post('/api/weekly', tokenOf(wb), wk())).status, 503);
+  const s = setup({ ANTHROPIC_API_KEY: ' sk-test\n' });
+  const own = await s.owner();
+  const w = await s.member(own, { weekly: true });
+  const calls = claude(s);
+  assert.equal((await s.post('/api/weekly', tokenOf(w), wk())).status, 200);
+  assert.equal(calls[0].headers['x-api-key'], 'sk-test');
+  globalThis.fetch = async () => new Response(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }), { status: 401 });
+  for (const over of [{}, { redo: true }]) {
+    const r = await s.post('/api/weekly', tokenOf(w), wk(over));
+    assert.equal(r.status, 503);
+    assert.equal(r.data.code, 'bad_key');
+    assert.match(r.data.error, /ANTHROPIC_API_KEY を入れ直す/);
+    assert.doesNotMatch(r.data.error, /x-api-key/);
+  }
+  assert.deepEqual(s.rows('SELECT n, r FROM usage').map((x) => ({ ...x })), [{ n: 1, r: 0 }]);
+  assert.equal(s.rows('SELECT * FROM weekly_redo').length, 0);
+  // ほかの失敗（Claude 側の不調など）は、今までどおり数える
+  globalThis.fetch = async () => new Response(JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }), { status: 529 });
+  const busy = await s.post('/api/weekly', tokenOf(w), wk());
+  assert.equal(busy.status, 502);
+  assert.match(busy.data.error, /Overloaded/);
+  assert.equal(s.rows('SELECT n FROM usage')[0].n, 2);
+});
+
 test('週報の回数：1端末は月5回（owner は10回）。書き直しは1週1回で端末の回数に数えない。全員の月の上限', async () => {
   const s = setup({ ANTHROPIC_API_KEY: 'sk-test', WEEKLY_MONTHLY_TOTAL: '8' });
   const own = await s.owner();

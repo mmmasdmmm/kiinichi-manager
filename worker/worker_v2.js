@@ -18,7 +18,7 @@ const DEFAULT_ORIGIN = 'https://mmmasdmmm.github.io';
 const VAPID_SUBJECT = 'https://mmmasdmmm.github.io/';
 const CLAUDE_MODEL = 'claude-opus-5-5';
 const DAY = 24 * 3600 * 1000;
-const CODE_VERSION = 'D-182'; // 貼ったコードが新しいかを、トップの表示で確かめるため
+const CODE_VERSION = 'D-186'; // 貼ったコードが新しいかを、トップの表示で確かめるため
 const MAX_DEVICES = 30; // 登録できる端末の数（D-171 ⑥）
 const MAX_QUEUE = 50; // 1端末あたりの予約
 const MAX_DELAY_SEC = 3 * 24 * 3600; // 予約は3日先まで
@@ -190,7 +190,7 @@ async function weeklyReport(env, dev, p, now = Date.now()) {
   if (!input) return { status: 400, body: { error: 'input（1週間の記録）がありません' } };
   if (input.length > WEEKLY_V2_MAX_INPUT) return { status: 400, body: { error: 'input が長すぎます' } };
   const days = Array.isArray(p.days) ? WEEK_DAYS.filter((w) => p.days.includes(w)) : WEEK_DAYS;
-  if (!env.ANTHROPIC_API_KEY) return { status: 503, body: { error: '週報の準備ができていません（シークレット ANTHROPIC_API_KEY が未設定です）' } };
+  if (!claudeKey(env)) return { status: 503, body: { error: '週報の準備ができていません（シークレット ANTHROPIC_API_KEY が未設定です）' } };
   const month = monthOf(now);
   const redo = p.redo === true;
   const limit = WEEKLY_PER_MONTH[dev.role] || WEEKLY_PER_MONTH.member;
@@ -207,12 +207,19 @@ async function weeklyReport(env, dev, p, now = Date.now()) {
   const system = [WEEKLY_V2_COMMON, WEEKLY_V2_MODE[tone]].join('\n\n');
   const messages = [{ role: 'user', content: input }];
   const opts = { level, days, tone, asideAllowed: p.asideAllowed !== false };
+  // 鍵が通らなかった（Claude は動いていない＝料金もかからない）ときは、数えた回数と書き直しの印を戻す（D-186）
+  const failed = async (r) => {
+    if (r.status !== 401 && r.status !== 403) return { status: 502, body: { error: r.error } };
+    await sql(env, 'UPDATE usage SET n = MAX(0, n - ?), r = MAX(0, r - ?) WHERE device_id = ? AND month = ?', redo ? 0 : 1, redo ? 1 : 0, dev.id, month).run();
+    if (redo) await sql(env, 'DELETE FROM weekly_redo WHERE device_id = ? AND week = ?', dev.id, week).run();
+    return { status: 503, body: { error: r.error, code: 'bad_key' } };
+  };
   let r = await callClaude(env, system, messages);
-  if (r.error) return { status: 502, body: { error: r.error } };
+  if (r.error) return failed(r);
   let checked = checkWeekly(parseWeekly(r.text), opts);
   if (!checked.ok) { // 形が崩れたら1回だけ書き直してもらう（prompt §4）
     r = await callClaude(env, system, [...messages, { role: 'assistant', content: r.text }, { role: 'user', content: weeklyRedoText(checked.retry) }]);
-    if (r.error) return { status: 502, body: { error: r.error } };
+    if (r.error) return failed(r);
     checked = checkWeekly(parseWeekly(r.text), opts);
     if (!checked.ok) return { status: 502, body: { error: `週報が決まった形になりませんでした（${checked.retry}）` } };
   }
@@ -766,19 +773,26 @@ function parseWeekly(text) {
   try { return JSON.parse(text.slice(a, b + 1)); } catch (_) { return null; }
 }
 
+// Claude の鍵。貼り付けで入りがちな前後の空白・改行・見えない文字・引用符は除く（鍵そのものに空白や引用符は無い。D-186）
+function claudeKey(env) {
+  return String(env.ANTHROPIC_API_KEY || '').normalize('NFKC').replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '').replace(/^["'「『]+|["'」』]+$/g, '');
+}
 async function callClaude(env, system, messages) {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      'x-api-key': env.ANTHROPIC_API_KEY,
+      'x-api-key': claudeKey(env),
       'anthropic-version': '2026-10-21',
       'anthropic-beta': 'server-side-fallback-2026-07-01', // 安全の判定で断られたら、別のモデルで書き直してもらう
     },
     body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 16000, output_config: { effort: 'medium' }, fallbacks: 'default', system, messages }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) return { error: 'Claude を呼べませんでした（' + (data.error && data.error.message ? String(data.error.message).slice(0, 200) : 'HTTP ' + res.status) + '）' };
+  if (res.status === 401 || res.status === 403) {
+    return { status: res.status, error: 'Claude の鍵が受け付けられませんでした。管理者が送信サーバーの ANTHROPIC_API_KEY を入れ直す必要があります（この回は数えません）' };
+  }
+  if (!res.ok) return { status: res.status, error: 'Claude を呼べませんでした（' + (data.error && data.error.message ? String(data.error.message).slice(0, 200) : 'HTTP ' + res.status) + '）' };
   if (data.stop_reason === 'refusal') return { error: '週報を作れませんでした（断られました）' };
   const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
   if (!text) return { error: '週報が空でした' };
@@ -842,4 +856,4 @@ async function encryptPayload(subscription, plaintext) {
 // --- 写しここまで ---
 
 // テスト用（Workers では使わない）
-export const _internal = { FALLBACK, checkWeekly, origins, wireUrl, normalizeInvite, newInvite, getVapid, runDue, cleanup, stats, adminKey, sha256, b64url, unb64url, hkdf, concat, MAX_DEVICES, WEEKLY_PER_MONTH };
+export const _internal = { FALLBACK, checkWeekly, claudeKey, origins, wireUrl, normalizeInvite, newInvite, getVapid, runDue, cleanup, stats, adminKey, sha256, b64url, unb64url, hkdf, concat, MAX_DEVICES, WEEKLY_PER_MONTH };
