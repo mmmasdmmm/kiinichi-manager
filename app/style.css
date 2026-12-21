@@ -668,6 +668,10 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
   box-shadow: inset 0 -1px 0 var(--color-gold-faint);
 }
 .cal-cell.out { color: var(--color-text-tertiary); }
+/* その日だけの区分（D-190）：日付の右に小さく「出」「休」 */
+.cal-daytype { margin-left: 2px; font-size: var(--fs-caption); font-weight: 600; color: var(--color-text-secondary); }
+.cal-daytype-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-2); }
+#cal-daytype { margin-top: var(--space-1); }
 .cal-cell.today { box-shadow: inset 0 2px 0 var(--color-accent), inset 0 -1px 0 var(--color-gold-faint); }
 .cal-cell[aria-pressed="true"] { background: var(--color-surface-2); box-shadow: inset 0 0 0 1px var(--color-text); }
 .cal-cell.today[aria-pressed="true"] { box-shadow: inset 0 2px 0 var(--color-accent), inset 0 0 0 1px var(--color-text); }
@@ -972,6 +976,9 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 /* 仕事終わりの提案の選択肢（D-059）。金は使わない（ホームの主ボタンは記録の1つだけ） */
 .bubble-choices { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .bubble-choices .cut-btn { flex: 1; }
+/* 連休を聞く（D-191）：4つは2列に。上の段が候補と日付を選ぶ、下の段が今年はない・まだ決まっていない */
+.season-choices { display: grid; grid-template-columns: 1fr 1fr; }
+.season-choices .cut-btn { margin-top: 0; padding-left: var(--space-1); padding-right: var(--space-1); }
 
 /* 設定の「詳しく」（D-060 ⑬）。説明文は2行以内にして、細かい条件はここに入れる。押せる範囲は 44px 四方以上（CR-A02。D-064 ⑦） */
 .more summary { display: inline-flex; align-items: center; min-width: var(--tap); min-height: var(--tap); cursor: pointer; font-size: var(--fs-footnote); color: var(--color-text-secondary); text-decoration: underline; }

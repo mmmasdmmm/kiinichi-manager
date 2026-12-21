@@ -114,6 +114,13 @@
           <button id="choice-review-change" type="button" class="cut-btn quiet chip">変える</button>
           <button id="choice-review-keep" type="button" class="cut-btn quiet chip">このまま</button>
         </div>
+        <!-- 夏と年末の連休を聞く（D-191）：2週間前から。候補の期間・日付を選ぶ・今年はない・まだ決まっていない。決めるのは本人 -->
+        <div id="bubble-season" class="bubble-choices season-choices" hidden>
+          <button id="season-candidate" type="button" class="cut-btn quiet chip">-</button>
+          <button id="season-pick" type="button" class="cut-btn quiet chip">日付を選ぶ</button>
+          <button id="season-none" type="button" class="cut-btn quiet chip">今年はない</button>
+          <button id="season-later" type="button" class="cut-btn quiet chip">まだ決まっていない</button>
+        </div>
       </section>
 
       <section class="next-strip" aria-label="次の予定">
@@ -294,6 +301,16 @@
         <div class="cal-week" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
         <div id="cal-grid" class="cal-grid"></div>
         <h2 id="cal-day-title" class="schedule-day-title">-</h2>
+        <!-- その日だけの区分（D-190）：休日の出勤・シフトの出勤日と休みの日。いつもの区分と違う日は、月の日付に「出」「休」の印 -->
+        <div class="field-label-row cal-daytype-head">
+          <span class="form-label" id="cal-daytype-label">この日の区分</span>
+          <small id="cal-daytype-note" class="field-label-aside"></small>
+        </div>
+        <div id="cal-daytype" class="schedule-modes" role="group" aria-labelledby="cal-daytype-label">
+          <button type="button" class="cut-btn quiet chip" data-daytype="weekday" aria-pressed="true">平日</button>
+          <button type="button" class="cut-btn quiet chip" data-daytype="holiday" aria-pressed="false">休日</button>
+        </div>
+        <p id="cal-daytype-status" class="status" role="status"></p>
         <ul id="cal-day-list" class="schedule-list" aria-labelledby="cal-day-title"></ul>
       </div>
 

@@ -71,6 +71,7 @@ const DB = {
   evening: 'db.evening',         // { date } … 夕方の提案をホームで出した日（その日1回だけにするため。D-073。この端末だけ）
   touch: 'db.touch',             // { mutedUntil, stoppedAt, muteLevel, lastAt } … 触る段階の打ち切りの黙る時間（D-087, D-088。閉じても覚える。この端末だけ）
   scenes: 'db.scenes',           // { first, since, shown: { キー: 日付 }, tasksSeen: { date, done } } … ホームを開いたときの場面（D-083。この端末だけ）
+  season: 'db.season',           // { 'yearend-2026': { answer: 'asked' / 'later' / 'none' / 'added', at: 日付, again } } … 夏と年末の連休を聞いた控え（D-191。この端末だけ）
   timerLog: 'db.timerLog',       // [ { id, taskId, name, start, end, minutes, how } ] … タスクから始めたタイマーの記録（D-117。90日。スプレッドシートに控え）
   blocks: 'db.blocks',           // [ { id, date, start, end, kind, title, taskId, color } ] … 1日の輪に置いた時間（D-112。スプレッドシートに控え）
   routineReview: 'db.routineReview', // { week, kept: ['weekday|bath', …] } … 毎日の時刻の見直しの提案で「このまま」を選んだもの（その週だけ。D-159。この端末だけ）

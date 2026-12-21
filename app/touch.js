@@ -325,6 +325,7 @@ const Scenes = (() => {
       }
       const pattern = typeof Stats !== 'undefined' ? Stats.patternLine(now) : null; // 記録のくせ（D-060 ⑩）
       if (pattern && showLine(pattern, { weight: W.carry })) { Stats.markShown(pattern, now); return true; }
+      if (typeof Season !== 'undefined' && Season.offer(now)) return true; // 夏と年末の連休を聞く（D-191。2週間前から）
       if (typeof Summary !== 'undefined' && Summary.offerHome(now, s.shown)) return true; // 毎日の時刻の見直しの提案（D-160。夜に1日1回）
       const ms = milestone(s, now);
       if (ms && !s.shown[ms] && showLine(ms, { weight: W.normal })) { s.shown[ms] = todayKey(now); return true; }

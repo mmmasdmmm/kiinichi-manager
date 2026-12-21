@@ -292,6 +292,15 @@ const Schedule = (() => {
     num.className = 'cal-date';
     num.textContent = String(date.getDate());
     b.append(num);
+    // その日だけ区分を変えた日（D-190）：いつもは休日の出勤日に「出」、いつもは平日の休みの日に「休」
+    const own = Routine.load().days[dateStr(date)];
+    if (own) {
+      const mark = document.createElement('span');
+      mark.className = 'cal-daytype';
+      mark.textContent = own === 'weekday' ? '出' : '休';
+      num.append(mark);
+      b.setAttribute('aria-label', `${b.getAttribute('aria-label')} この日だけ${own === 'weekday' ? '平日' : '休日'}`);
+    }
     for (const e of tags.slice(0, CELL_TAGS)) {
       const tag = document.createElement('span');
       tag.className = 'cal-tag' + (e.task ? ' task' : '');
@@ -306,6 +315,7 @@ const Schedule = (() => {
     }
     b.addEventListener('click', () => {
       selected = date;
+      $('cal-daytype-status').textContent = ''; // その日だけの区分の知らせは、選んだ日のものだけ
       if (date.getMonth() !== cursor.getMonth()) cursor = new Date(date.getFullYear(), date.getMonth(), 1);
       render(new Date(), true);
     });
@@ -324,7 +334,26 @@ const Schedule = (() => {
     const tasks = dueTasks(selected);
     const next = nextEvent(now);
     $('cal-day-title').textContent = dayLabel(selected);
+    renderDayType();
     $('cal-day-list').replaceChildren(...tasks.map(taskRow), ...(events.length || tasks.length ? events.map((e) => row(e, now, next)) : [noneRow()]));
+  }
+  // ---------- その日だけの区分（D-190） ----------
+  const TYPE_NAMES = { weekday: '平日', holiday: '休日' };
+  function renderDayType() {
+    const type = Routine.typeOf(selected), usual = Routine.usualTypeOf(selected);
+    for (const b of document.querySelectorAll('#cal-daytype [data-daytype]')) b.setAttribute('aria-pressed', String(b.dataset.daytype === type));
+    $('cal-daytype-note').textContent = type === usual ? 'いつもどおり' : `この日だけ（いつもは${TYPE_NAMES[usual]}）`;
+  }
+  for (const b of document.querySelectorAll('#cal-daytype [data-daytype]')) {
+    b.addEventListener('click', () => {
+      const type = b.dataset.daytype;
+      if (type === Routine.typeOf(selected)) return;
+      const back = type === Routine.usualTypeOf(selected);
+      if (!Routine.setDayType(selected, type)) { $('cal-daytype-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+      Sound.play('select');
+      window.dispatchEvent(new Event('routinechange')); // ホームの記録ボタン・声掛けの予約・予定の画面を決め直す
+      $('cal-daytype-status').textContent = back ? `${labelShort(selected)}をいつもどおり（${TYPE_NAMES[type]}）に戻しました` : `${labelShort(selected)}をこの日だけ${TYPE_NAMES[type]}にしました`;
+    });
   }
   // ---------- 1日の輪（D-108） ----------
   // 描く順（あとのものが上）と色（D-111。そのほかは置いたときに選んだ色）

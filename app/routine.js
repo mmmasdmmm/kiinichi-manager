@@ -80,12 +80,12 @@ const Routine = {
   defaults(wake = '06:30', sleep = '23:00', daytime = DAYTIME.kind) {
     const [ws, we] = daytime === 'school' ? ['08:30', '15:30'] : ['09:00', '18:00'];
     const weekday = routineBandsFromPoints({ wake, breakfast: clockHm(clockMin(wake) + 30), work_start: ws, lunch: '12:00', work_end: we, dinner: '19:00', bath: '21:00', sleep });
-    return { weekday, holiday: { ...weekday, work: null }, holidays: [0, 6], publicHolidays: true, breaks: [] }; // publicHolidays：祝日も休日にする（D-094）。breaks：休みの期間（D-189）
+    return { weekday, holiday: { ...weekday, work: null }, holidays: [0, 6], publicHolidays: true, breaks: [], days: {} }; // publicHolidays：祝日も休日にする（D-094）。breaks：休みの期間（D-189）。days：その日だけの区分（D-190）
   },
   // D-187 より前のはじめの値（D-155。作者の時刻）。設定を終えていて毎日の時刻を保存していない端末は、これを保存して時刻を変えない（D-187 ⑥）
   oldDefaults() {
     const weekday = routineBandsFromPoints({ wake: '07:00', breakfast: '07:30', work_start: '09:00', lunch: '12:00', work_end: '18:30', dinner: '19:30', bath: '22:30', sleep: '23:30' });
-    return { weekday, holiday: { ...weekday, work: null }, holidays: [0, 6], publicHolidays: true, breaks: [] };
+    return { weekday, holiday: { ...weekday, work: null }, holidays: [0, 6], publicHolidays: true, breaks: [], days: {} };
   },
   // 休みの期間（D-189）：[{ start: 'YYYY-MM-DD', end: 'YYYY-MM-DD' }]。終わりの日を含み、その間は休日の時刻にする。
   // 1つの期間は BREAK_MAX_DAYS 日まで。形の違うものは読まない。始めの日の順に並べる
@@ -95,6 +95,13 @@ const Routine = {
     return v.filter((b) => b && ok(b.start) && ok(b.end) && b.start <= b.end && breakDays(b) <= BREAK_MAX_DAYS)
       .map((b) => ({ start: b.start, end: b.end }))
       .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : a.end < b.end ? -1 : 1));
+  },
+  // その日だけの区分（D-190）：{ 'YYYY-MM-DD': 'weekday' か 'holiday' }。休日の出勤・シフトの出勤日と休みの日
+  dayTypesOf(v) {
+    const out = {};
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+    for (const [k, t] of Object.entries(v)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && (t === 'weekday' || t === 'holiday')) out[k] = t;
+    return out;
   },
   // その日（0時の Date）を含む休みの期間。なければ null
   breakOf(day) {
@@ -125,6 +132,7 @@ const Routine = {
       holidays: Array.isArray(r.holidays) ? [...new Set(r.holidays.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort() : d.holidays,
       publicHolidays: typeof r.publicHolidays === 'boolean' ? r.publicHolidays : d.publicHolidays,
       breaks: this.breaksOf(r.breaks),
+      days: this.dayTypesOf(r.days),
     };
   },
   save(r) { return Store.write(DB.routine, { ...r, updatedAt: Date.now() }); },
@@ -139,10 +147,22 @@ const Routine = {
   },
   // その日（0時の Date。1日の区切りは朝4時なので logicalDay() の値を渡す）が平日か休日か
   // 「祝日も休日にする」がオンなら、日本の祝日も休日（D-094）。休みの期間の中の日も休日（D-189）
+  // その日だけの区分（D-190）があればそれ（休みの期間の中の出勤日も）
   typeOf(day) {
     const r = this.load();
+    return r.days[dateStr(day)] || this.usualTypeOf(day, r);
+  },
+  // その日だけの区分を入れないときの区分（いつもの区分）
+  usualTypeOf(day, r = this.load()) {
     const k = dateStr(day);
     return r.holidays.includes(day.getDay()) || (r.publicHolidays && JpHoliday.nameOf(day)) || r.breaks.some((b) => b.start <= k && k <= b.end) ? 'holiday' : 'weekday';
+  },
+  // その日だけの区分を決める（D-190）。いつもの区分と同じか undefined なら、決めたものを消す
+  setDayType(day, type) {
+    const r = this.load();
+    const k = dateStr(day);
+    if (type === undefined || type === this.usualTypeOf(day, r)) delete r.days[k]; else r.days[k] = type;
+    return this.save(r);
   },
   // その日だけの変更 { 'YYYY-MM-DD': { wake: '08:30', breakfast: null } }（D-060 ⑭）
   overrides() {
@@ -183,6 +203,8 @@ const Routine = {
     if (keys.length) { keys.forEach((k) => delete all[k]); Store.write(DB.routineOverrides, all); }
     const r = Store.read(DB.routine);
     if (r && Array.isArray(r.breaks) && r.breaks.some((b) => !b || !(b.end >= limit))) Store.write(DB.routine, { ...r, breaks: this.breaksOf(r.breaks).filter((b) => b.end >= limit) });
+    const days = r && r.days && typeof r.days === 'object' ? Object.keys(r.days).filter((k) => !(k >= limit)) : [];
+    if (days.length) { const d = { ...r.days }; days.forEach((k) => delete d[k]); Store.write(DB.routine, { ...Store.read(DB.routine), days: d }); }
   },
   // 平日・休日の時刻（その日だけの変更を入れない）
   // 睡眠は「起きる日の区分」で決める（D-155。Q1）：その日の起床＝その日の区分の睡眠の終わり、
@@ -453,6 +475,17 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
     breakText('routine-break-end');
   });
   $('routine-break-end').addEventListener('change', () => breakText('routine-break-end'));
+  // ホームの「日付を選ぶ」（D-191）：欄を開いて、候補の期間を入れた入力を出す
+  window.addEventListener('routinebreakopen', (e) => {
+    if ($('routine-panel').hidden) $('routine-open').click();
+    showBreakForm(true);
+    $('routine-break-start').value = e.detail.start;
+    $('routine-break-end').value = e.detail.end;
+    breakText('routine-break-start');
+    breakText('routine-break-end');
+    const top = $('routine-break-form').getBoundingClientRect().top;
+    window.scrollTo(0, Math.max(0, window.scrollY + top - window.innerHeight / 3));
+  });
   $('routine-break-save').addEventListener('click', () => {
     const b = { start: $('routine-break-start').value, end: $('routine-break-end').value };
     const say = (m) => { $('routine-status').textContent = m; Sound.play('open'); };
@@ -530,7 +563,8 @@ const RoutineDay = (() => {
     const base = Routine.baseTimesFor(day)[ev.id];
     const over = Routine.overrideOf(day, ev.id);
     $('routine-day-title').textContent = `${labelShort(day)}の${ev.title}`;
-    const holidayName = (Routine.load().publicHolidays && JpHoliday.nameOf(day)) || (Routine.breakOf(day) ? '休みの期間' : '');
+    const own = Routine.load().days[dateStr(day)];
+    const holidayName = own ? 'この日だけ' : (Routine.load().publicHolidays && JpHoliday.nameOf(day)) || (Routine.breakOf(day) ? '休みの期間' : '');
     $('routine-day-base').textContent = `${Routine.typeOf(day) === 'holiday' ? '休日' : '平日'}${holidayName ? `（${holidayName}）` : ''}の時刻：${base || 'なし'}${over ? `（この日だけ${over.value === null ? 'なし' : over.value}にしています）` : ''}`;
     $('routine-day-time').value = (over ? over.value : base) || base || '';
     $('routine-day-reset').hidden = !over;
@@ -549,4 +583,83 @@ const RoutineDay = (() => {
   $('routine-day-none').addEventListener('click', () => apply(null));
   $('routine-day-reset').addEventListener('click', () => apply(undefined, 'open'));
   return { open };
+})();
+
+// ---------- 夏と年末の連休を聞く（D-191） ----------
+// 候補の始めの日の2週間前から前の日まで、ホームを開いたときに1回（Scenes.show から）。その季節に休みの期間を入れていれば聞かない。
+// 「まだ決まっていない」か答えなかったときは、1週間たってからもう一度だけ聞く。日中の過ごし方が「なし」の人には聞かない
+const Season = (() => {
+  const $ = (id) => document.getElementById(id);
+  // 候補（月-日）。学校は学校の長い休みのよくある日付。around はこの季節の休みとみなす範囲（ここに休みの期間があれば聞かない）
+  const KINDS = {
+    summer: { name: '夏', work: ['08-13', '08-16'], school: ['07-20', '08-31'], around: ['07-01', '09-15'] },
+    yearend: { name: '年末', work: ['12-29', '01-03'], school: ['12-25', '01-07'], around: ['12-15', '01-15'] },
+  };
+  const at = (y, md, startMd) => `${md < startMd ? y + 1 : y}-${md}`; // 終わりが年をまたぐとき（1月）は次の年
+  const load = () => { const v = Store.read(DB.season, {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+  const short = (k) => { const d = parseDay(k); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  let asked = null; // 今出している問い
+  function due(now = new Date()) {
+    if (!DAYTIME.uses) return null;
+    const today = todayKey(now), y = logicalDay(now).getFullYear();
+    const r = Routine.load();
+    for (const [kind, k] of Object.entries(KINDS)) {
+      const [s0, e0] = k[DAYTIME.kind === 'school' ? 'school' : 'work'];
+      const start = `${y}-${s0}`, end = at(y, e0, s0);
+      if (today < dateStr(addDays(parseDay(start), -14)) || today >= start) continue;
+      const a0 = `${y}-${k.around[0]}`, a1 = at(y, k.around[1], k.around[0]);
+      if (r.breaks.some((b) => b.start <= a1 && b.end >= a0)) continue;
+      const key = `${kind}-${y}`, st = load()[key];
+      if (st && (st.answer === 'none' || st.answer === 'added')) continue;
+      if (st && (st.again || today < dateStr(addDays(parseDay(st.at), 7)))) continue;
+      return { kind, key, start, end, name: k.name, again: Boolean(st) };
+    }
+    return null;
+  }
+  function remember(key, patch) {
+    const all = load();
+    all[key] = { ...(all[key] || {}), ...patch };
+    return Store.write(DB.season, all);
+  }
+  // 出したら true
+  function offer(now = new Date()) {
+    const d = due(now);
+    if (!d) return false;
+    const key = d.again ? 'season_ask.again' : `season_ask.ask_${d.kind}`;
+    if (!showLine(key, { vars: { season: d.name }, weight: LINE_WEIGHT.carry })) return false;
+    remember(d.key, d.again ? { again: true } : { answer: 'asked', at: todayKey(now) });
+    asked = d;
+    const range = `${short(d.start)}〜${short(d.end)}`;
+    $('season-candidate').textContent = range;
+    $('season-candidate').setAttribute('aria-label', `${labelShort(parseDay(d.start))}〜${labelShort(parseDay(d.end))}を休みの期間にする`);
+    $('bubble-season').hidden = false;
+    return true;
+  }
+  function answer(patch, line, vars) {
+    const d = asked;
+    if (!d) return null;
+    if (!remember(d.key, { ...patch, at: todayKey() })) { homeToast.show(SAVE_FAILED); return null; }
+    asked = null;
+    Sound.play('decide'); // キィニチへの答え（D-145）
+    if (line) showLine(line, { vars });
+    return d;
+  }
+  $('season-candidate').addEventListener('click', () => {
+    const d = asked;
+    if (!d) return;
+    const r = Routine.load();
+    r.breaks = Routine.breaksOf([...r.breaks, { start: d.start, end: d.end }]);
+    if (!Routine.save(r)) { homeToast.show(SAVE_FAILED); return; }
+    window.dispatchEvent(new Event('routinechange'));
+    answer({ answer: 'added' }, 'season_ask.added', { range: `${short(d.start)}〜${short(d.end)}` });
+  });
+  $('season-pick').addEventListener('click', () => {
+    const d = answer({ answer: 'later' }, null);
+    if (!d) return;
+    location.hash = '#schedule';
+    setTimeout(() => window.dispatchEvent(new CustomEvent('routinebreakopen', { detail: { start: d.start, end: d.end } })), 0);
+  });
+  $('season-none').addEventListener('click', () => answer({ answer: 'none' }, 'season_ask.none'));
+  $('season-later').addEventListener('click', () => answer({ answer: 'later' }, 'season_ask.later'));
+  return { due, offer };
 })();

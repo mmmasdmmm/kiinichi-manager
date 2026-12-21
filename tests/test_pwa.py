@@ -430,7 +430,7 @@ class PwaTest(unittest.TestCase):
         page.goto(self.base + "index.html?mode=standalone" + query)
         return page
 
-    def clock_page(self, hour, minute, query="", size=(393, 852), safe=None, day=9, init_script=None, routes=None):
+    def clock_page(self, hour, minute, query="", size=(393, 852), safe=None, day=9, init_script=None, routes=None, month=11):
         """時刻と画面の大きさを決めて、設定済みの状態でホームを開く。safe=(上, 下) でセーフエリアを模す。
         routes={URL の形: 処理} で、開く前から通信を差し替える"""
         ctx = self.browser.new_context(permissions=["notifications"], viewport={"width": size[0], "height": size[1]})
@@ -445,7 +445,7 @@ class PwaTest(unittest.TestCase):
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         self.addCleanup(lambda: self.assertEqual(errors, [], "JSエラーが出ている"))
-        page.clock.install(time=datetime(2026, 11, day, hour, minute, 0))
+        page.clock.install(time=datetime(2026, month, day, hour, minute, 0))
         page.goto(self.base + "index.html?mode=standalone" + query)
         if safe:
             page.evaluate("([t, b]) => { const r = document.documentElement.style; r.setProperty('--safe-top', t + 'px'); r.setProperty('--safe-bottom', b + 'px'); }", list(safe))
@@ -3856,6 +3856,95 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(old.evaluate("Routine.timesFor(parseDay('2026-11-09'))"),
                          {"wake": "07:00", "breakfast": "07:30", "work_start": "09:00", "lunch": "12:00", "work_end": "18:30", "dinner": "19:30", "bath": "22:30", "sleep": "23:30"})
         self.assertIsNotNone(old.evaluate("localStorage.getItem('db.routine')"))
+
+    def test_day_type_per_day_in_month_view(self):
+        """その日だけの区分（D-190）：月のカレンダーで選んだ日を平日（出勤）・休日（休み）にする。印「出」「休」、休みの期間の中の出勤、60日より前は消す"""
+        init = "localStorage.setItem('db.routine', JSON.stringify({ breaks: [{ start: '2026-11-16', end: '2026-11-20' }], days: { '2026-08-01': 'weekday', '2026-11-12': 'bad' } }))"
+        page = self.clock_page(10, 0, "#schedule", day=10, init_script=init)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routine')"))["days"], {"2026-11-12": "bad"})  # 60日より前は消す（形の違うものは読まないだけ）
+        page.click("#schedule-mode-month")
+        page.click(".cal-cell[data-date='2026-11-14']")
+        self.assertEqual(page.get_attribute("#cal-daytype [data-daytype=holiday]", "aria-pressed"), "true")
+        self.assertEqual(page.text_content("#cal-daytype-note"), "いつもどおり")
+        page.click("#cal-daytype [data-daytype=weekday]")
+        self.assertEqual(page.text_content("#cal-daytype-status"), "11/14(土)をこの日だけ平日にしました")
+        self.assertEqual(page.text_content("#cal-daytype-note"), "この日だけ（いつもは休日）")
+        self.assertEqual(page.text_content(".cal-cell[data-date='2026-11-14'] .cal-daytype"), "出")
+        self.assertEqual(page.evaluate("Routine.typeOf(parseDay('2026-11-14'))"), "weekday")
+        self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-14')).work_start"), "09:00")
+        page.click("#cal-daytype [data-daytype=holiday]")
+        self.assertEqual(page.text_content("#cal-daytype-status"), "11/14(土)をいつもどおり（休日）に戻しました")
+        self.assertEqual(page.locator(".cal-cell[data-date='2026-11-14'] .cal-daytype").count(), 0)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routine')"))["days"], {})
+        # いつもは平日の日を休みに
+        page.click(".cal-cell[data-date='2026-11-11']")
+        self.assertEqual(page.text_content("#cal-daytype-status"), "")
+        page.click("#cal-daytype [data-daytype=holiday]")
+        self.assertEqual(page.text_content(".cal-cell[data-date='2026-11-11'] .cal-daytype"), "休")
+        self.assertIsNone(page.evaluate("Routine.timesFor(parseDay('2026-11-11')).work_start"))
+        # 休みの期間の中の出勤日
+        page.click(".cal-cell[data-date='2026-11-18']")
+        self.assertEqual(page.text_content("#cal-daytype-note"), "いつもどおり")
+        page.click("#cal-daytype [data-daytype=weekday]")
+        self.assertEqual(page.evaluate("[Routine.typeOf(parseDay('2026-11-17')), Routine.typeOf(parseDay('2026-11-18'))]"), ["holiday", "weekday"])
+        page.evaluate("RoutineDay.open({ id: 'wake', title: '起床', day: '2026-11-18' })")
+        self.assertIn("平日（この日だけ）の時刻", page.text_content("#routine-day-base"))
+
+    def real_lines(self, key, cond):
+        """本物のセリフ（app/data/dialogue.json）の、その条件の文（3つの関係性すべて）"""
+        real = json.loads((APP_DIR / "data" / "dialogue.json").read_text(encoding="utf-8"))
+        c = next(c for c in real[key]["conditions"] if c["id"] == cond)
+        return c["lines"] + c.get("lines_friend", []) + c.get("lines_sweet", [])
+
+    def season_page(self, month, day, extra=""):
+        init = "localStorage.setItem('db.scenes', JSON.stringify({ first: '2026-11-01', since: '2026-11-01', shown: {} }));" + extra
+        page = self.clock_page(10, 0, month=month, day=day, init_script=init)
+        page.goto(self.base + "real/index.html?mode=standalone")
+        page.wait_for_function("dialogue !== null")
+        return page
+
+    def test_season_ask_yearend_candidate_adds_break(self):
+        """連休を聞く（D-191）：年末の2週間前からホームで聞く。候補を押すと休みの期間に入り、もう聞かない"""
+        page = self.season_page(12, 21)
+        self.assertTrue(page.is_visible("#bubble-season"))
+        self.assertIn(page.text_content("#bubble-text"), self.real_lines("season_ask", "ask_yearend"))
+        self.assertEqual(page.text_content("#season-candidate"), "12/29〜1/3")
+        page.click("#season-candidate")
+        self.assertTrue(page.is_hidden("#bubble-season"))
+        self.assertIn(page.text_content("#bubble-text"), [x.replace("{range}", "12/29〜1/3") for x in self.real_lines("season_ask", "added")])
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routine')"))["breaks"], [{"start": "2026-12-29", "end": "2027-01-03"}])
+        self.assertEqual(page.evaluate("Routine.typeOf(parseDay('2026-12-30'))"), "holiday")
+        self.assertIsNone(page.evaluate("Season.due(new Date())"))
+
+    def test_season_ask_timing_later_none_and_pick(self):
+        """連休を聞く（D-191）：2週間より前は聞かない。「まだ決まっていない」は1週間後に1回だけ。「今年はない」は聞かない。「日付を選ぶ」は休みの期間の入力を開く。なしの人には聞かない"""
+        page = self.season_page(12, 14)
+        self.assertIsNone(page.evaluate("Season.due(new Date())"))  # 12/29 の2週間前（12/15）より前
+        self.assertTrue(page.is_hidden("#bubble-season"))
+        page = self.season_page(12, 15)
+        self.assertTrue(page.is_visible("#bubble-season"))
+        page.click("#season-later")
+        self.assertIn(page.text_content("#bubble-text"), self.real_lines("season_ask", "later"))
+        self.assertIsNone(page.evaluate("Season.due(new Date())"))
+        self.assertIsNone(page.evaluate("Season.due(new Date(2026, 11, 21, 10))"))
+        self.assertTrue(page.evaluate("Season.due(new Date(2026, 11, 22, 10)).again"))
+        state = page.evaluate("localStorage.getItem('db.season')")
+        page = self.season_page(12, 22, f"localStorage.setItem('db.season', {json.dumps(state)});")
+        self.assertIn(page.text_content("#bubble-text"), [x.replace("{season}", "年末") for x in self.real_lines("season_ask", "again")])
+        page.click("#season-pick")
+        page.wait_for_selector("#routine-break-form:not([hidden])")
+        self.assertEqual((page.input_value("#routine-break-start"), page.input_value("#routine-break-end")), ("2026-12-29", "2027-01-03"))
+        self.assertIsNone(page.evaluate("Season.due(new Date(2026, 11, 28, 10))"))  # もう一度聞いたので、それきり
+        page = self.season_page(7, 30)
+        self.assertEqual(page.text_content("#season-candidate"), "8/13〜8/16")
+        page.click("#season-none")
+        self.assertIsNone(page.evaluate("Season.due(new Date(2026, 7, 10, 10))"))
+        school = self.season_page(7, 6, "localStorage.setItem('db.prefs', JSON.stringify({ daytime: 'school' }));")
+        self.assertEqual(school.text_content("#season-candidate"), "7/20〜8/31")
+        none = self.season_page(12, 21, "localStorage.setItem('db.prefs', JSON.stringify({ daytime: 'none' }));")
+        self.assertIsNone(none.evaluate("Season.due(new Date())"))
+        already = self.season_page(12, 21, "localStorage.setItem('db.routine', JSON.stringify({ breaks: [{ start: '2026-12-26', end: '2027-01-04' }] }));")
+        self.assertIsNone(already.evaluate("Season.due(new Date())"))
 
     def test_break_period_makes_weekdays_holiday(self):
         """休みの期間（D-189）：期間の中の平日は休日の時刻（仕事なし）。足す・消す、まちがった期間は足さない、終わって60日たったものは消す"""
