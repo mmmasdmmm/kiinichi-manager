@@ -75,6 +75,7 @@ const DB = {
   timerLog: 'db.timerLog',       // [ { id, taskId, name, start, end, minutes, how } ] … タスクから始めたタイマーの記録（D-117。90日。スプレッドシートに控え）
   blocks: 'db.blocks',           // [ { id, date, start, end, kind, title, taskId, color } ] … 1日の輪に置いた時間（D-112。スプレッドシートに控え）
   routineReview: 'db.routineReview', // { week, kept: ['weekday|bath', …] } … 毎日の時刻の見直しの提案で「このまま」を選んだもの（その週だけ。D-159。この端末だけ）
+  lastSeen: 'db.lastSeen',       // { at } … 最後にアプリを使っていた時刻（休憩の声掛けの判定。D-194。この端末だけ・引っ越しで移さない）
   notify: 'db.notify',           // { 予約したキー: { at, body } } … 送信サーバーに予約した声掛け（D-049。この端末だけ）
 };
 const SCHEMA = 5;

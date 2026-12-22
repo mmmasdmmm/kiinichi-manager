@@ -174,7 +174,7 @@ const Touch = (() => {
 })();
 
 // ---------- ホームを開いたときの場面（D-083 ④の優先順） ----------
-// 通知から開いた ＞ 夕方の提案 ＞ 初回起動 ＞ 翌日の再訪・疲れた日 ＞ 記録のくせ ＞ 節目 ＞ タスクの進み具合 ＞ レア ＞ 時間帯の一言。
+// 通知から開いた ＞ 夕方の提案 ＞ 明日へのメモ ＞ 休憩の声掛け（D-194）＞ 初回起動 ＞ 翌日の再訪・疲れた日 ＞ 記録のくせ ＞ 節目 ＞ タスクの進み具合 ＞ レア ＞ 時間帯の一言。
 // 通知と夕方の提案は app.js（applyOpenParams・offerEvening）、時間帯の一言は app.js の showIdle が受け持つ。ここはその間
 const Scenes = (() => {
   const MILESTONES = [7, 30, 100];   // 使い始めて何日目か（使い始めた日を1日目）
@@ -318,6 +318,7 @@ const Scenes = (() => {
     try {
       const first = firstLaunch(s, now);
       if (memo(s, now)) return true; // 明日へのメモ（重さ1。D-161）
+      if (typeof BreakCall !== 'undefined' && BreakCall.offer(now, s.shown)) return true; // 休憩の声掛け（D-194。前回使ってから3時間）
       if (first && showLine(first, { weight: W.carry })) return true;
       for (const { key, vars } of careKeys(now)) {
         if (shownToday(s, key, now) || (key.startsWith('home.after_') && s.shown[key] === yesterdayKey(now))) continue; // 2日続けて出さない
@@ -384,4 +385,64 @@ const IdleLine = (() => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (onHome()) startStay(); } else stop(); });
   dialogueReady.then(() => startStay());
   return { IDLE_MS, startStay };
+})();
+
+// ---------- 休憩の声掛け（D-194。2026-12-22 の依頼 D。90分の通知の代わり） ----------
+// アプリを開いていない時間を「続けて作業していたかもしれない時間」とみなし（推定）、仕事・学校の時間の中で、
+// 前回アプリを使ってから3時間以上たって開いたとき、ホームでキィニチが休憩を促す（通知はしない。通知の許可がなくても出る）。
+//   ・数え始め：前回使った時刻・今日の仕事開始の予定時刻・昼食の終わり（昼食の時間を過ぎていれば）のうち一番遅いもの
+//     （昼食をはさんだら、そこで休んだとみなして昼食の後から数える。昼食の時間の中に開いたときは出さない）
+//   ・仕事開始の予定時刻 ≦ 今 ＜ 仕事終わりの予定時刻で、「仕事終わり」をまだ押していないときだけ。休日・日中の過ごし方が「なし」の日は出さない
+//   ・同じ空き時間には1回だけ（db.scenes の shown.break_gap に、数え始めた前回の時刻を残す）
+// 前回使った時刻は db.lastSeen（この端末だけ。スプレッドシート・引っ越しには入れない）。表示中は1分ごと・裏に回すときに書く。
+// 2分半より長く間が空いていたら「その間は使っていなかった」とみなす（iPhone が知らせずに止めたときも、次に動いたときに気づく）
+const BreakCall = (() => {
+  const GAP_MIN = 180;            // 前回使ってからこの分以上（3時間。利用者の希望値）
+  const AWAY_MS = 150 * 1000;     // これより長く間が空いたら、使っていなかったとみなす
+  const SHOWN = 'break_gap';
+  const read = () => { const v = Store.read(DB.lastSeen, null); return v && Number.isFinite(v.at) ? v.at : null; };
+  let alive = read();             // 最後に使っていたと分かっている時刻
+  let before = null;              // 今の利用の前に、最後に使っていた時刻（数え始めの候補）
+  // 使っている合図：間が空いていたら、空く前の時刻を before にする
+  function refresh(now = Date.now()) {
+    if (alive !== null && now - alive > AWAY_MS) before = alive;
+    alive = now;
+    Store.write(DB.lastSeen, { at: now });
+  }
+  refresh(); // 読み込んだとき（前の利用の最後の時刻を before に）
+  setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60 * 1000);
+  const away = () => { alive = Date.now(); Store.write(DB.lastSeen, { at: alive }); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') away(); });
+  window.addEventListener('pagehide', away);
+
+  // 声を掛けるなら数え始めの時刻（ミリ秒）、掛けないなら null
+  function due(now = new Date()) {
+    refresh(now.getTime());
+    if (!DAYTIME.uses || before === null) return null;
+    const day = logicalDay(now);
+    const times = Routine.timesFor(day);
+    const ws = routineMinutes(times.work_start), we = routineMinutes(times.work_end);
+    if (ws === null || we === null) return null;
+    const at = (min) => day.getTime() + min * 60000;
+    const t = now.getTime();
+    if (t < at(ws) || t >= at(we) || Records.status('work_end', Records.day(now)).state === 'done') return null;
+    let from = Math.max(before, at(ws));
+    const ls = routineMinutes(times.lunch);
+    if (ls !== null) {
+      const band = Routine.load()[Routine.typeOf(day)];
+      const le = ls + ((band && band.lunch && band.lunch.min) || BAND_DEFAULT_MIN.lunch);
+      if (t >= at(ls) && t < at(le)) return null; // 昼食の時間の中
+      if (t >= at(le)) from = Math.max(from, at(le));
+    }
+    return t - from >= GAP_MIN * 60000 ? before : null;
+  }
+  // ホームを開いたとき（Scenes.show から）。出したら true。shown は Scenes の控え（呼ぶ側で保存する）
+  function offer(now, shown) {
+    const b = due(now);
+    if (b === null || shown[SHOWN] === String(b)) return false;
+    if (!showLine('break_gap.default', { weight: LINE_WEIGHT.carry })) return false;
+    shown[SHOWN] = String(b);
+    return true;
+  }
+  return { due, offer, refresh, GAP_MIN };
 })();

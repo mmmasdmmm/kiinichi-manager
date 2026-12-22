@@ -3,7 +3,7 @@
 //   毎日の時刻の項目ごとに、設定で「時刻ちょうど」「30分後」「なし」を選ぶ（D-098）。記録か「今日はなし」で取り消す
 //     食事 meal:<日付>:<項目>／就寝 sleep:<日付>／ほか call:<日付>:<項目>
 //     セリフ：食事の30分後 midday_check.meal_overdue、就寝ちょうど before_sleep.default、ほかは call_on_time.<項目>・call_late.<項目>（文がなければ送らない）
-//   休憩   break:<日付>                 仕事開始（または最後の休憩）から90分後。仕事終わりの予定より前だけ
+//   （休憩の90分後の通知はやめた。休憩はアプリを開いたときにホームで促す：touch.js の BreakCall。D-194。予約済みの break:<日付> は次のすり合わせで取り消される）
 //   夜     night:<日付>                 就寝の1時間前。夕食・入浴・歯磨きの残りの数でセリフを変える。残りがなければ送らない
 //   予定   event:<日付>:<印>            時刻のある予定の10分前（D-054・D-167）。予定の名前を本文に差し込む（メモは入れない）
 // 本文・題名・押したときの URL は端末の控え（notice.js の Notice。IndexedDB）にだけ置き、送信サーバーにはキーと時刻と汎用の一言だけを渡す（D-171 ④）。
@@ -13,7 +13,6 @@
 
 const Voice = (() => {
   const LATE_AFTER = 30;   // 分。「30分後」の声掛け（D-098）
-  const BREAK_AFTER = 90;  // 分
   const NIGHT_BEFORE = 60; // 分
   const EVENT_BEFORE = 10; // 分（D-167）
   const MIN_LEAD_MS = 60 * 1000; // これより近い時刻の予約は作らない（届くのが間に合わない）
@@ -68,13 +67,6 @@ const Voice = (() => {
       const trigger = meal && mode === 'late' ? 'midday_check.meal_overdue'
         : id === 'sleep' && mode === 'on' ? 'before_sleep.default' : `call_${mode === 'on' ? 'on_time' : 'late'}.${id}`;
       add(item(key, atOf(now, planned[id] + (mode === 'late' ? LATE_AFTER : 0)), trigger, null, { id, label }));
-    }
-    if (planned.work_start !== null && planned.work_end !== null && st('work_start') === 'done' && st('work_end') === 'none') {
-      const v = day.break;
-      const lastBreak = Array.isArray(v) && v.length ? v[v.length - 1].at : 0;
-      const base = Math.max(day.work_start.at, lastBreak);
-      const at = base + BREAK_AFTER * 60000;
-      if (at < atOf(now, planned.work_end)) add(item(`break:${date}`, at, 'midday_check.break_overdue', null, { id: 'break', label: '休憩' }));
     }
     if (planned.sleep !== null && st('sleep') === 'none') {
       const left = ['dinner', 'bath', 'brush'].filter((id) => (id === 'brush' || planned[id] !== null) && st(id) === 'none').length;

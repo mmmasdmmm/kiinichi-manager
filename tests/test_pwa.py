@@ -1173,6 +1173,55 @@ class PwaTest(unittest.TestCase):
         data = json.loads(FIXTURE_DIALOGUE.read_text(encoding="utf-8"))
         return [c for c in data[trigger]["conditions"] if c["id"] == cond_id][0]["lines"]
 
+    # ---------- 休憩の声掛け（D-194）：前回使ってから3時間たって開いたら、ホームで休憩を促す ----------
+    def seen_init(self, day, h, m):
+        return "localStorage.setItem('db.lastSeen', JSON.stringify({ at: %d }));" % self.at_ms(day, h, m)
+
+    def test_break_line_after_three_hours_away(self):
+        """仕事の時間に、前回使ってから3時間以上（昼食をはさんだら昼食の後から）たって開くと、ホームで1回だけ休憩を促す（通知はしない）"""
+        lines = self.lines_of("break_gap", "default")
+        page = self.clock_page(16, 0, init_script=self.seen_init(9, 12, 40))  # 12:40 から 3時間20分
+        self.assertIn(self.bubble(page), lines)
+        b = json.loads(page.evaluate("localStorage.getItem('db.scenes')"))["shown"]["break_gap"]
+        self.assertEqual(b, str(self.at_ms(9, 12, 40)))
+        self.assertGreaterEqual(json.loads(page.evaluate("localStorage.getItem('db.lastSeen')"))["at"], self.at_ms(9, 16, 0))  # 開いたら今の時刻に
+        page.evaluate("applyOpenParams(new URLSearchParams())")  # 開き直しても、同じ空き時間には2回言わない
+        self.assertNotIn(self.bubble(page), lines)
+        # 昼食をはさんだ：昼食の後（12:30）から数えるので、まだ1時間
+        page = self.clock_page(13, 30, init_script=self.seen_init(9, 10, 0))
+        self.assertNotIn(self.bubble(page), lines)
+        # 昼食の時間の中に開いた
+        page = self.clock_page(12, 10, init_script=self.seen_init(9, 8, 0))
+        self.assertNotIn(self.bubble(page), lines)
+        # 仕事の前に使っていた：仕事開始（9:00）から数える。11:30 はまだ2時間30分
+        page = self.clock_page(11, 30, init_script=self.seen_init(9, 7, 0))
+        self.assertNotIn(self.bubble(page), lines)
+        # 前の日から開いていない：今日の仕事開始・昼食の後から数える（日付をまたいでも）
+        page = self.clock_page(15, 40, init_script=self.seen_init(8, 22, 0))
+        self.assertIn(self.bubble(page), lines)
+        # 仕事の時間の外（仕事終わり 18:30 のあと）・仕事終わりを押した・休日は言わない
+        page = self.clock_page(19, 0, init_script=self.seen_init(9, 13, 0))
+        self.assertNotIn(self.bubble(page), lines)
+        done = "localStorage.setItem('db.records', JSON.stringify({ '2026-11-09': { work_end: { time: '15:50', at: %d } } }));" % self.at_ms(9, 15, 50)
+        page = self.clock_page(16, 0, init_script=self.seen_init(9, 12, 40) + done)
+        self.assertNotIn(self.bubble(page), lines)
+        page = self.clock_page(16, 0, day=14, init_script=self.seen_init(14, 12, 40))  # 土曜
+        self.assertNotIn(self.bubble(page), lines)
+        # 初めて開いた（前回の時刻がない）
+        page = self.clock_page(16, 0)
+        self.assertNotIn(self.bubble(page), lines)
+
+    def test_break_line_on_resume_without_notifications(self):
+        """裏から戻ったときも判定する。通知の許可がなくても出る。休憩の通知は予約しない（D-194）"""
+        lines = self.lines_of("break_gap", "default")
+        page = self.clock_page(13, 0, init_script="Object.defineProperty(Notification, 'permission', { get: () => 'denied' });")
+        self.assertNotIn(self.bubble(page), lines)
+        self.hide_and_return(page, (3 * 60 + 5) * 60 * 1000)  # 16:05 に戻る（13:00 から3時間5分）
+        page.wait_for_function("(l) => l.includes(document.getElementById('bubble-text').textContent)", arg=lines, timeout=3_000)
+        self.hide_and_return(page, 15 * 60 * 1000)  # 15分だけ離れて戻った：言わない
+        self.assertNotIn(self.bubble(page), lines)
+        self.assertEqual(page.evaluate("Object.keys(Voice.plan()).filter((k) => k.startsWith('break:'))"), [])
+
     # ---------- 開いたときの判定し直し（T10） ----------
     def hide_and_return(self, page, ms):
         page.evaluate("window.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange'))")
@@ -5111,30 +5160,39 @@ class PwaTest(unittest.TestCase):
         page, calls = self.voice_page(10, 0)
         self.wait_calls(page, calls, 4)
         page.evaluate("location.hash = '#home'")
-        page.click(".act[data-record=work_start]")  # 仕事開始 → 90分後に休憩の声掛け
+        page.click(".act[data-record=work_start]")  # 仕事開始：休憩の90分後の通知はもう予約しない（D-194）
         page.clock.run_for(1000)
-        self.wait_calls(page, calls, 5)
-        self.assertEqual(calls[4][1]["key"], "break:2026-11-09")
-        self.assertAlmostEqual(calls[4][1]["at"], self.at_ms(9, 11, 30), delta=5000)
-        self.assertEqual(self.notice(page, "break:2026-11-09")["body"], "休憩、挟んだほうがいいんじゃないか。取ったら開いて押しておけ。")
+        page.wait_for_timeout(500)
+        self.assertEqual(len(calls), 4)
+        self.assertNotIn("break:2026-11-09", self.voice_keys(calls))
         page.click("#records-more")
         page.click("#records-list .sheet-row[data-record=lunch] button:text-is('記録')")  # 昼食を記録 → 取り消す
         page.click("#records-list .sheet-row[data-record=dinner] button:text-is('今日はなし')")  # 夕食はなし → 取り消す・夜の数が減る
-        page.click("#records-list .sheet-row[data-record=break] button:text-is('記録')")  # 休憩 → 時刻を付け替える
+        page.click("#records-list .sheet-row[data-record=break] button:text-is('記録')")  # 休憩の記録はそのまま使える（通知は増えない）
         page.clock.run_for(1000)
-        self.wait_calls(page, calls, 9)
-        later = calls[5:]
+        self.wait_calls(page, calls, 7)
+        later = calls[4:]
         self.assertEqual(self.voice_keys(later, "cancel"), ["meal:2026-11-09:dinner", "meal:2026-11-09:lunch"])
-        sched = {b["key"]: b for p, b in later if p == "schedule"}
+        self.assertEqual(self.voice_keys(later), ["night:2026-11-09"])
         self.assertEqual(self.notice(page, "night:2026-11-09")["body"], "あと少し残ってるが、無理にやらなくてもいい。")  # 入浴・歯磨きの2つ
-        self.assertAlmostEqual(sched["break:2026-11-09"]["at"], self.at_ms(9, 11, 30), delta=5000)  # 休憩を記録した 10:00 から90分
+        self.assertEqual(len(json.loads(page.evaluate("localStorage.getItem('db.records')"))["2026-11-09"]["break"]), 1)
         # 声掛けをオフ → 全部取り消す
         page.click("#records-sheet-close")
         page.evaluate("location.hash = '#settings'")
         page.click("#pref-voice")
         page.clock.run_for(1000)
-        self.wait_calls(page, calls, 12)
-        self.assertEqual(self.voice_keys(calls[9:], "cancel"), ["break:2026-11-09", "night:2026-11-09", "sleep:2026-11-09"])
+        self.wait_calls(page, calls, 9)
+        self.assertEqual(self.voice_keys(calls[7:], "cancel"), ["night:2026-11-09", "sleep:2026-11-09"])
+
+    def test_voice_cancels_old_break_reservation(self):
+        """前の版で予約した休憩の通知（break:日付）は、次のすり合わせで取り消す（D-194）"""
+        page, calls = self.voice_page(10, 0)
+        self.wait_calls(page, calls, 4)
+        page.evaluate("""() => { const n = JSON.parse(localStorage.getItem('db.notify') || '{}');
+          n['break:2026-11-09'] = { at: Date.now() + 3600000, body: 'x', w: 1 }; localStorage.setItem('db.notify', JSON.stringify(n)); Voice.sync(); }""")
+        self.wait_calls(page, calls, 5)
+        self.assertEqual(self.voice_keys(calls[4:], "cancel"), ["break:2026-11-09"])
+        self.assertNotIn("break:2026-11-09", json.loads(page.evaluate("localStorage.getItem('db.notify')")))
 
     def test_voice_retries_after_network_failure(self):
         calls, down = [], {"on": True}

@@ -12,7 +12,7 @@
 const Summary = (() => {
   const $ = (id) => document.getElementById(id);
   const GAP_MIN = 15;    // 予定と予定の間がこれより短いと、移動・準備が足りないかもしれない（仮の答え C1）
-  const BREAK_RUN = 90;  // 仕事の時間に、空きなく続く予定がこれを超えると休憩をはさめない（休憩の声掛けと同じ 90 分。D-049）
+  const BREAK_RUN = 90;  // 仕事の時間に、空きなく続く予定がこれを超えると休憩をはさめない（D-049 の 90 分。休憩の通知をやめたあとも、この決まりはそのまま。D-194）
   const MOODS = { good: '元気', normal: 'ふつう', tired: '疲れた' };
   const ROUTINE_CHECK = [['breakfast', '朝食'], ['lunch', '昼食'], ['dinner', '夕食'], ['bath', '入浴']]; // 予定と重なると困る毎日の時刻
   const MIN = 60000;

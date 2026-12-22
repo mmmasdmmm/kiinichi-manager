@@ -6,7 +6,7 @@
 const Move = (() => {
   const KIND = 'kiinichi-move';
   const V = 1;
-  const SKIP = new Set(['db.notify', 'push.device', 'phase0.appToken', 'push.server']); // 予約の控え・招待で登録した端末の鍵（移った先で登録し直す。D-171 ⑦）。前の送信サーバーの合言葉と印も入れない（D-185）
+  const SKIP = new Set(['db.notify', 'push.device', 'phase0.appToken', 'push.server', 'db.lastSeen']); // 予約の控え・招待で登録した端末の鍵（移った先で登録し直す。D-171 ⑦）。前の送信サーバーの合言葉と印も入れない（D-185）。最後に使った時刻は移すと休憩の声掛けを誤るので入れない（D-194）
   const $ = (id) => document.getElementById(id);
 
   function status(text, ok = true) {
