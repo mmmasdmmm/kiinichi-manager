@@ -5883,7 +5883,7 @@ class PwaTest(unittest.TestCase):
         page = self.clock_page(10, 0, "#settings")
         notes = page.eval_on_selector_all("#view-settings .card > p.note", "els => els.map(e => [e.textContent, Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight || 20))])")
         texts = [t for t, _ in notes]
-        self.assertIn("日曜の夜から、その週の日報でキィニチが短く振り返ります（週次サマリー）。", texts)
+        self.assertIn("週に1回、日報をもとにキィニチが1週間を振り返ります（週次サマリーに出ます）。", texts)  # D-192
         self.assertIn("アプリを閉じていても声を掛けます。記録すれば取り消します。", texts)
         self.assertIn("オフにすると、タスク・タイマー・予定・日報の一言を出しません。", texts)
         for sel in ("#view-settings .card .more",):

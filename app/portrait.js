@@ -191,7 +191,7 @@ const Portrait = (() => {
   // ---------- 設定 ----------
   function renderSettings() {
     const has = Boolean(conf());
-    $('portrait-state').textContent = has ? '写真から選んだ画像を出しています' : '紋章を出しています（画像を選ぶと、ホームの画面いっぱいに出ます）';
+    $('portrait-state').textContent = has ? '写真から選んだ画像を出しています' : '初期設定の紋章を出しています（画像を選ぶと、ホームの画面いっぱいに出ます）';
     $('portrait-adjust').hidden = !has;
     $('portrait-reset').hidden = !has;
   }
@@ -330,7 +330,7 @@ const Portrait = (() => {
       startEdit({ ...c, blob });
     });
     $('portrait-reset').addEventListener('click', async () => {
-      if (!(await confirmDialog('立ち絵の画像を外して、紋章に戻しますか？', '紋章に戻す'))) return;
+      if (!(await confirmDialog('選んだ画像を外して、初期設定に戻しますか？（位置・大きさ・透け具合・触る場所の設定も消えます）', '初期設定に戻す'))) return;
       try { await deleteBlob(); } catch (_) {}
       Store.remove(DB.portrait);
       renderSettings();
