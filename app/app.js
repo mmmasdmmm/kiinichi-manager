@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v66';
+const APP_VERSION = 'phase3-v67';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -197,14 +197,15 @@ setInterval(tick, 1000);
 // ---------- 時間帯（C9-01。時間帯の一言と配色はこれを参照する） ----------
 function periodOf(now = new Date()) {
   const h = now.getHours();
-  if (h >= 5 && h < 10) return 'morning';
-  if (h >= 10 && h < 16) return 'day';     // 区切りは D-088（利用者の指定 2026-11-21）：朝 5〜10・昼 10〜16・夕方 16〜19・夜 19〜24・深夜 0〜5時（深夜は D-195）
+  if (h >= 4 && h < 10) return 'morning';
+  if (h >= 10 && h < 16) return 'day';     // 区切りは D-088（利用者の指定 2026-11-21）：朝 4〜10・昼 10〜16・夕方 16〜19・夜 19〜24・深夜 0〜4時（深夜は D-195、4時からの朝は D-198）
   if (h >= 16 && h < 19) return 'evening';
   if (h >= 19) return 'night';
-  return 'latenight'; // 深夜（0:00〜4:59）。配色は夜と同じ。開いたときの一言は、深夜の文がなければ夜の文
+  return 'latenight'; // 深夜（0:00〜3:59）。配色は夜と同じ。開いたときの一言は、深夜の文がなければ夜の文
 }
+// 配色だけは5時まで暗いまま（D-198：セリフは4時から朝。画面の見た目は変えない）
 function applyPeriod(now = new Date()) {
-  const p = periodOf(now);
+  const p = now.getHours() === 4 ? 'latenight' : periodOf(now);
   if (document.body.dataset.period !== p) document.body.dataset.period = p; // 変わったときだけ
 }
 

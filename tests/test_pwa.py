@@ -587,7 +587,7 @@ class PwaTest(unittest.TestCase):
         return cond["lines"]
 
     def test_idle_line_follows_time_of_day(self):
-        for hour, period, lines in [(7, "morning", "morning"), (13, "day", "day"), (17, "evening", "evening"), (19, "night", "night"), (23, "night", "night"), (1, "latenight", "latenight")]:  # 区切りは D-088。深夜（0〜5時）は D-195・一言は D-197
+        for hour, period, lines in [(7, "morning", "morning"), (13, "day", "day"), (17, "evening", "evening"), (19, "night", "night"), (23, "night", "night"), (3, "latenight", "latenight"), (5, "morning", "morning")]:  # 区切りは D-088。深夜（0〜4時。D-198）は D-195・一言は D-197
             with self.subTest(hour=hour):
                 page = self.clock_page(hour, 0, day=10 if hour < 5 else 9)
                 page.wait_for_function("document.getElementById('bubble-text').textContent !== '…'", timeout=3_000)
@@ -755,8 +755,8 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(t("neck", False, base + 80000), "touch.night")  # 文面のない場所は時間帯のセリフ
 
     def test_touch_night_and_latenight_lines(self):
-        """夜（19〜24時）と深夜（0〜5時）で触ったときの時間帯のセリフを分ける（D-195）。深夜の文がなければ夜の文"""
-        for hour, day, want in [(19, 9, "touch.night"), (23, 9, "touch.night"), (0, 10, "touch.latenight"), (4, 10, "touch.latenight"), (5, 10, "touch.morning")]:
+        """夜（19〜24時）と深夜（0〜4時）で触ったときの時間帯のセリフを分ける（D-195）。深夜の文がなければ夜の文"""
+        for hour, day, want in [(19, 9, "touch.night"), (23, 9, "touch.night"), (0, 10, "touch.latenight"), (3, 10, "touch.latenight"), (4, 10, "touch.morning")]:
             with self.subTest(hour=hour):
                 page = self.scene_page(hour, 0, day=day)
                 self.assertEqual(page.evaluate("Touch.touch(null, false, Date.now())"), want)
@@ -1294,6 +1294,9 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate("getComputedStyle(document.body).backgroundColor"), "rgb(16, 38, 31)")  # D-021
         page = self.clock_page(13, 0)
         self.assertEqual(page.evaluate("getComputedStyle(document.body).backgroundColor"), "rgb(24, 58, 47)")  # D-021
+        page = self.clock_page(4, 30, day=10)  # 4時台はセリフだけ朝。配色は5時まで暗いまま（D-198）
+        self.assertEqual(page.evaluate("periodOf()"), "morning")
+        self.assertEqual(page.evaluate("getComputedStyle(document.body).backgroundColor"), "rgb(16, 38, 31)")
         page = self.clock_page(1, 30, day=10)  # 深夜も夜と同じ配色（D-195）
         self.assertEqual(page.get_attribute("body", "data-period"), "latenight")
         self.assertEqual(page.evaluate("getComputedStyle(document.body).backgroundColor"), "rgb(16, 38, 31)")
