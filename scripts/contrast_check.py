@@ -141,7 +141,7 @@ def main():
     css = CSS.read_text(encoding="utf-8")
     root_body = block(css, r":root") or ""
     day = read_colors(root_body)
-    night_body = block(css, r'body\[data-period="night"\]')
+    night_body = block(css, r'body\[data-period="night"\][^{]*')  # 深夜（latenight）も同じ塊（D-195）
     themes = [("昼", day)]
     if night_body:
         themes.append(("夜", {**day, **read_colors(night_body)}))

@@ -587,11 +587,11 @@ class PwaTest(unittest.TestCase):
         return cond["lines"]
 
     def test_idle_line_follows_time_of_day(self):
-        for hour, period in [(7, "morning"), (13, "day"), (17, "evening"), (19, "night"), (23, "night")]:  # 区切りは D-088
+        for hour, period, lines in [(7, "morning", "morning"), (13, "day", "day"), (17, "evening", "evening"), (19, "night", "night"), (23, "night", "night"), (1, "latenight", "night")]:  # 区切りは D-088。深夜（0〜5時）は D-195：一言は夜の文
             with self.subTest(hour=hour):
-                page = self.clock_page(hour, 0)
+                page = self.clock_page(hour, 0, day=10 if hour < 5 else 9)
                 page.wait_for_function("document.getElementById('bubble-text').textContent !== '…'", timeout=3_000)
-                self.assertIn(page.text_content("#bubble-text"), self.idle_lines(period))
+                self.assertIn(page.text_content("#bubble-text"), self.idle_lines(lines))
                 self.assertEqual(page.get_attribute("body", "data-period"), period)
 
     def test_line_is_not_repeated(self):
@@ -660,7 +660,7 @@ class PwaTest(unittest.TestCase):
 
     # ---------- 触ったときの反応・開いたときの場面（D-083）。文面はまだないので、テスト用のセリフを足して確かめる ----------
     SCENE_LINES = {
-        "touch": ["rapid:連続", "warn:注意", "after_warn:注意後", "stop:打ち切り", "return:再訪", "morning:朝のタッチ", "day:昼のタッチ", "night:夜のタッチ", "head:頭"],
+        "touch": ["rapid:連続", "warn:注意", "after_warn:注意後", "stop:打ち切り", "return:再訪", "morning:朝のタッチ", "day:昼のタッチ", "night:夜のタッチ", "latenight:深夜のタッチ", "head:頭"],
         "hold": ["head:頭の長押し"],
         "first_launch": ["default:初回"],
         "home": ["tasks_some:{done}つ片づいた。残り{left}", "tasks_all:全部片づいた", "tired_today:疲れた日", "after_tired:疲れた翌日", "after_late:遅寝の翌日",
@@ -750,6 +750,16 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(t("head", True, base + 40000), "hold.head")
         self.assertEqual(self.bubble(page), "頭の長押し")
         self.assertEqual(t("neck", False, base + 80000), "touch.night")  # 文面のない場所は時間帯のセリフ
+
+    def test_touch_night_and_latenight_lines(self):
+        """夜（19〜24時）と深夜（0〜5時）で触ったときの時間帯のセリフを分ける（D-195）。深夜の文がなければ夜の文"""
+        for hour, day, want in [(19, 9, "touch.night"), (23, 9, "touch.night"), (0, 10, "touch.latenight"), (4, 10, "touch.latenight"), (5, 10, "touch.morning")]:
+            with self.subTest(hour=hour):
+                page = self.scene_page(hour, 0, day=day)
+                self.assertEqual(page.evaluate("Touch.touch(null, false, Date.now())"), want)
+        page = self.scene_page(1, 0, day=10)
+        page.evaluate("dialogue.touch.conditions.splice(dialogue.touch.conditions.findIndex((c) => c.id === 'latenight'), 1)")
+        self.assertEqual(page.evaluate("Touch.touch(null, false, Date.now())"), "touch.night")
 
     def test_touch_ripple_where_tapped(self):
         """触った所に波紋（D-096）。反応しない所（セリフの面など）には出さない。動きを減らす設定では出さない。しばらくで消える"""
@@ -1281,6 +1291,9 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate("getComputedStyle(document.body).backgroundColor"), "rgb(16, 38, 31)")  # D-021
         page = self.clock_page(13, 0)
         self.assertEqual(page.evaluate("getComputedStyle(document.body).backgroundColor"), "rgb(24, 58, 47)")  # D-021
+        page = self.clock_page(1, 30, day=10)  # 深夜も夜と同じ配色（D-195）
+        self.assertEqual(page.get_attribute("body", "data-period"), "latenight")
+        self.assertEqual(page.evaluate("getComputedStyle(document.body).backgroundColor"), "rgb(16, 38, 31)")
 
     # ---------- 見た目の決まり v7（D-021, D-022） ----------
     def test_line_enter_animation_runs_and_stops_with_reduced_motion(self):

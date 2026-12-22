@@ -198,9 +198,10 @@ setInterval(tick, 1000);
 function periodOf(now = new Date()) {
   const h = now.getHours();
   if (h >= 5 && h < 10) return 'morning';
-  if (h >= 10 && h < 16) return 'day';     // 区切りは D-088（利用者の指定 2026-11-21）：朝 5〜10・昼 10〜16・夕方 16〜19・夜 19〜翌5時
+  if (h >= 10 && h < 16) return 'day';     // 区切りは D-088（利用者の指定 2026-11-21）：朝 5〜10・昼 10〜16・夕方 16〜19・夜 19〜24・深夜 0〜5時（深夜は D-195）
   if (h >= 16 && h < 19) return 'evening';
-  return 'night';
+  if (h >= 19) return 'night';
+  return 'latenight'; // 深夜（0:00〜4:59）。配色は夜と同じ。開いたときの一言は、深夜の文がなければ夜の文
 }
 function applyPeriod(now = new Date()) {
   const p = periodOf(now);
@@ -248,7 +249,9 @@ function showIdle(now = new Date()) {
   // 初回起動・翌日の再訪・疲れた日・記録のくせ（D-060 ⑩）・節目・タスクの進み具合・レア（D-083。touch.js の Scenes）。
   // どれも出なければ時間帯の一言
   if (typeof Scenes !== 'undefined' && Scenes.show(now)) return;
-  if (showLine('idle_greeting.' + periodOf(now), { weight: LINE_WEIGHT.normal })) return;
+  const p = periodOf(now);
+  if (showLine('idle_greeting.' + p, { weight: LINE_WEIGHT.normal })) return;
+  if (p === 'latenight' && showLine('idle_greeting.night', { weight: LINE_WEIGHT.normal })) return; // 深夜の一言はまだないので夜の文（D-195）
   document.getElementById('bubble-text').textContent = '…';
 }
 

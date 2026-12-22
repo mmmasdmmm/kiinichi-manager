@@ -14,7 +14,7 @@ def strip_token_blocks(css):
     """:root と body[data-period=…] のブロック（トークンの定義場所）とコメントを除く。"""
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     css = re.sub(r":root\s*\{.*?\n\}", "", css, flags=re.S)
-    css = re.sub(r"body\[data-period=[^\]]*\]\s*\{.*?\n\}", "", css, flags=re.S)
+    css = re.sub(r"body\[data-period=[^{]*\{.*?\n\}", "", css, flags=re.S)  # 夜と深夜をまとめた塊も（D-195）
     return css
 
 

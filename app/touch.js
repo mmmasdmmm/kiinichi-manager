@@ -43,10 +43,10 @@ const Touch = (() => {
   let placeFirst = true; // 通常タッチで、場所のセリフを先に出すか（交互）
 
   const say = (key, vars) => showLine(key, { vars });
-  // 時間帯のセリフの候補（夕方は、夕方の文がなければ夜の文）
+  // 時間帯のセリフの候補（夕方は、夕方の文がなければ夜の文。深夜は D-195 で夜と分けた：深夜の文がなければ夜の文）
   function periodKeys(now) {
     const p = periodOf(new Date(now));
-    return p === 'evening' ? ['touch.evening', 'touch.night'] : ['touch.' + p];
+    return p === 'evening' ? ['touch.evening', 'touch.night'] : p === 'latenight' ? ['touch.latenight', 'touch.night'] : ['touch.' + p];
   }
   function sayFirst(keys) {
     for (const k of keys) if (say(k)) return k;
