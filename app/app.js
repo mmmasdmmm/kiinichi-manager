@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v65';
+const APP_VERSION = 'phase3-v66';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -251,7 +251,7 @@ function showIdle(now = new Date()) {
   if (typeof Scenes !== 'undefined' && Scenes.show(now)) return;
   const p = periodOf(now);
   if (showLine('idle_greeting.' + p, { weight: LINE_WEIGHT.normal })) return;
-  if (p === 'latenight' && showLine('idle_greeting.night', { weight: LINE_WEIGHT.normal })) return; // 深夜の一言はまだないので夜の文（D-195）
+  if (p === 'latenight' && showLine('idle_greeting.night', { weight: LINE_WEIGHT.normal })) return; // 深夜の文がなければ夜の文（D-195。深夜の文は D-197）
   document.getElementById('bubble-text').textContent = '…';
 }
 

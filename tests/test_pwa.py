@@ -587,12 +587,15 @@ class PwaTest(unittest.TestCase):
         return cond["lines"]
 
     def test_idle_line_follows_time_of_day(self):
-        for hour, period, lines in [(7, "morning", "morning"), (13, "day", "day"), (17, "evening", "evening"), (19, "night", "night"), (23, "night", "night"), (1, "latenight", "night")]:  # 区切りは D-088。深夜（0〜5時）は D-195：一言は夜の文
+        for hour, period, lines in [(7, "morning", "morning"), (13, "day", "day"), (17, "evening", "evening"), (19, "night", "night"), (23, "night", "night"), (1, "latenight", "latenight")]:  # 区切りは D-088。深夜（0〜5時）は D-195・一言は D-197
             with self.subTest(hour=hour):
                 page = self.clock_page(hour, 0, day=10 if hour < 5 else 9)
                 page.wait_for_function("document.getElementById('bubble-text').textContent !== '…'", timeout=3_000)
                 self.assertIn(page.text_content("#bubble-text"), self.idle_lines(lines))
                 self.assertEqual(page.get_attribute("body", "data-period"), period)
+        page = self.clock_page(1, 0, day=10)  # 深夜の文がなければ夜の文（D-195）
+        page.evaluate("dialogue.idle_greeting.conditions = dialogue.idle_greeting.conditions.filter((c) => c.id !== 'latenight'); resetHomeLine(); showIdle(new Date())")
+        self.assertIn(page.text_content("#bubble-text"), self.idle_lines("night"))
 
     def test_line_is_not_repeated(self):
         page = self.clock_page(13, 0)
