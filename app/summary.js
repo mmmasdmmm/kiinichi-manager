@@ -57,7 +57,8 @@ const Summary = (() => {
   // held：輪に置いた自由時間・そのほか（D-112）。気になる点には数えず、空き・作業に使える時間からだけ引く（予定がある時間として数える）
   function analyze(day, events, times, held = []) {
     const problems = [];
-    const add = (kind, text, impact, fix = null) => problems.push({ kind, text, impact, fix });
+    // say：キィニチの言い方（D-193）。セリフ集 summary_problem の場面と差し込む値。セリフがなければ text と impact を出す
+    const add = (kind, text, impact, fix = null, say = null) => problems.push({ kind, text, impact, fix, say });
     const sleep = atOf(day, times.sleep);
     const wake = atOf(day, times.wake);
     // 予定の重なり
@@ -66,7 +67,8 @@ const Summary = (() => {
         const a = events[i], b = events[j];
         if (b.start >= a.end) continue;
         const over = Math.min(a.end, b.end) - b.start;
-        if (over > 0) add('overlap', `「${a.title}」（${span(a)}）と「${b.title}」（${span(b)}）が${dur(over)}重なっています`, 'どちらかに遅れるか、出られないかもしれません');
+        if (over > 0) add('overlap', `「${a.title}」（${span(a)}）と「${b.title}」（${span(b)}）が${dur(over)}重なっています`, 'どちらかに遅れるか、出られないかもしれません', null,
+          { id: 'overlap', vars: { a: a.title, b: b.title, a_span: span(a), b_span: span(b), over: dur(over) } });
       }
     }
     // 予定の間が短い（移動・準備）。重なっていないものだけ
@@ -75,7 +77,8 @@ const Summary = (() => {
       const a = events[i], b = events[i + 1];
       const gap = b.start - a.end;
       if (gap >= 0 && gap < GAP_MIN * MIN) {
-        add('gap', `「${a.title}」が終わってから「${b.title}」まで${gap ? dur(gap) : '間が'}${gap ? 'しかありません' : 'ありません'}`, '移動や準備が間に合わないかもしれません');
+        add('gap', `「${a.title}」が終わってから「${b.title}」まで${gap ? dur(gap) : '間が'}${gap ? 'しかありません' : 'ありません'}`, '移動や準備が間に合わないかもしれません', null,
+          { id: gap ? 'gap' : 'no_gap', vars: { a: a.title, b: b.title, gap: dur(gap) } });
       }
     }
     // 毎日の時刻との重なり（食事・入浴）。就寝より遅い・起床より早い予定
@@ -87,19 +90,23 @@ const Summary = (() => {
       // 案：予定が終わった時刻（5分単位に切り上げ）にずらす。就寝より後になるなら案は出さない
       const to = Math.ceil(hit.end / (5 * MIN)) * 5 * MIN;
       const fix = sleep === null || to < sleep ? { id, label, day: dateStr(day), from: times[id], value: hm(new Date(to)) } : null;
-      add('routine', `「${hit.title}」（${span(hit)}）が${label}の時刻（${times[id]}）と重なっています`, `${label}が遅れるか、取れないかもしれません`, fix);
+      add('routine', `「${hit.title}」（${span(hit)}）が${label}の時刻（${times[id]}）と重なっています`, `${label}が遅れるか、取れないかもしれません`, fix,
+        { id: id === 'bath' ? 'bath' : 'meal', vars: { title: hit.title, span: span(hit), label, time: times[id] } });
     }
     const late = sleep === null ? null : events.find((e) => e.end > sleep);
-    if (late) add('routine', `「${late.title}」（${span(late)}）が就寝の時刻（${times.sleep}）より遅くまであります`, '寝る時間が短くなります');
+    if (late) add('routine', `「${late.title}」（${span(late)}）が就寝の時刻（${times.sleep}）より遅くまであります`, '寝る時間が短くなります', null,
+      { id: 'sleep_late', vars: { title: late.title, span: span(late), time: times.sleep } });
     const early = wake === null ? null : events.find((e) => e.start < wake);
-    if (early) add('routine', `「${early.title}」（${span(early)}）が起床の時刻（${times.wake}）より前に始まります`, '起きる時間を早める必要があります');
+    if (early) add('routine', `「${early.title}」（${span(early)}）が起床の時刻（${times.wake}）より前に始まります`, '起きる時間を早める必要があります', null,
+      { id: 'wake_early', vars: { title: early.title, span: span(early), time: times.wake } });
     // 休憩をはさめない続き（仕事の時間の中だけ）
     const ws = atOf(day, times.work_start), we = atOf(day, times.work_end);
     if (ws !== null && we !== null) {
       const inWork = events.map((e) => ({ start: Math.max(e.start, ws), end: Math.min(e.end, we) })).filter((e) => e.end > e.start);
       for (const run of merge(inWork, GAP_MIN * MIN)) {
         if (run.end - run.start > BREAK_RUN * MIN) {
-          add('break', `${hm(new Date(run.start))}〜${hm(new Date(run.end))}の${dur(run.end - run.start)}、休憩をはさむ空きがありません`, '集中が切れやすく、疲れがたまります');
+          add('break', `${hm(new Date(run.start))}〜${hm(new Date(run.end))}の${dur(run.end - run.start)}、休憩をはさむ空きがありません`, '集中が切れやすく、疲れがたまります', null,
+            { id: 'break', vars: { span: `${hm(new Date(run.start))}〜${hm(new Date(run.end))}`, len: dur(run.end - run.start) } });
         }
       }
     }
@@ -132,7 +139,8 @@ const Summary = (() => {
       const need = est(d.tasks);
       if (!need || need <= d.cap * FILL) continue;
       const counted = d.tasks.filter((t) => t.estimate).length;
-      const p = { day: d.day, kind: 'load', text: `作業に使える時間${dur(d.cap)}に、タスクの見込みが${dur(need)}（${counted}件）入っています`, impact: 'やり切れずに残るか、夜まで延びるかもしれません', fix: null };
+      const p = { day: d.day, kind: 'load', text: `作業に使える時間${dur(d.cap)}に、タスクの見込みが${dur(need)}（${counted}件）入っています`, impact: 'やり切れずに残るか、夜まで延びるかもしれません', fix: null,
+        say: { id: 'load', vars: { cap: dur(d.cap), need: dur(need), n: counted } } };
       // 案：優先度の低いもの（同じなら期限の遅いもの）から1件、期限までで空きのいちばん大きい日へ
       const movable = d.tasks.filter((t) => t.estimate).sort((a, b) => RANK[a.priority] - RANK[b.priority] || String(b.due || '9').localeCompare(String(a.due || '9')));
       for (const t of movable) {
@@ -152,7 +160,8 @@ const Summary = (() => {
       cap += d.cap * FILL;
       need += est(Tasks.load().filter((t) => !t.done && t.due === d.key));
       if (need > cap) {
-        out.push({ day: d.day, kind: 'short', text: `${labelShort(d.day)}までが期限のタスクの見込みが${dur(need)}で、それまでに使える時間（${dur(cap)}）を超えています`, impact: '期限に間に合わないかもしれません。期限を延ばすか、優先度の低いものを後に回すことを考えてください', fix: null });
+        out.push({ day: d.day, kind: 'short', text: `${labelShort(d.day)}までが期限のタスクの見込みが${dur(need)}で、それまでに使える時間（${dur(cap)}）を超えています`, impact: '期限に間に合わないかもしれません。期限を延ばすか、優先度の低いものを後に回すことを考えてください', fix: null,
+          say: { id: 'short', vars: { day: labelShort(d.day), need: dur(need), cap: dur(cap) } } });
         break;
       }
     }
@@ -261,7 +270,10 @@ const Summary = (() => {
     for (const k of [...chosen]) if (!fixes.includes(k)) chosen.delete(k);
     $('summary-problems').replaceChildren(...(all.length ? all.map((p) => {
       const li = el('li', 'summary-problem ' + p.kind);
-      li.append(el('p', 'summary-problem-day', labelShort(p.day)), el('p', 'summary-problem-text', p.text), el('p', 'summary-problem-impact', p.impact));
+      const said = sayOf(p);
+      li.append(el('p', 'summary-problem-day', labelShort(p.day)));
+      if (said) li.append(el('p', 'summary-problem-text line', said)); // キィニチの言い方（D-193）
+      else li.append(el('p', 'summary-problem-text', p.text), el('p', 'summary-problem-impact', p.impact));
       if (p.fix) {
         const k = fixKey(p.fix);
         const b = el('button', 'cut-btn quiet chip summary-fix', fixText(p.fix));
@@ -272,11 +284,24 @@ const Summary = (() => {
         li.append(b);
       }
       return li;
-    }) : [el('li', 'summary-problem none', '来週の予定に、気になる点は見つかりませんでした。')]));
+    }) : [el('li', 'summary-problem none', sayOf({ say: { id: 'none' } }) || '来週の予定に、気になる点は見つかりませんでした。')]));
     lastFixes = all.filter((p) => p.fix).map((p) => p.fix);
     $('summary-apply').hidden = !fixes.length;
     $('summary-apply').disabled = chosen.size === 0;
     $('summary-apply').textContent = chosen.size ? `選んだ案を反映する（${chosen.size}件）` : '案を選ぶと反映できます';
+  }
+
+  // キィニチの言い方（D-193）：セリフ集の summary_problem から。案を押して描き直しても文が変わらないように、
+  // 同じ気になる点（日付・種類・中身）にはいつも同じ候補を選ぶ。セリフがなければ null（今までの文を出す）
+  function sayOf(p) {
+    if (!p.say) return null;
+    const key = `summary_problem.${p.say.id}`;
+    const lines = candidates(key);
+    if (!lines) return null;
+    const seed = `${p.day ? dateStr(p.day) : ''}|${p.kind || ''}|${p.text || ''}`;
+    let h = 0;
+    for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return kinichOnly(fillLine(lines[h % lines.length], p.say.vars || {}));
   }
 
   // ---------- 調整案の反映（D-103） ----------
@@ -485,6 +510,7 @@ const Summary = (() => {
   }
 
   onShow('summary', () => render());
+  dialogueReady.then(() => { if (location.hash === '#summary') render(); }); // セリフ集が後から届いたら、キィニチの言い方で描き直す
   if (location.hash === '#summary') render(); // 週次サマリーのまま開き直したとき
   window.addEventListener('calendarchange', () => { if (location.hash === '#summary') render(); });
   markEntry();

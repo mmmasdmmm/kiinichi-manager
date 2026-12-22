@@ -2652,12 +2652,25 @@ class PwaTest(unittest.TestCase):
         self.assertIn(("routine", "11/18(水)"), kinds)
         self.assertIn(("break", "11/20(金)"), kinds)
         joined = "\n".join(t for _, _, t in texts)
+        # キィニチが話しかける形（D-193。summary_problem。依頼人の話し方）。日付・予定名・時刻は残す
+        self.assertIn("「会議A」（10:00〜11:00）と「会議B」（10:30〜11:30）が30分重なっている。どちらを優先するか、先に決めておいてくれ。", joined)
+        self.assertIn("「面談」のあと、「外出」まで5分しかない。", joined)
+        self.assertIn("「昼の打ち合わせ」（11:30〜13:00）が昼食の12:00と重なる。前か後で、何か口に入れておけ。", joined)
+        self.assertIn("就寝の23:30より遅くまである", joined)
+        self.assertIn("入浴の22:30と重なる", joined)
+        self.assertIn("13:00〜15:30の2時間30分、予定が続いて休む隙がない。", joined)
+        self.assertEqual(page.eval_on_selector_all("#summary-problems .summary-problem-impact", "els => els.length"), 0)  # 影響の文はセリフの中に入れた
+        self.assertTrue(page.is_visible("#view-summary .summary-say .nameplate"))
+        # セリフがなければ今までの文（見つける決まりは同じ。D-193）
+        page.evaluate("() => { window.__sp = dialogue.summary_problem; delete dialogue.summary_problem; Summary.render(); }")
+        joined = page.text_content("#summary-problems")
         self.assertIn("「会議A」（10:00〜11:00）と「会議B」（10:30〜11:30）が30分重なっています", joined)
         self.assertIn("「面談」が終わってから「外出」まで5分しかありません", joined)
         self.assertIn("昼食の時刻（12:00）と重なっています", joined)
         self.assertIn("就寝の時刻（23:30）より遅くまであります", joined)
         self.assertIn("入浴の時刻（22:30）と重なっています", joined)
         self.assertIn("13:00〜15:30の2時間30分、休憩をはさむ空きがありません", joined)
+        page.evaluate("() => { dialogue.summary_problem = window.__sp; Summary.render(); }")
         self.assertNotIn("11/21(土)", [d for _, d, _ in texts])
         self.assertEqual(page.text_content("#summary-problems-count"), str(len(texts)))
         # 1日1行。押すと中身が開く
@@ -2669,10 +2682,31 @@ class PwaTest(unittest.TestCase):
         items = page.eval_on_selector_all("#summary-next .summary-day[data-date='2026-11-16'] .summary-item", "els => els.map((e) => e.textContent)")
         self.assertEqual(items[0], "毎日の時刻（平日）：起床 07:00 〜 就寝 23:30")
         self.assertIn("10:00〜11:00　会議A", items)
-        # 予定がなければ「見つかりませんでした」
+        # 予定がなければ、気になる所はないと言う
         page.evaluate(self.SUMMARY_EVENTS, [])
         page.evaluate("Summary.render()")
-        self.assertIn("見つかりませんでした", page.text_content("#summary-problems"))
+        self.assertEqual(page.text_content("#summary-problems"), "来週の予定に、気になる所はない。")
+
+    def test_summary_problems_spoken_by_kinich(self):
+        """気になる点はキィニチの言い方（D-193）：話し方で変わる・描き直しても文が変わらない・「キィニチの一言」をオフにしても出す"""
+        page = self.clock_page(10, 0, "#summary")
+        page.wait_for_selector("#view-summary", state="visible")
+        page.evaluate(self.SUMMARY_EVENTS, [[18, 11, 30, 13, 30, "美容院"]])
+        page.evaluate("() => { dialogue.summary_problem.conditions.find((c) => c.id === 'meal').lines.push('二つ目の候補：{title}'); Summary.render(); }")
+        first = page.text_content("#summary-problems .summary-problem-text")
+        for _ in range(5):
+            page.evaluate("Summary.render()")
+            self.assertEqual(page.text_content("#summary-problems .summary-problem-text"), first)  # 案を押して描き直しても同じ文
+        page.evaluate("() => { dialogue.summary_problem.conditions.find((c) => c.id === 'meal').lines.pop(); }")
+        page.evaluate("() => { Prefs.set('tone', 'friend'); Summary.render(); }")
+        self.assertEqual(page.text_content("#summary-problems .summary-problem-text"), "「美容院」（11:30〜13:30）、昼食の時間（12:00）にかぶってる。前か後に食っとけ。")
+        self.assertEqual(page.text_content("#summary-problems .summary-problem-day"), "11/18(水)")
+        page.evaluate("() => { Prefs.set('tone', 'sweet'); Summary.render(); }")
+        self.assertIn("ちゃんと食べてくれ", page.text_content("#summary-problems .summary-problem-text"))
+        self.assertTrue(page.is_visible("#summary-problems .summary-fix"))  # 案のボタンはそのまま
+        page.evaluate("() => { Prefs.set('screenLines', false); applyScreenLines(); }")
+        self.assertTrue(page.is_visible("#view-summary .summary-say"))
+        self.assertTrue(page.is_hidden("#schedule-say"))
 
     def test_summary_fix_routine_conflict_with_approval(self):
         """調整案（D-103）：食事・入浴と重なる日は「この日だけ◯◯を（予定の終わり）にする」。選んで、確かめてから反映。取り消せる。予定は動かさない"""
@@ -2697,11 +2731,11 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routineOverrides')")), {"2026-11-18": {"lunch": "12:55"}})
         self.assertIn("1件を反映しました", page.text_content("#summary-toast"))
         texts = page.text_content("#summary-problems")
-        self.assertNotIn("昼食の時刻", texts)  # ずらしたので重ならない
+        self.assertNotIn("昼食の12:00", texts)  # ずらしたので重ならない
         self.assertTrue(page.is_hidden("#summary-apply"))
         page.click("#summary-toast .undo")
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routineOverrides')") or "{}"), {})
-        self.assertIn("昼食の時刻（12:00）", page.text_content("#summary-problems"))
+        self.assertIn("昼食の12:00", page.text_content("#summary-problems"))
 
     def test_summary_task_load_and_move_proposal(self):
         """タスクの見込み（D-105・D-106）：1日の作業に使える時間の8割を超えたら気になる点。優先度の低いものを、期限までで空きの大きい日へ動かす案。
@@ -2720,7 +2754,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#summary-next .summary-day[data-date='2026-11-16'] .summary-day-info"), "予定1件 ・ タスク4件")  # 空き時間・見込みの合計は出さない（D-107）
         probs = page.eval_on_selector_all("#summary-problems .summary-problem", "els => els.map((e) => [e.className.split(' ')[1], e.querySelector('.summary-problem-text').textContent])")
         load = [t for k, t in probs if k == "load"]
-        self.assertEqual(load, ["作業に使える時間8時間30分に、タスクの見込みが10時間（3件）入っています"])
+        self.assertEqual(load, ["作業に使える8時間30分に、タスクが10時間（3件）入っている。全部は厳しい。回せるものは回しておけ。"])  # D-193
         short = [t for k, t in probs if k == "short"]
         self.assertEqual(short, [])  # 11/16 が期限の見込みは 6時間で、使える時間の8割（6時間48分）に収まる
         fix = page.eval_on_selector("#summary-problems .summary-problem.load .summary-fix", "e => [e.textContent, e.dataset.fix]")
@@ -2736,7 +2770,7 @@ class PwaTest(unittest.TestCase):
         # 期限までに足りない：月曜が期限の見込みを増やす
         page.evaluate("""() => { const l = JSON.parse(localStorage.getItem('db.tasks')); l[2].estimate = 240; localStorage.setItem('db.tasks', JSON.stringify(l)); Summary.render(); }""")
         short = page.eval_on_selector_all("#summary-problems .summary-problem.short .summary-problem-text", "els => els.map((e) => e.textContent)")
-        self.assertEqual(short, ["11/16(月)までが期限のタスクの見込みが8時間で、それまでに使える時間（6時間48分）を超えています"])
+        self.assertEqual(short, ["11/16(月)が期限のタスクが8時間ある。それまでに使える時間は6時間48分だ。期限を延ばすか、後に回せるものを選んでおけ。"])  # D-193
 
     def test_blocks_change_triggers_sync(self):
         """輪に置いた時間を変えたら、スプレッドシートへの控えを送り直す合図（datachange）を出す（D-112）"""

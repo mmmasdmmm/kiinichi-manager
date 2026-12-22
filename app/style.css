@@ -1010,7 +1010,7 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 .pref-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .pref-row .cut-btn { flex: none; min-width: calc(var(--tap) * 2); }
 /* キィニチの一言をオフにしたとき：各機能画面の一言の面を出さない（ホームのセリフは出す） */
-body.no-screen-lines .dialogue-mini:not(.weekly-say):not(.routine-review) { display: none; } /* 週次コメントは別の設定（D-058）。見直しの提案はボタンがあるので出す（D-159） */
+body.no-screen-lines .dialogue-mini:not(.weekly-say):not(.routine-review):not(.summary-say) { display: none; } /* 週次コメントは別の設定（D-058）。見直しの提案はボタンがあるので出す（D-159）。気になる点は知らせる中身なので出す（D-193） */
 .weekly-say { margin-top: var(--space-4); } /* 週次サマリーの振り返りの中（D-114） */
 /* 毎日の時刻の見直しの提案（D-159）：週報の下に、1案ずつ「セリフ → 何をどう変えるか（小さく）→ 変える・このまま」 */
 .routine-review { margin-top: var(--space-4); }
@@ -1274,6 +1274,13 @@ input:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 1
 .summary-problem-text { margin-top: var(--space-1); font-size: var(--fs-subhead); overflow-wrap: anywhere; }
 .summary-problem-impact { margin-top: var(--space-1); font-size: var(--fs-footnote); color: var(--color-text-secondary); }
 .summary-fix { margin-top: var(--space-2); width: auto; padding: 0 var(--space-3); }
+/* 気になる点をキィニチの一言の面の中に並べる（D-193）。見直しの提案（.routine-review-item）と同じ区切り方 */
+.summary-say { margin-bottom: 0; }
+.summary-say .summary-problem { padding: 0; margin-top: 0; background: none; box-shadow: none; }
+.summary-say .summary-problem + .summary-problem { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--color-line); }
+.summary-say .summary-problem-day { color: var(--color-accent); font-variant-numeric: tabular-nums; }
+.summary-say .summary-problem-text.line { font-size: var(--fs-body); }
+.summary-say .summary-problem.none { font-size: var(--fs-body); color: var(--color-text); }
 .summary-apply { margin-top: var(--space-3); }
 .sub-meta { padding: var(--space-1) 0; font-size: var(--fs-footnote); color: var(--color-text-secondary); } /* ミニタスクを開いたときの見込み時間（D-107） */
 .summary-apply:disabled { opacity: 0.5; }

@@ -670,7 +670,11 @@
       </section>
       <section id="summary-problems-section" class="card" aria-labelledby="summary-problems-title">
         <h2 id="summary-problems-title">気になる点 <span id="summary-problems-count" class="n">0</span></h2>
-        <ul id="summary-problems" class="summary-problems"></ul>
+        <!-- キィニチが話しかける形（D-193）。「キィニチの一言」をオフにしても出す（見直しの提案と同じ） -->
+        <section class="dialogue dialogue-mini summary-say" aria-label="キィニチが見た気になる点">
+          <div class="nameplate" aria-hidden="true">キィニチ</div>
+          <ul id="summary-problems" class="summary-problems"></ul>
+        </section>
         <button id="summary-apply" type="button" class="cut-btn primary summary-apply" hidden disabled>案を選ぶと反映できます</button>
         <div id="summary-toast" class="toast" role="status" hidden></div>
         <details class="more"><summary>詳しく</summary><p class="note">来週の予定・毎日の時刻・タスクの見込み時間から、重なりや無理のありそうな日を探します。調べるのはこの端末の中だけで、予定を勝手に変えることはありません。</p></details>
