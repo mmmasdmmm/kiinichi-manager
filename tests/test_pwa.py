@@ -835,6 +835,21 @@ class PwaTest(unittest.TestCase):
         page = self.scene_page(13, 0, init=tired)
         self.assertEqual(self.bubble(page), "疲れた日")
 
+    def test_scene_tasks_none_done_once_a_day(self):
+        """まだ0件（D-199）：今日までのタスクがあり1件も終わっていなければ、ホームを開いたとき1日1回。夜・深夜・期限が先だけ・1件終わった日は言わない"""
+        task = lambda i, due, done="null": '{ id: "%s", title: "T", due: "%s", done: %s !== null, doneAt: %s, createdAt: 1 }' % (i, due, done, done)
+        put = lambda *ts: "localStorage.setItem('db.tasks', JSON.stringify([%s]));localStorage.setItem('db.scenes', JSON.stringify({ first: '2026-11-08', since: '2026-11-08', shown: {} }));" % ",".join(ts)
+        reopen = """() => { Math.random = () => 0.9; const c = dialogue.home.conditions; if (!c.some((x) => x.id === 'tasks_none_done')) c.push({ id: 'tasks_none_done', lines: ['まだ{left}件'] });
+          applyOpenParams(new URLSearchParams()); return document.getElementById('bubble-text').textContent; }"""
+        two = put(task("a", "2026-11-09"), task("b", "2026-11-08"), task("c", "2026-11-20"))
+        page = self.scene_page(10, 0, init=two)
+        self.assertEqual(page.evaluate(reopen), "まだ2件")
+        self.assertNotIn("まだ", page.evaluate(reopen))  # 同じ日は1回だけ
+        for hour, day, init in [(20, 9, two), (2, 10, two), (10, 9, put(task("c", "2026-11-20"))),
+                                (10, 9, put(task("a", "2026-11-09"), task("d", "2026-11-09", str(self.at_ms(9, 9, 30)))))]:
+            with self.subTest(hour=hour, init=init):
+                self.assertNotIn("まだ", self.scene_page(hour, 0, init=init, day=day).evaluate(reopen))
+
     def test_scene_tasks_progress_when_back_home(self):
         """タスクを完了してホームに戻ると、今日の進み具合（残りあり／今日までの分が全部）。増えていなければ出さない"""
         tasks = [{"id": "a", "title": "見積もり", "due": "2026-11-09", "done": False, "createdAt": 1},

@@ -239,6 +239,15 @@ const Scenes = (() => {
     const left = list.filter((t) => !t.done && t.due && t.due <= today).length;
     return { key: left ? 'home.tasks_some' : 'home.tasks_all', vars: { done, left } };
   }
+  // まだ0件（D-199）：今日までのタスクが残っていて、今日はまだ1件も終わっていなければ残りの件数。夜・深夜は休む時間なので言わない
+  const NONE_DONE = 'home.tasks_none_done';
+  function noneDone(now) {
+    if (!['morning', 'day', 'evening'].includes(periodOf(now))) return 0;
+    const today = todayKey(now);
+    const list = Tasks.load();
+    if (list.some((t) => t.done && t.doneAt && todayKey(new Date(t.doneAt)) === today)) return 0;
+    return list.filter((t) => !t.done && t.due && t.due <= today).length;
+  }
   const W = LINE_WEIGHT; // 一言の重さ（app.js。D-161）
 
   // ---------- 明日へのメモ（D-161。2026-12-14 の依頼 1・確認事項 Q4・Q5 は A） ----------
@@ -332,6 +341,8 @@ const Scenes = (() => {
       if (ms && !s.shown[ms] && showLine(ms, { weight: W.normal })) { s.shown[ms] = todayKey(now); return true; }
       const tp = tasksProgress(s, now);
       if (tp && showLine(tp.key, { vars: tp.vars, weight: W.after })) return true;
+      const left = noneDone(now);
+      if (left && !shownToday(s, NONE_DONE, now) && showLine(NONE_DONE, { vars: { left }, weight: W.normal })) { mark(s, NONE_DONE, now); return true; }
       if (!shownToday(s, 'rare.open', now) && Math.random() < RARE && showLine('rare.open', { weight: W.normal })) { mark(s, 'rare.open', now); return true; }
       return false;
     } finally {

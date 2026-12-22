@@ -34,6 +34,7 @@ function buildPayload(topic, minutes, click, now = new Date()) {
   const payload = {
     topic,
     title: 'キィニチくん（検証）',
+    // 検証用の1文。版ごとの文はセリフ集の notify_test に残してある（おためし版で使う予定。D-199）
     message: '通知テストだ。タップして開いてみろ。',
   };
   if (click) payload.click = click;
