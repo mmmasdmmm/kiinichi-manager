@@ -985,6 +985,10 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 .more summary::-webkit-details-marker { display: none; }
 .more[open] summary { color: var(--color-text); }
 .more .note { margin-top: 0; }
+/* 説明の箇条書き（CR-G12）：「詳しく」と週報の同意。印は週報の箇条書きと同じ細い線 */
+.note-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.note-list li { padding-left: var(--space-3); position: relative; }
+.note-list li::before { content: ''; position: absolute; left: 0; top: 0.75em; width: 0.4em; height: 1.5px; background: var(--color-text-secondary); }
 .sync-caution { margin: 0 0 var(--space-2); }
 /* 夕方の提案中の取り消しの表示：セリフの面の中、選択肢の下に置く（NEXT を隠さない。D-060 ⑫） */
 .dialogue .toast.in-dialogue { position: static; margin-top: var(--space-2); font-size: var(--fs-footnote); }
@@ -1139,7 +1143,7 @@ body.no-screen-lines .dialogue-mini:not(.weekly-say):not(.routine-review):not(.s
 .sync-alert { margin: var(--space-2) 0 0; }
 
 /* 通知の設定（D-173）：作者の側に残るものの説明・招待の欄・管理者の招待コードと端末の一覧 */
-.privacy p { margin: var(--space-2) 0 0; }
+.privacy p, .privacy .note-list { margin: var(--space-2) 0 0; }
 #push-action:empty, #invite-status:empty { display: none; } /* 空の知らせで面の下が空かないように */
 .privacy b { color: var(--color-text); font-weight: 600; }
 .push-join { margin-top: var(--space-4); }

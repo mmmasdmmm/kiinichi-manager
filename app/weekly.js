@@ -249,7 +249,7 @@ const Weekly = (() => {
       asideAllowed: !(prev && prev.parts && prev.parts.aside), redo,
     };
     $('weekly-status').className = 'status';
-    $('weekly-status').textContent = `${week.label}のふりかえりを書いてもらっています…`;
+    $('weekly-status').textContent = `${week.label}の週報を作成しています…`;
     return Settings.api('/api/weekly', { method: 'POST', body }).then((r) => {
       const parts = r.parts ? clean(r.parts, body.days) : null;
       if (r.parts && !parts) throw new Error('決まった形になっていません');
@@ -266,7 +266,7 @@ const Weekly = (() => {
     }).catch((e) => {
       failed = week.key;
       $('weekly-status').className = 'status ng';
-      $('weekly-status').textContent = `${week.label}のふりかえりを作れませんでした（${e.message}）。次に開いたときにもう一度試します`;
+      $('weekly-status').textContent = `${week.label}の週報を作成できませんでした（${e.message}）。次に開いたときに、もう一度作成します`;
       render();
     });
   }

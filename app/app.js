@@ -889,7 +889,7 @@ function pickRingColor(c) {
 document.getElementById('ring-color-reset').addEventListener('click', () => pickRingColor(null));
 document.getElementById('ring-color-close').addEventListener('click', () => document.getElementById('ring-color-dialog').close());
 renderRingColors();
-// 週次コメントのオン・オフ（D-058）
+// 週報の作成のオン・オフ（D-058。欄の名前は D-201）
 document.getElementById('pref-weekly').addEventListener('click', () => {
   Prefs.set('weekly', !Prefs.get('weekly'));
   setSwitch('pref-weekly', Prefs.get('weekly'));

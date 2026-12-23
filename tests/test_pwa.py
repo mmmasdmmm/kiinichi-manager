@@ -1471,7 +1471,7 @@ class PwaTest(unittest.TestCase):
         init = "localStorage.setItem('db.sync', JSON.stringify({ url: 'https://script.google.com/macros/s/offline/exec', token: 't', lastAt: 0, lastSig: '', dirty: true, error: '通信できません' }));"
         page = self.clock_page(21, 0, "#settings", init_script=init, routes={"https://script.google.com/**": lambda r: r.abort()})
         page.wait_for_selector("#sync-alert", state="visible", timeout=3_000)
-        self.assertIn("送れていません（通信できません）", page.text_content("#sync-alert"))
+        self.assertIn("送信できていません（通信できません）", page.text_content("#sync-alert"))
         page2 = self.clock_page(21, 0, "#settings")
         self.assertTrue(page2.is_hidden("#sync-alert"))
 
@@ -4391,7 +4391,7 @@ class PwaTest(unittest.TestCase):
         page.evaluate("location.hash = '#summary'")
         self.assertTrue(page.is_visible("#weekly"))
         page.evaluate("location.hash = '#settings'")
-        page.click("#pref-weekly")  # 週次コメントをオフにすると出さない
+        page.click("#pref-weekly")  # 週報の作成をオフにすると出さない
         page.evaluate("location.hash = '#summary'")
         self.assertTrue(page.is_hidden("#weekly"))
 
@@ -4405,7 +4405,7 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_hidden("#weekly-consent"))
         page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev(True))
         page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
-        for text in ("外部のAIサービスへ送信します", "送信サーバーには保存されません", "オフにすると、送信されなくなります"):  # 送り先・残るもの・止め方を書く（D-200 ④）
+        for text in ("外部のAIサービスへ送信します", "話し方", "送信サーバーには保存しません", "原則30日ほど残ります", "オフにすると、送信しません"):  # 送り先・残るもの・止め方を書く（D-200 ④）
             self.assertIn(text, page.text_content("#weekly-consent"))
         self.assertNotIn("Anthropic", page.text_content("#weekly-consent"))  # 固有名詞は出さない（D-175）
         self.assertEqual(calls, [])
@@ -4476,7 +4476,7 @@ class PwaTest(unittest.TestCase):
         """D-150（spec §9）：その週の日報に重い言葉があれば、週報の結果に関係なく、キャラクターの口調ではない相談先の案内を出す"""
         reports = dict(self.WEEK_REPORTS, **{"2026-11-12": {"mood": "tired", "concern": "もう消えたい", "savedAt": 4}})
         page, calls = self.weekly_page(reports, fail=True)
-        page.wait_for_function("document.getElementById('weekly-status').textContent.includes('作れませんでした')", timeout=5_000)
+        page.wait_for_function("document.getElementById('weekly-status').textContent.includes('作成できませんでした')", timeout=5_000)
         self.assertTrue(page.is_visible("#weekly-safety"))
         self.assertIn("相談窓口", page.text_content("#weekly-safety"))
         self.assertEqual(page.get_attribute("#weekly-safety a", "href"), "https://www.mhlw.go.jp/mamorouyokokoro/")
@@ -4500,7 +4500,7 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
         self.assertEqual(calls[0]["level"], "normal")
         page, calls = self.weekly_page(self.WEEK_REPORTS, fail=True)
-        page.wait_for_function("document.getElementById('weekly-status').textContent.includes('作れませんでした')", timeout=5_000)
+        page.wait_for_function("document.getElementById('weekly-status').textContent.includes('作成できませんでした')", timeout=5_000)
         self.assertIn("準備ができていません", page.text_content("#weekly-status"))
         self.assertTrue(page.is_visible("#weekly"))
         page.wait_for_function("document.getElementById('weekly-line').textContent !== ''")
@@ -5409,7 +5409,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(body["routine"][0][:3], ["平日", "07:00", "07:30"])
         self.assertEqual([t[0] for t in body["timers"]], ["作業", "休憩", "入浴", "歯磨き"])
         page.evaluate("location.hash = '#system'")
-        self.assertIn("に送りました", page.text_content("#sync-status"))
+        self.assertIn("に送信しました", page.text_content("#sync-status"))
         # 1分以内の変更はまとめて、1分たってから送る
         page.evaluate("location.hash = '#home'")
         page.click(".act[data-record=breakfast]")
@@ -5437,10 +5437,10 @@ class PwaTest(unittest.TestCase):
         page.clock.run_for(6000)
         page.wait_for_function("JSON.parse(localStorage.getItem('db.sync')).error", timeout=3_000)
         page.evaluate("location.hash = '#system'")
-        self.assertIn("送れませんでした", page.text_content("#sync-status"))
+        self.assertIn("送信できませんでした", page.text_content("#sync-status"))
         fail["on"] = False
         page.click("#sync-now")
-        page.wait_for_function("document.getElementById('sync-status').textContent.includes('に送りました')", timeout=3_000)
+        page.wait_for_function("document.getElementById('sync-status').textContent.includes('に送信しました')", timeout=3_000)
         self.assertFalse(json.loads(page.evaluate("localStorage.getItem('db.sync')"))["dirty"])
 
     def test_sync_not_sent_until_configured(self):
@@ -5458,14 +5458,14 @@ class PwaTest(unittest.TestCase):
         page.fill("#sync-token", "sync-secret")
         page.dispatch_event("#sync-token", "change")
         page.click("#sync-now")
-        page.wait_for_function("document.getElementById('sync-status').textContent.includes('に送りました')", timeout=3_000)
+        page.wait_for_function("document.getElementById('sync-status').textContent.includes('に送信しました')", timeout=3_000)
         self.assertEqual(len(posts), 1)
 
     # ---------- 設定と仕様関連（D-051） ----------
     def test_settings_daily_items_then_system_screen(self):
         page = self.clock_page(10, 0, "#settings")
         cards = page.eval_on_selector_all("#view-settings .card h2", "els => els.map(e => e.textContent)")
-        self.assertEqual(cards, ["キィニチの話し方", "声掛けの通知", "効果音", "1日の輪の色", "週次コメント", "キィニチの一言", "立ち絵"])  # 日常の設定だけ（毎日の時刻は予定の画面へ。D-060 ⑭。立ち絵は D-066。話し方は D-082。効果音は D-139）
+        self.assertEqual(cards, ["キィニチの話し方", "声掛けの通知", "効果音", "1日の輪の色", "週報", "キィニチの一言", "立ち絵"])  # 日常の設定だけ（毎日の時刻は予定の画面へ。D-060 ⑭。立ち絵は D-066。話し方は D-082。効果音は D-139）
         self.assertNotIn("移りました", page.text_content("#view-settings"))  # 移したときのお知らせは消した（D-064 ⑨）
         link = page.eval_on_selector("#view-settings .sub-link", "e => [e.textContent, e.getBoundingClientRect().top > document.querySelector('#view-settings .card:last-of-type').getBoundingClientRect().bottom]")
         self.assertEqual(link, ["仕様関連›", True])  # いちばん下
@@ -6066,8 +6066,8 @@ class PwaTest(unittest.TestCase):
         page = self.clock_page(10, 0, "#settings")
         notes = page.eval_on_selector_all("#view-settings .card > p.note", "els => els.map(e => [e.textContent, Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight || 20))])")
         texts = [t for t, _ in notes]
-        self.assertIn("週に1回、日報をもとにキィニチが1週間を振り返ります（週次サマリーに出ます）。", texts)  # D-192
-        self.assertIn("アプリを閉じていても声を掛けます。記録すれば取り消します。", texts)
+        self.assertIn("日報をもとに、キィニチが1週間を振り返ります。週に1回作成し、週次サマリーに出します。", texts)  # D-201
+        self.assertIn("アプリを閉じていても声を掛けます。記録するか「今日はなし」にすると、取り消します。", texts)
         self.assertIn("オフにすると、タスク・タイマー・予定・日報の一言を出しません。", texts)
         for sel in ("#view-settings .card .more",):
             self.assertGreaterEqual(len(page.query_selector_all(sel)), 3)
@@ -6083,6 +6083,28 @@ class PwaTest(unittest.TestCase):
         self.assertIn("アプリを削除すると、「引っ越し」で書き出したファイルがない限り、記録は復元できません", text)
         self.assertIn("機種変更のときに使います", text)  # 引っ越し（D-200 ⑤）
         self.assertIn("ほかの人から受け取ったファイルは読み込まないでください", text)
+
+    def test_explanations_follow_writing_rules(self):
+        """説明文の決まり（D-201・CR-G12）：1つの段落・項目は100字くらいまで。保存先と送信の有無を書く。同じものは同じ言葉で呼ぶ。
+        週報で送信するものの文は、設定・同意・データの取り扱いの3か所で同じ"""
+        page = self.clock_page(10, 0, "#settings")
+        texts = page.eval_on_selector_all("#view-settings .more .note:not(ul), #view-settings .more li, #view-summary .more .note:not(ul), #weekly-consent p, #weekly-consent li, #view-system .more li, #view-system [data-privacy] p",
+                                          "els => els.map(e => e.textContent.trim())")
+        self.assertGreater(len(texts), 25)
+        self.assertEqual([t for t in texts if len(t) > 110], [])
+        card = lambda sel: page.evaluate("s => document.querySelector(s).closest('section.card').textContent", sel)
+        for sel in ("#tone-note", "#sound-volume", "#ring-colors", "#pref-weekly", "#pref-voice", "#portrait-state"):  # 保存先
+            self.assertIn("端末内に保存し", card(sel), sel)
+        sends = "その週の日報・記録・タスク名・話し方と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。"
+        for sel in ("#view-settings", "#weekly-consent", "#view-system [data-privacy]"):
+            text = page.text_content(sel)
+            for part in (sends, "送信サーバーには保存しません。", "原則30日ほど残ります。", "オフにすると、"):
+                self.assertIn(part, text, sel)
+        for word in ("最終利用日時", "招待時のメモ"):  # 送信サーバーに実際に保存しているもの
+            self.assertIn(word, page.text_content("#view-system [data-privacy]"))
+        body = page.evaluate("[...document.querySelectorAll('section.view')].map(e => e.textContent).join('')")
+        for old in ("週次コメント", "週の日報へのひとこと", "送り先", "送ります", "今すぐ送る"):
+            self.assertNotIn(old, body)
 
     # ---------- 毎日の時刻をその日だけ変える（D-060 ⑭） ----------
     def routine_row(self, page, date, title):

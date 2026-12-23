@@ -87,9 +87,9 @@ const Sync = (() => {
     let text = '未設定';
     let cls = 'status';
     if (c.url && c.token) {
-      if (c.error) { text = `送れませんでした（${c.error}）。次に変わったときにやり直します`; cls = 'status ng'; }
-      else if (c.lastAt) { text = `${stamp(c.lastAt)} に送りました`; cls = 'status ok'; }
-      else text = 'まだ送っていません';
+      if (c.error) { text = `送信できませんでした（${c.error}）。次に変更したときに、もう一度送信します`; cls = 'status ng'; }
+      else if (c.lastAt) { text = `${stamp(c.lastAt)} に送信しました`; cls = 'status ok'; }
+      else text = 'まだ送信していません';
     }
     $('sync-status').textContent = text;
     $('sync-status').className = cls;
@@ -97,13 +97,13 @@ const Sync = (() => {
     const alert = $('sync-alert');
     if (alert) {
       alert.hidden = !(c.url && c.token && c.error);
-      alert.textContent = alert.hidden ? '' : `スプレッドシートへの控えが送れていません（${c.error}）。「仕様関連」で確かめられます`;
+      alert.textContent = alert.hidden ? '' : `スプレッドシートへの控えを送信できていません（${c.error}）。「仕様関連」で確認できます`;
     }
   }
 
   let sending = null;
   let waitTimer = null;
-  // 送る。force は「今すぐ送る」（中身が同じでも、間隔が短くても送る）
+  // 送る。force は「今すぐ送信」（中身が同じでも、間隔が短くても送る）
   async function send(force = false) {
     if (sending) return sending;
     const c = conf();
@@ -147,9 +147,9 @@ const Sync = (() => {
     $('sync-token').addEventListener('change', () => { setConf({ token: $('sync-token').value.trim(), dirty: true, error: '' }); show(); });
     $('sync-now').addEventListener('click', async () => {
       const c = conf();
-      if (!c.url || !c.token) { $('sync-status').textContent = '送り先の URL と合言葉を入れてください'; $('sync-status').className = 'status ng'; return; }
+      if (!c.url || !c.token) { $('sync-status').textContent = '送信先の URL と合言葉を入れてください'; $('sync-status').className = 'status ng'; return; }
       if (!/^https:\/\//.test(c.url)) { $('sync-status').textContent = 'URL は https:// で始まるものを入れてください'; $('sync-status').className = 'status ng'; return; }
-      $('sync-status').textContent = '送っています…';
+      $('sync-status').textContent = '送信しています…';
       $('sync-status').className = 'status';
       Sound.play((await send(true)) ? 'decide' : 'open'); // 送れた＝決定、だめ＝開ける（D-145）
     });
