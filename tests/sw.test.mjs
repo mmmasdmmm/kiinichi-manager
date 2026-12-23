@@ -97,6 +97,21 @@ test('同じサイトのファイルは毎回サーバーに更新を確認し�
   assert.equal(calls[0].init.cache, 'no-cache');
 });
 
+test('画面を開くときは URL の ? 以降を付けずに取りに行く（予定の名前などを公開元のサーバーに送らない。D-200）', async () => {
+  const calls = [];
+  const put = [];
+  const fetchImpl = async (url) => { calls.push(url); return { ok: true, clone() { return this; } }; };
+  const cachesImpl = { open: async () => ({ put: (req) => put.push(req) }), match: async () => null };
+  const { handlers } = loadSw({ fetchImpl, cachesImpl });
+  const url = SCOPE + 'index.html?source=webpush&trigger=event_before.default&line=0&title=%E6%AD%AF%E5%8C%BB%E8%80%85&record=lunch&day=2026-11-09#timer';
+  let responded;
+  handlers.fetch({ request: { method: 'GET', mode: 'navigate', url }, respondWith: (p) => { responded = p; } });
+  await responded;
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(calls, [SCOPE + 'index.html']);
+  assert.deepEqual(put, [SCOPE + 'index.html']); // 端末のキャッシュにも、通知ごとの URL を増やさない
+});
+
 test('外部（送信サーバー）へのリクエストには手を出さない', () => {
   let responded = false;
   const { handlers } = loadSw();

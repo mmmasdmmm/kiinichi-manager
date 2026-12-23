@@ -75,12 +75,15 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   if (new URL(event.request.url).origin !== self.location.origin) return; // 送信サーバー等の外部APIはキャッシュしない
   const cached = () => caches.match(event.request, { ignoreSearch: true });
+  // 画面を開くときは、URL の ? 以降を付けずに取りに行く。通知から開いた URL には予定の名前や記録の項目が入っていて、
+  // 付けたままだと公開元のサーバーに届くため（D-200 ③）。画面の側は、今までどおり自分の URL から読む
+  const target = event.request.mode === 'navigate' ? event.request.url.replace(/[?#].*$/, '') : event.request.url;
   // navigate リクエストに初期化オプションは付けられないため、URLから作り直す
-  const network = fetch(event.request.url, { cache: 'no-cache', credentials: 'same-origin' })
+  const network = fetch(target, { cache: 'no-cache', credentials: 'same-origin' })
     .then((res) => {
       if (res.ok) {
         const copy = res.clone();
-        caches.open(CACHE_VERSION).then((c) => c.put(event.request, copy));
+        caches.open(CACHE_VERSION).then((c) => c.put(target, copy));
       }
       return res;
     });
