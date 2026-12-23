@@ -4405,7 +4405,8 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_hidden("#weekly-consent"))
         page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev(True))
         page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
-        self.assertIn("サーバーへ送信します", page.text_content("#weekly-consent"))
+        for text in ("外部のAIサービスへ送信します", "送信サーバーには保存されません", "オフにすると、送信されなくなります"):  # 送り先・残るもの・止め方を書く（D-200 ④）
+            self.assertIn(text, page.text_content("#weekly-consent"))
         self.assertNotIn("Anthropic", page.text_content("#weekly-consent"))  # 固有名詞は出さない（D-175）
         self.assertEqual(calls, [])
         page.click("#weekly-consent-no")
@@ -6078,7 +6079,10 @@ class PwaTest(unittest.TestCase):
         page.set_viewport_size({"width": 393, "height": 852})
         self.assertTrue(all(h <= line * 2 + 2 for h in page.eval_on_selector_all("#view-settings .card > p.note", "els => els.map(e => e.getBoundingClientRect().height)")))  # 2行以内
         page.evaluate("location.hash = '#system'")
-        self.assertIn("アプリを削除すると、記録は復元できません", page.text_content("#view-system"))
+        text = page.text_content("#view-system")
+        self.assertIn("アプリを削除すると、「引っ越し」で書き出したファイルがない限り、記録は復元できません", text)
+        self.assertIn("機種変更のときに使います", text)  # 引っ越し（D-200 ⑤）
+        self.assertIn("ほかの人から受け取ったファイルは読み込まないでください", text)
 
     # ---------- 毎日の時刻をその日だけ変える（D-060 ⑭） ----------
     def routine_row(self, page, date, title):

@@ -60,11 +60,11 @@
 
   <!-- データの取り扱い（D-171 ⑪。D-175・D-176 で短く、固有名詞なし、設定画面の言葉づかいに）。初期設定と仕様関連の「詳しく」に写す（app.js） -->
   <template id="privacy-text">
-    <p><b>送信サーバーに保存される情報：</b>端末ID、通知の送信先、通知の種類と送信時刻、週報の作成回数。</p>
-    <p><b>端末内に保存される情報：</b>予定、日報、記録、タスク、通知の文面。</p>
-    <p><b>週報：</b>作成時に、その週の日報・記録・前の週への返事をサーバーへ送信します。送信した内容はサーバーに保存されません。</p>
+    <p><b>送信サーバーに保存される情報：</b>端末ID、通知の送信先、通知の種類と送信時刻、週報の作成回数。通知の時刻から、おおよその生活時間を推測できます。</p>
+    <p><b>端末内に保存される情報：</b>予定、日報、記録、タスク、通知の文面。機種変更や復元には、設定の「引っ越し」で書き出したファイルを使います。</p>
+    <p><b>週報：</b>作成時に、その週の日報・記録・タスク名と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。送信サーバーには保存されません。AIサービス側には、原則30日ほど残ります。設定の「週の日報へのひとこと」をオフにすると、送信されなくなります。</p>
     <p><b>スプレッドシートへの控え：</b>設定した場合だけ、記録・日報・予定・タスクなどを、指定したスプレッドシートへ送信します。</p>
-    <p><b>登録の解除：</b>「登録を解除する」で、送信サーバー上の情報を削除します。60日間使用がない場合も自動で削除されます。</p>
+    <p><b>登録の解除：</b>「登録を解除する」で、送信サーバー上の情報を削除します。週報の作成回数は、約2か月後に削除されます。60日間使用がない場合も自動で削除されます。</p>
   </template>
 
   <div id="main">
@@ -576,7 +576,7 @@
           <button id="pref-weekly" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="pref-weekly-label">オン</button>
         </div>
         <p class="note">週に1回、日報をもとにキィニチが1週間を振り返ります（週次サマリーに出ます）。</p>
-        <details class="more"><summary>詳しく</summary><p class="note">日曜の日報を保存すると、その週の分を作ります。保存しなかった週は、月曜以降にアプリを開いたときに作ります。日報に何も書かなかった週は、決まった一言になります。作るときに、その週の日報・記録（起床・就寝の時刻など）・前の週への返事をサーバーへ送ります（サーバーには保存されません）。話し方を変えた週は、1回だけ書き直せます。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">日曜の日報を保存すると、その週の分を作ります。保存しなかった週は、月曜以降にアプリを開いたときに作ります。日報に何も書かなかった週は、決まった一言になります。作るときに、その週の日報・記録（起床・就寝の時刻など）・タスク名と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。送信サーバーには保存されません。AIサービス側には、原則30日ほど残ります。オフにすると、送信されなくなります。話し方を変えた週は、1回だけ書き直せます。</p></details>
       </section>
       <section class="card">
         <h2>キィニチの一言</h2>
@@ -650,7 +650,7 @@
         <p id="weekly-status" class="status" role="status"></p>
         <!-- 週報を使う前の同意（D-171 ⑤）。招待で登録した端末で、週報の権限があり、まだ同意していないときだけ -->
         <div id="weekly-consent" class="weekly-consent" hidden>
-          <p class="note">週報の作成時に、その週の日報・記録・前の週への返事をサーバーへ送信します。送信した内容はサーバーに保存されません。</p>
+          <p class="note">週報の作成時に、その週の日報・記録・タスク名と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。送信サーバーには保存されません。AIサービス側には、原則30日ほど残ります。設定の「週の日報へのひとこと」をオフにすると、送信されなくなります。</p>
           <div class="form-actions">
             <button id="weekly-consent-no" type="button" class="cut-btn quiet">作成しない</button>
             <button id="weekly-consent-yes" type="button" class="cut-btn quiet">送信して作成</button>
@@ -739,7 +739,7 @@
       </section>
       <section class="card">
         <h2>スプレッドシートへの控え</h2>
-        <p class="status ng sync-caution">アプリを削除すると、記録は復元できません。</p>
+        <p class="status ng sync-caution">アプリを削除すると、「引っ越し」で書き出したファイルがない限り、記録は復元できません。</p>
         <p class="note">記録・日報・予定・タスクなどを、指定したスプレッドシートに控えとして送信します。スプレッドシートで編集した内容はアプリに反映されません。</p>
         <label for="sync-url" class="note">送り先の URL（https://script.google.com/…）</label>
         <input id="sync-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" class="field">
@@ -748,17 +748,17 @@
         <button id="sync-now" type="button" class="cut-btn quiet">今すぐ送る</button>
         <p id="sync-status" class="status" role="status">未設定</p>
       </section>
-      <!-- 引っ越し（D-152）：公開 URL を変えるときに、この端末のデータをファイルで新しいアプリへ移す -->
+      <!-- 引っ越し（D-152）：公開 URL を変えるときや機種変更のときに、この端末のデータをファイルで新しいアプリへ移す -->
       <section class="card">
         <h2>引っ越し</h2>
-        <p class="note">アプリの URL が変わったときに使います。前の URL のアプリで「書き出す」→「"ファイル"に保存」、新しい URL のアプリで「読み込む」→ そのファイルを選びます。</p>
+        <p class="note">アプリの URL が変わったときや、機種変更のときに使います。前のアプリで「書き出す」→「"ファイル"に保存」、新しいアプリで「読み込む」→ そのファイルを選びます。</p>
         <div class="form-actions">
           <button id="move-export" type="button" class="cut-btn quiet">書き出す</button>
           <button id="move-import" type="button" class="cut-btn quiet">読み込む</button>
         </div>
         <input id="move-file" type="file" accept="application/json,.json" hidden>
         <p id="move-status" class="status" role="status"></p>
-        <details class="more"><summary>詳しく</summary><p class="note">日報・タスク・予定・記録・毎日の時刻・設定・週報・立ち絵の画像を移します。通知の登録とスプレッドシートの合言葉は移らないので、新しいアプリで招待コードを入れて通知を登録し直し、合言葉も入れ直してください。ファイルはこの端末の中で作り、どこにも送りません。読み込むと、新しいアプリにあったデータは置き換わります。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">日報・タスク・予定・記録・毎日の時刻・設定・週報・立ち絵の画像を移します。通知の登録と、スプレッドシートの送り先・合言葉は移らないので、新しいアプリで招待コードを入れて通知を登録し直し、送り先と合言葉も入れ直してください。ファイルはこの端末の中で作り、どこにも送りません。読み込むと、新しいアプリにあったデータは置き換わります。ほかの人から受け取ったファイルは読み込まないでください。書き出したファイルには日報などがそのまま入っているため、保管場所に注意してください。</p></details>
       </section>
     </section>
 
