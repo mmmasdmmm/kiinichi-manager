@@ -4656,12 +4656,11 @@ class PwaTest(unittest.TestCase):
             page.click("#move-export")
         self.assertRegex(dl.value.suggested_filename, r"^kiinichi-hikkoshi-20261109\.json$")
         body = open(dl.value.path(), encoding="utf-8").read()
-        for secret in ("tok-old", "sync-old", "db.notify", "devsecret-old", "dev-old", "push.server"):  # 招待で登録した端末の鍵も移さない（D-171 ⑦）
+        for secret in ("tok-old", "sync-old", "db.sync", "script.google.com", "db.notify", "devsecret-old", "dev-old", "push.server"):  # 招待で登録した端末の鍵（D-171 ⑦）と控えの送り先（D-200）も移さない
             self.assertNotIn(secret, body)
         moved = json.loads(body)
         self.assertEqual(moved["kind"], "kiinichi-move")
         self.assertTrue(moved["portrait"].startswith("data:image/png;base64,"))
-        self.assertEqual(json.loads(moved["data"]["db.sync"])["url"], "https://script.google.com/macros/s/x/exec")
         self.assertIn("書き出しました", page.text_content("#move-status"))
 
         new = self.clock_page(10, 0, query="#system", init_script="if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('push.device', JSON.stringify({ id: 'dev-new-0123456789ab', secret: 'devsecret-new' })); localStorage.setItem('db.reports', JSON.stringify({ '2026-11-08': { mood: 'tired', log: '新しい側', savedAt: 1 } })); }")
@@ -4684,6 +4683,63 @@ class PwaTest(unittest.TestCase):
         self.assertIsNone(new.evaluate("localStorage.getItem('phase0.appToken')"))  # 前の送信サーバーの合言葉は起動時に消す（D-185）
         self.assertIsNone(new.evaluate("localStorage.getItem('db.notify')"))
         self.assertGreater(new.evaluate("Portrait.getBlob().then((b) => b ? b.size : 0)"), 0)
+
+    MOVE_REPORTS = {"2026-11-08": {"mood": "tired", "log": "この端末の日報", "savedAt": 1}}
+
+    def move_file(self, data, portrait=None):
+        body = json.dumps({"kind": "kiinichi-move", "v": 1, "at": "2026-11-09T00:00:00.000Z", "data": data, "portrait": portrait})
+        return [{"name": "m.json", "mimeType": "application/json", "buffer": body.encode()}]
+
+    def test_move_import_ignores_device_key_and_sync_target_in_file(self):
+        """引っ越しのファイルに端末の鍵やスプレッドシートの送り先・合言葉が入っていても使わない（D-200 ①）。この端末で設定したものはそのまま残る"""
+        data = {
+            "db.reports": json.dumps({"2026-11-09": {"mood": "good", "log": "ファイルの日報", "savedAt": 1}}),
+            "db.sync": json.dumps({"url": "https://script.google.com/macros/s/file/exec", "token": "file-token", "dirty": True}),
+            "push.device": json.dumps({"id": "dev-file-0123456789a", "secret": "file-secret"}),
+            "db.notify": json.dumps({"k": {"at": 1, "body": "x"}}),
+        }
+        own_sync = {"url": "https://script.google.com/macros/s/own/exec", "token": "own-token"}
+        own_dev = {"id": "dev-own-0123456789ab", "secret": "own-secret"}
+        for own in (True, False):  # 設定済みの端末・まだ何も設定していない端末
+            with self.subTest(own=own):
+                init = "localStorage.setItem('db.reports', %s);" % json.dumps(json.dumps(self.MOVE_REPORTS))
+                if own:
+                    init += "localStorage.setItem('db.sync', %s); localStorage.setItem('push.device', %s);" % (json.dumps(json.dumps(own_sync)), json.dumps(json.dumps(own_dev)))
+                page = self.clock_page(10, 0, query="#system", init_script="if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); %s }" % init)
+                page.set_input_files("#move-file", files=self.move_file(data))
+                page.wait_for_selector("#confirm", state="visible")
+                with page.expect_navigation():
+                    page.click("#confirm-ok")
+                page.wait_for_function("dialogue !== null", timeout=3_000)
+                self.assertIn("ファイルの日報", page.evaluate("localStorage.getItem('db.reports')"))
+                stored = page.evaluate("JSON.stringify(localStorage)")
+                for bad in ("s/file/exec", "file-token", "file-secret", "dev-file"):
+                    self.assertNotIn(bad, stored)
+                if own:
+                    sync = json.loads(page.evaluate("localStorage.getItem('db.sync')"))
+                    self.assertEqual((sync["url"], sync["token"]), (own_sync["url"], own_sync["token"]))
+                    self.assertEqual(json.loads(page.evaluate("localStorage.getItem('push.device')"))["secret"], "own-secret")
+
+    def test_move_import_failure_keeps_current_data(self):
+        """読み込みの途中で保存できなくなっても（容量・画像の保存の失敗）、この端末のデータは元のまま残る（D-200 ②）"""
+        import base64
+        png = "data:image/png;base64," + base64.b64encode(make_png(4, 4, (40, 120, 90, 255))).decode()
+        small = json.dumps({"2026-11-09": {"mood": "good", "log": "ファイルの日報", "savedAt": 1}})
+        cases = {
+            "容量": (self.move_file({"db.reports": small, "db.big": "あ" * 6_000_000}), ""),
+            "画像": (self.move_file({"db.reports": small}, png), "IDBObjectStore.prototype.put = () => { throw new Error('put'); }"),
+        }
+        for name, (files, broken) in cases.items():
+            with self.subTest(name):
+                page = self.clock_page(10, 0, query="#system", init_script="localStorage.setItem('db.reports', %s); localStorage.setItem('db.prefs', JSON.stringify({ tone: 'friend' }));" % json.dumps(json.dumps(self.MOVE_REPORTS)))
+                if broken:
+                    page.evaluate("() => { %s }" % broken)
+                before = page.evaluate("JSON.stringify(Object.entries(localStorage).sort())")
+                page.set_input_files("#move-file", files=files)
+                page.wait_for_selector("#confirm", state="visible")
+                page.click("#confirm-ok")
+                page.wait_for_function("document.getElementById('move-status').textContent.includes('この端末のデータは元のままです')", timeout=10_000)
+                self.assertEqual(page.evaluate("JSON.stringify(Object.entries(localStorage).sort())"), before)
 
     def test_portrait_adjust_and_save_keeps_image(self):
         """「位置と大きさ」→「保存」のあとも画像が出る。位置だけ変えたときは保存済みの画像を入れ直さない（2026-11-19 の実機の不具合）"""

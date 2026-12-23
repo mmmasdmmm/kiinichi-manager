@@ -1,12 +1,14 @@
-// 引っ越し（D-152）：公開 URL を変えると、iPhone はデータを新しいサイトの分として別に持つため、空から始まる。
-// 古い URL のアプリで「書き出す」→ ファイル（JSON）→ 新しい URL のアプリで「読み込む」で、端末のデータを移す。
+// 引っ越し（D-152）：公開 URL を変えたり機種変更をしたりすると、新しいアプリは空から始まる（iPhone はデータをサイトごと・端末ごとに持つ）。
+// 前のアプリで「書き出す」→ ファイル（JSON）→ 新しいアプリで「読み込む」で、端末のデータを移す。
 // ・移すもの：この端末に保存しているもの全部（日報・タスク・予定・記録・毎日の時刻・設定・週報・写真の立ち絵）
-// ・移さないもの：合言葉（送信サーバー・スプレッドシート）・招待で登録した端末の鍵と、予約した声掛けの控え（新しい端末で通知を有効にし直すと作り直す）
+// ・移さないもの：招待で登録した端末の鍵、スプレッドシートの送り先と合言葉、予約した声掛けの控え（新しい端末で通知を有効にし直すと作り直す）。
+//   書き出すファイルに入れないだけでなく、読み込むファイルに入っていても使わない（D-200 ①）
 // ・ファイルはこの端末の中で作り、外には送らない
 const Move = (() => {
   const KIND = 'kiinichi-move';
   const V = 1;
-  const SKIP = new Set(['db.notify', 'push.device', 'phase0.appToken', 'push.server', 'db.lastSeen']); // 予約の控え・招待で登録した端末の鍵（移った先で登録し直す。D-171 ⑦）。前の送信サーバーの合言葉と印も入れない（D-185）。最後に使った時刻は移すと休憩の声掛けを誤るので入れない（D-194）
+  const KEEP = ['push.device', DB.sync]; // この端末で登録・設定したものを残し、ファイルの中身は使わない（D-200 ①）
+  const SKIP = new Set([...KEEP, 'db.notify', 'phase0.appToken', 'push.server', 'db.lastSeen']); // 予約の控え・招待で登録した端末の鍵（移った先で登録し直す。D-171 ⑦）。前の送信サーバーの合言葉と印も入れない（D-185）。最後に使った時刻は移すと休憩の声掛けを誤るので入れない（D-194）
   const $ = (id) => document.getElementById(id);
 
   function status(text, ok = true) {
@@ -39,9 +41,6 @@ const Move = (() => {
       if (SKIP.has(key)) continue;
       data[key] = localStorage.getItem(key);
     }
-    if (data[DB.sync]) { // スプレッドシートの送り先は移し、合言葉は移さない
-      try { const s = JSON.parse(data[DB.sync]) || {}; delete s.token; data[DB.sync] = JSON.stringify(s); } catch (_) { delete data[DB.sync]; }
-    }
     const blob = await Portrait.getBlob();
     return { kind: KIND, v: V, app: APP_VERSION, from: location.origin, at: new Date().toISOString(), data, portrait: blob ? await blobToDataUrl(blob) : null };
   }
@@ -56,7 +55,7 @@ const Move = (() => {
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: fileName() });
-        return '書き出しました。新しい URL のアプリで「読み込む」を押して、このファイルを選んでください';
+        return '書き出しました。新しいアプリで「読み込む」を押して、このファイルを選んでください';
       } catch (e) {
         if (e && e.name === 'AbortError') return 'やめました';
         throw e;
@@ -69,7 +68,7 @@ const Move = (() => {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-    return '書き出しました。新しい URL のアプリで「読み込む」を押して、このファイルを選んでください';
+    return '書き出しました。新しいアプリで「読み込む」を押して、このファイルを選んでください';
   }
 
   // ---------- 読み込む ----------
@@ -79,19 +78,29 @@ const Move = (() => {
     for (const [k, v] of Object.entries(obj.data)) if (typeof k !== 'string' || typeof v !== 'string') throw new Error('ファイルの中身が壊れています');
     return obj;
   }
-  async function unpack(obj) {
-    const keep = {}; // この端末で登録した端末の鍵は残す
-    for (const key of ['push.device']) { const v = localStorage.getItem(key); if (v !== null) keep[key] = v; }
-    let syncToken = '';
-    try { syncToken = (JSON.parse(localStorage.getItem(DB.sync)) || {}).token || ''; } catch (_) {}
-    const portrait = obj.portrait ? dataUrlToBlob(obj.portrait) : null; // 先に形を確かめる（壊れていたら何も変えない）
+  function snapshot() {
+    const all = {};
+    for (let i = 0; i < localStorage.length; i++) all[localStorage.key(i)] = localStorage.getItem(localStorage.key(i));
+    return all;
+  }
+  function replaceAll(data) {
     localStorage.clear();
-    for (const [k, v] of Object.entries({ ...obj.data, ...keep })) localStorage.setItem(k, v);
-    if (syncToken) {
-      const s = Store.read(DB.sync, {}) || {};
-      localStorage.setItem(DB.sync, JSON.stringify({ ...s, token: syncToken }));
+    for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v);
+  }
+  // 途中で保存できなくなったら（容量が足りないなど）、読み込む前のデータに戻す（D-200 ②）
+  async function unpack(obj) {
+    const portrait = obj.portrait ? dataUrlToBlob(obj.portrait) : null; // 先に形を確かめる（壊れていたら何も変えない）
+    const before = snapshot();
+    const next = {};
+    for (const [k, v] of Object.entries(obj.data)) if (!SKIP.has(k)) next[k] = v;
+    for (const k of KEEP) if (k in before) next[k] = before[k];
+    try {
+      replaceAll(next);
+      if (portrait) await Portrait.putBlob(portrait); // 画像は1回の書き込みなので、だめなら前の画像のまま
+    } catch (_) {
+      replaceAll(before);
+      throw new Error('保存できませんでした。この端末のデータは元のままです');
     }
-    if (portrait) await Portrait.putBlob(portrait);
   }
   async function importFile(file) {
     const obj = check(JSON.parse(await file.text()));
