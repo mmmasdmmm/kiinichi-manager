@@ -5741,6 +5741,35 @@ class PwaTest(unittest.TestCase):
         page.wait_for_function("JSON.parse(localStorage.getItem('db.eventSeries'))[0].through === '2027-02-28'", timeout=3_000)
         self.assertEqual(sorted(e["date"] for e in self.stored_events(page) if e["seriesId"] == "s1")[-1], "2027-02-22")
 
+    def test_date_time_fields_stay_inside_on_iphone(self):
+        """iPhone は、幅を % で決めた日付・時刻の欄だけ、左右の余白と縁の分を幅に上乗せする（D-202）。
+        同じ動き（content-box）を真似しても、どの画面の日付・時刻の欄も、入っている面の内側に収まり、となりと重ならない"""
+        page = self.schedule_page(size=(375, 667))
+        page.evaluate("""document.styleSheets[0].insertRule("input:is([type='date'], [type='time']) { box-sizing: content-box !important; }", document.styleSheets[0].cssRules.length)""")
+        sheets = page.evaluate("""() => [...document.querySelectorAll('dialog')].filter((d) => d.querySelector('input:is([type=date], [type=time])')).map((d) => {
+          for (const e of d.querySelectorAll('[hidden]')) e.hidden = false; // 終日・期間などで隠れている欄も測る
+          d.showModal();
+          const box = d.getBoundingClientRect(), pad = parseFloat(getComputedStyle(d).paddingRight);
+          const over = [...d.querySelectorAll('input:is([type=date], [type=time])')].map((i) => [i.id, i.getBoundingClientRect()])
+            .filter(([, r]) => r.width && (r.left < box.left + pad - 0.5 || r.right > box.right - pad + 0.5)).map(([id, r]) => [id, r.left, r.right]);
+          const out = [d.id, over, d.scrollWidth - d.clientWidth];
+          d.close();
+          return out;
+        })""")
+        self.assertGreaterEqual({s[0] for s in sheets}, {"event-sheet", "slot", "routine-band", "routine-day"})
+        self.assertEqual([s for s in sheets if s[1] or s[2] > 0], [])
+        for row in ("#event-times", "#setup-routine .setup-times"):
+            boxes = page.evaluate("""(sel) => { const row = document.querySelector(sel); const d = row.closest('dialog');
+              if (d) d.showModal(); else { document.body.dataset.state = 'setup'; row.closest('#setup-routine').hidden = false; }
+              row.hidden = false;
+              const out = [...row.querySelectorAll('input')].map((i) => { const r = i.getBoundingClientRect(); return [r.left, r.right, r.height]; });
+              if (d) d.close(); return out; }""", row)
+            self.assertEqual(len(boxes), 2, row)
+            self.assertGreater(boxes[0][1] - boxes[0][0], 80, row)
+            self.assertLess(boxes[0][1], boxes[1][0], row)  # 始まりと終わりが重ならない
+            self.assertLessEqual(boxes[1][1], 375 - 16 + 0.5, row)
+            self.assertGreaterEqual(min(b[2] for b in boxes), 44, row)  # 押す所の高さは変えない
+
     def test_event_sheet_layout(self):
         """予定を足す・直すは下から出る画面（D-168）。輪と一覧は動かない。日付は1つの欄（「2026/11/09(月)」。今日なら「今日」）。
         足すときの日付は、1日の表示なら見ている日、月の表示ならマス目で選んでいる日（D-169）。
