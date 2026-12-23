@@ -151,7 +151,7 @@ const SOUND_RULES = [
   // 立ち絵の「写真から選ぶ」（写真を選ぶ画面へ移る。カーソル移動9。D-146）
   ['label.file-btn', 'cursor'],
   // 選ぶ（帯・スイッチのほかに。財布）
-  ['#ring-color-pick .swatch-btn, .slot-kinds [data-kind], #slot-tasks button, #slot-colors button, #report-form .mood, .summary-fix, #portrait-spot-parts button', 'select'],
+  ['#ring-color-pick .swatch-btn, .slot-kinds [data-kind], #slot-tasks button, #slot-colors button, #event-colors button, #report-form .mood, .summary-fix, #portrait-spot-parts button', 'select'],
 ];
 document.addEventListener('click', (e) => {
   if (!e.target.closest) return;

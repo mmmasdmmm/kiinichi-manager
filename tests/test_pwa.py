@@ -1476,16 +1476,20 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page2.is_hidden("#sync-alert"))
 
     # ---------- 機能画面の決まり（R4。CR-F / CR-G） ----------
-    def test_tabbar_stays_above_sticky_day_header(self):
-        """予定の貼り付く日付の見出し（月表示の下の日付）が、タブバーの上に重ならない（R4 の不具合修正）。"""
-        page = self.clock_page(20, 30, "#schedule", size=(375, 667), init_script="localStorage.setItem('schedule.view', 'month')")
-        page.wait_for_selector("#view-schedule", state="visible", timeout=3_000)
-        page.wait_for_selector(".schedule-day-title", timeout=3_000)
-        z = page.evaluate("['.tabbar', '.schedule-day-title'].map(s => Number(getComputedStyle(document.querySelector(s)).zIndex))")
-        self.assertGreater(z[0], z[1])
-        # 画面の下端（タブの位置）にあるのはタブバー
-        hit = page.evaluate("document.elementFromPoint(innerWidth / 2, innerHeight - 20).closest('.tabbar') !== null")
-        self.assertTrue(hit)
+    def test_tabbar_stays_above_month_bands(self):
+        """月の予定の帯（続く日の上に重ねて描く。D-203）が、タブバーとステータスバーの下の帯の上に重ならない（R4 の不具合と同じ形。I8-02）"""
+        events = [_ev(i, f"2026-11-{i:02d}", "予定") for i in range(1, 31)]
+        page = self.clock_page(20, 30, "#schedule", size=(375, 667), safe=(20, 0),
+                               init_script="localStorage.setItem('schedule.view', 'month'); localStorage.setItem('db.events', %s);" % json.dumps(json.dumps(events)))
+        page.wait_for_selector("#cal-grid .cal-tag", timeout=3_000)
+        z = page.evaluate("""() => [getComputedStyle(document.querySelector('.tabbar')).zIndex, getComputedStyle(document.body, '::before').zIndex,
+          getComputedStyle(document.querySelector('.cal-tag')).zIndex].map(Number)""")
+        self.assertGreater(min(z[0], z[1]), z[2])
+        # 帯がタブの位置に来るまで送っても、画面の下端にあるのはタブバー
+        for y in range(0, 400, 40):
+            page.evaluate("(y) => window.scrollTo({ top: y, behavior: 'instant' })", y)
+            self.assertTrue(page.evaluate("document.elementFromPoint(innerWidth / 2, innerHeight - 20).closest('.tabbar') !== null"), y)
+
     def test_task_groups_follow_priority(self):
         """未完了のタスクは優先度ごとの見出し（▲高・●中・▼低・なし）に分かれ、中は期限の近い順（D-070、CR-G07）。"""
         tasks = [
@@ -3309,7 +3313,8 @@ class PwaTest(unittest.TestCase):
         self.assertEqual([sat["date"], sat["tags"], sat["more"]], ["14", ["部屋の片づけ", "買い出し"], "+1"])
         self.assertEqual(sat["label"], "11月14日(土) 予定3件")
         self.assertEqual(self.cal_cell(page, "2026-11-20")["tags"], ["旅行"])
-        self.assertEqual(self.cal_cell(page, "2026-11-21")["tags"], ["旅行"])  # 続く予定は日ごとにタグを出す
+        self.assertEqual(self.cal_cell(page, "2026-11-21")["tags"], [])  # 続く終日の予定は1本の帯。名前は始まりの日だけ（D-203）
+        self.assertEqual(self.cal_cell(page, "2026-11-21")["label"], "11月21日(土) 予定1件")  # 件数の読み上げは日ごと
         dec = self.cal_cell(page, "2026-12-03")
         self.assertEqual([dec["out"], dec["tags"]], [True, ["読書会"]])
         # 今日には予定がないので、下は「予定なし」
@@ -3328,6 +3333,99 @@ class PwaTest(unittest.TestCase):
         page.click("#cal-grid .cal-cell[data-date='2026-12-03']")
         self.assertEqual(page.text_content("#cal-title"), "2026年12月")
         self.assertEqual(page.text_content("#cal-day-title"), "12月3日(木)")
+
+    BANDS = """() => [...document.querySelectorAll('#cal-grid .cal-tag')].map((t) => { const r = t.getBoundingClientRect(), c = t.closest('.cal-cell');
+      const cells = [...document.querySelectorAll('#cal-grid .cal-cell')].filter((x) => { const q = x.getBoundingClientRect(); return q.top <= r.top && r.top < q.bottom && r.left < q.right - 4 && r.right > q.left + 4; });
+      return [t.textContent, cells.map((x) => x.dataset.date.slice(5)), t.className.replace('cal-tag hue ', ''), [...c.children].indexOf(t)]; })"""
+
+    def test_month_joins_same_allday_events(self):
+        """同じ名前の終日の予定が続く日は1本の帯にし、名前は始まりの日だけ（D-203）。1つの予定の期間も、別々に入れた予定もつなぐ。
+        週をまたいだら次の週の頭にもう一度名前。時刻のある予定・間のあいた日・色の違う予定はつながない。3つめからは「+n」"""
+        events = [_ev(1, "2026-11-12", "CW"), _ev(2, "2026-11-13", "CW"), _ev(3, "2026-11-12", "通院", "10:00", "11:00"), _ev(4, "2026-11-13", "通院", "10:00", "11:00"),
+                  _ev(5, "2026-11-20", "旅行", end_date="2026-11-23"), _ev(6, "2026-11-25", "CW"), {**_ev(7, "2026-11-26", "CW"), "color": "c2"},
+                  _ev(8, "2026-11-03", "当番"), _ev(9, "2026-11-05", "当番"), _ev(10, "2026-11-13", "電話", "18:00", "18:30")]
+        for size in ((393, 852), (375, 667)):
+            page = self.schedule_page(mode="month", events=events, size=size)
+            self.assertEqual(page.evaluate(self.BANDS), [
+                ["当番", ["11-03"], "c5", 1], ["当番", ["11-05"], "c5", 1],
+                ["CW", ["11-12", "11-13"], "c5", 1], ["通院", ["11-12"], "c5", 2], ["通院", ["11-13"], "c5", 2],
+                ["旅行", ["11-20", "11-21"], "c5 after", 1], ["旅行", ["11-22", "11-23"], "c5 before", 1],
+                ["CW", ["11-25"], "c5", 1], ["CW", ["11-26"], "c2", 1]])
+            self.assertEqual(self.cal_cell(page, "2026-11-13")["more"], "+1")
+            self.assertEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+            tops = page.eval_on_selector_all("#cal-grid .cal-cell", "els => els.map((e) => e.children[1].getBoundingClientRect().top - e.getBoundingClientRect().top)")
+            self.assertEqual(len(set(tops)), 1)  # 1段目の高さは、どの日もそろう
+        # 帯は1日の輪の札と同じ角・札の色（白い文字）。続く日の上の帯を押しても、その日が選ばれる
+        style = page.eval_on_selector("#cal-grid .cal-tag.c2", "e => { const s = getComputedStyle(e); return [s.borderTopLeftRadius, s.height, s.backgroundColor, s.color]; }")
+        self.assertEqual(style, ["4.5px", "17px", "rgb(44, 114, 90)", "rgb(244, 241, 232)"])
+        r = page.eval_on_selector("#cal-grid .cal-tag.c5", "e => { e.scrollIntoView({ block: 'center' }); const b = [...document.querySelectorAll('#cal-grid .cal-tag')].find((t) => t.textContent === 'CW').getBoundingClientRect(); return [b.right - 10, b.top + 8]; }")
+        page.mouse.click(*r)
+        self.assertEqual(page.text_content("#cal-day-title"), "11月13日(金)")
+        # 続く終日の予定の行には期間を添える
+        page.click("#cal-grid .cal-cell[data-date='2026-11-21']")
+        self.assertEqual(page.text_content("#cal-day-list .event-sub"), "11/20(金)〜11/23(月)")
+
+    def test_month_day_panel_and_dayoff(self):
+        """選んだ日の面（D-203）：日付と「平日・休日」が1行に並び、すぐ下に予定。1日の帯や「この日に予定を足す」は置かない（足すのは上の＋）。休日のマスは薄い面"""
+        for size in ((393, 852), (375, 667)):
+            page = self.schedule_page(mode="month", events=TEST_EVENTS, size=size)
+            page.click("#cal-grid .cal-cell[data-date='2026-11-12']")
+            box = page.evaluate("""() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { x: b.left, y: b.top, r: b.right, b: b.bottom }; };
+              return { h: r('#cal-day-title'), t: r('#cal-daytype'), l: r('#cal-day-list'), p: r('.cal-day') }; }""")
+            self.assertLess(box["h"]["r"], box["t"]["x"])
+            self.assertTrue(box["t"]["y"] < (box["h"]["y"] + box["h"]["b"]) / 2 < box["t"]["b"])
+            self.assertLessEqual(box["l"]["y"] - box["t"]["b"], 8)  # いつもどおりの日は、間に空きを作らない
+            self.assertLessEqual(box["t"]["r"], box["p"]["r"] - 12)
+            self.assertEqual(page.eval_on_selector_all("#cal-daytype button", "els => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).length"), 0)
+            self.assertEqual(page.query_selector_all("#schedule-month-view .add-slot, #schedule-month-view .strip-bar"), [])
+        off = page.eval_on_selector_all("#cal-grid .cal-cell.off", "els => els.map((e) => e.dataset.date.slice(5))")
+        self.assertEqual(off[:4], ["11-01", "11-03", "11-07", "11-08"])  # 日曜・祝日（文化の日）・土曜
+        self.assertIn("11-23", off)  # 勤労感謝の日
+        self.assertNotIn("11-12", off)
+        page.click("#cal-daytype [data-daytype=holiday]")
+        self.assertIn("off", page.get_attribute("#cal-grid .cal-cell[data-date='2026-11-12']", "class").split())
+
+    def test_event_color(self):
+        """予定ごとの色（D-203）：8色から選ぶ。選ばなければ設定の「予定」の色（null のまま）。月・1日の輪・ホームの次の予定で同じ色。
+        くり返しは先の回も同じ色。輪の上で動かしても色は変わらない"""
+        page = self.schedule_page(hour=10, mode="month")
+        page.click("#event-add-open")
+        self.assertEqual(page.text_content("#event-color-now"), "金")
+        self.assertEqual(page.eval_on_selector_all("#event-colors button", "els => els.map((e) => [e.getAttribute('aria-label'), e.getAttribute('aria-pressed')])")[4], ["金", "true"])
+        page.fill("#event-title", "金のまま")
+        page.fill("#event-start", "20:00")
+        page.click("#event-save")
+        page.wait_for_selector("#event-sheet", state="hidden", timeout=3_000)
+        page.click("#event-add-open")
+        page.fill("#event-title", "歯医者")
+        page.fill("#event-start", "12:00")
+        page.click("#event-colors [aria-label=空色]")
+        self.assertEqual(page.text_content("#event-color-now"), "空色")
+        page.click("#event-save")
+        page.wait_for_selector("#event-sheet", state="hidden", timeout=3_000)
+        self.assertEqual([(e["title"], e["color"]) for e in self.stored_events(page)], [("金のまま", None), ("歯医者", "c8")])
+        self.assertEqual(page.eval_on_selector_all("#cal-grid .cal-tag", "els => els.map((e) => [e.textContent, e.className])"), [["歯医者", "cal-tag hue c8"], ["金のまま", "cal-tag hue c5"]])
+        self.assertEqual(page.eval_on_selector_all("#cal-day-list .schedule-row", "els => els.map((e) => ['c5', 'c8'].find((c) => e.classList.contains(c)))"), ["c8", "c5"])
+        page.click("#schedule-mode-day")
+        self.assertEqual(page.eval_on_selector_all("#day-ring .ring-seg.event", "els => els.map((e) => e.getAttribute('class'))"), ["ring-seg event c8", "ring-seg event c5"])
+        self.assertEqual(page.eval_on_selector_all("#day-legend li", "els => els.filter((e) => e.textContent === '予定').map((e) => [...e.querySelectorAll('i')].map((i) => i.className))"), [["swatch c8", "swatch c5"]])
+        # 輪の上で動かすときの直し方（色を渡さなくても）で、色は残る
+        page.evaluate("() => { const e = Calendar.load().find((x) => x.title === '歯医者'); Calendar.update(e.id, { title: e.title, memo: e.memo, allDay: false, date: e.date, start: '12:30', end: '13:30', repeat: [] }); }")
+        self.assertEqual([(e["start"], e["color"]) for e in self.stored_events(page) if e["title"] == "歯医者"], [("12:30", "c8")])
+        page.evaluate("location.hash = '#home'")
+        page.clock.run_for(1000)
+        self.assertEqual(page.evaluate("beadsFor({ kind: 'event', at: new Date(Date.now() + 9e5), ref: { color: 'c8' } }, new Date()).color"), "c8")
+        self.assertEqual(page.evaluate("beadsFor({ kind: 'event', at: new Date(Date.now() + 9e5), ref: { color: null } }, new Date()).color"), "c5")
+        # くり返し：先の回も同じ色。この回だけ直すと、その回だけ変わる
+        page.evaluate("Calendar.add({ title: '英会話', memo: '', color: 'c7', allDay: false, date: '2026-11-11', start: '18:00', end: '19:00', repeat: [3] })")
+        self.assertEqual({e["color"] for e in self.stored_events(page) if e["title"] == "英会話"}, {"c7"})
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.eventSeries')"))[0]["color"], "c7")
+        page.evaluate("() => { const e = Calendar.load().find((x) => x.title === '英会話'); Calendar.update(e.id, { ...e, color: 'c1', repeat: [3] }, 'one'); }")
+        self.assertEqual([e["color"] for e in self.stored_events(page) if e["title"] == "英会話"][:2], ["c1", "c7"])
+        # 形の違う色は読まない。設定の「予定」の色を変えると、選んでいない予定が付いていく
+        page.evaluate("() => { const l = JSON.parse(localStorage.getItem('db.events')); l[0].color = 'red;'; localStorage.setItem('db.events', JSON.stringify(l)); RingColors.set('event', 'c3'); }")
+        self.assertEqual(page.evaluate("Calendar.load()[0].color"), None)
+        self.assertEqual(page.evaluate("RingColors.ofEvent(Calendar.load()[0])"), "c3")
 
     def test_month_prev_next_and_today(self):
         page = self.schedule_page(mode="month")
@@ -3982,15 +4080,14 @@ class PwaTest(unittest.TestCase):
         page.click("#schedule-mode-month")
         page.click(".cal-cell[data-date='2026-11-14']")
         self.assertEqual(page.get_attribute("#cal-daytype [data-daytype=holiday]", "aria-pressed"), "true")
-        self.assertEqual(page.text_content("#cal-daytype-note"), "いつもどおり")
+        self.assertEqual(page.text_content("#cal-daytype-status"), "")  # いつもどおりの日は何も出さない（D-203）
         page.click("#cal-daytype [data-daytype=weekday]")
-        self.assertEqual(page.text_content("#cal-daytype-status"), "11/14(土)をこの日だけ平日にしました")
-        self.assertEqual(page.text_content("#cal-daytype-note"), "この日だけ（いつもは休日）")
+        self.assertEqual(page.text_content("#cal-daytype-status"), "この日だけ平日（いつもは休日）")
         self.assertEqual(page.text_content(".cal-cell[data-date='2026-11-14'] .cal-daytype"), "出")
         self.assertEqual(page.evaluate("Routine.typeOf(parseDay('2026-11-14'))"), "weekday")
         self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-14')).work_start"), "09:00")
         page.click("#cal-daytype [data-daytype=holiday]")
-        self.assertEqual(page.text_content("#cal-daytype-status"), "11/14(土)をいつもどおり（休日）に戻しました")
+        self.assertEqual(page.text_content("#cal-daytype-status"), "")
         self.assertEqual(page.locator(".cal-cell[data-date='2026-11-14'] .cal-daytype").count(), 0)
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routine')"))["days"], {})
         # いつもは平日の日を休みに
@@ -4001,7 +4098,7 @@ class PwaTest(unittest.TestCase):
         self.assertIsNone(page.evaluate("Routine.timesFor(parseDay('2026-11-11')).work_start"))
         # 休みの期間の中の出勤日
         page.click(".cal-cell[data-date='2026-11-18']")
-        self.assertEqual(page.text_content("#cal-daytype-note"), "いつもどおり")
+        self.assertEqual(page.text_content("#cal-daytype-status"), "")
         page.click("#cal-daytype [data-daytype=weekday]")
         self.assertEqual(page.evaluate("[Routine.typeOf(parseDay('2026-11-17')), Routine.typeOf(parseDay('2026-11-18'))]"), ["holiday", "weekday"])
         page.evaluate("RoutineDay.open({ id: 'wake', title: '起床', day: '2026-11-18' })")

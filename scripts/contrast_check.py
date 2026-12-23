@@ -137,6 +137,18 @@ def ring_chips(root_body, colors):
     return rows, failed
 
 
+# 月の予定の休日のマス（D-203）：薄い面を地のいちばん明るい所に重ねても、日付（月の外の日も）が読める
+def dayoff(colors, name):
+    ground = over(parse(colors["dayoff"]), parse(colors["bg-top"]))
+    rows, failed = [], []
+    for fg in ("text", "text-secondary", "text-tertiary"):
+        r = ratio(resolve(colors, fg), ground)
+        rows.append(f"| {name} | {fg} | 4.5 | {r:.2f}" + ("" if r >= 4.5 else " ✗") + " |")
+        if r < 4.5:
+            failed.append(f"{name}: {fg} / dayoff = {r:.2f}（基準 4.5）")
+    return rows, failed
+
+
 def main():
     css = CSS.read_text(encoding="utf-8")
     root_body = block(css, r":root") or ""
@@ -166,6 +178,11 @@ def main():
     print("\n| 文字 | 輪の札 | 基準 | 明暗差 |\n| --- | --- | --- | --- |")
     print("\n".join(chip_rows))
     failed += chip_failed
+    print("\n| 地 | 休日のマスの文字 | 基準 | 明暗差 |\n| --- | --- | --- | --- |")
+    for name, colors in themes:
+        off_rows, off_failed = dayoff(colors, name)
+        print("\n".join(off_rows))
+        failed += off_failed
     if failed:
         print("\n基準未満:\n" + "\n".join(failed), file=sys.stderr)
         return 1

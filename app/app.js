@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v68';
+const APP_VERSION = 'phase3-v69';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -135,13 +135,13 @@ function nextEvent(now = new Date(), { blocks = false } = {}) {
   const first = upcoming(tmr, blocks)[0];
   return first ? { ...first, tomorrow: true } : null;
 }
-// 次の予定の数珠（D-135）：粒の数＝残り時間（あと1時間以上で4粒。15分ごとに上から1粒ずつ暗くなる）、色＝次の予定の種類（1日の輪と同じ色）
+// 次の予定の数珠（D-135）：粒の数＝残り時間（あと1時間以上で4粒。15分ごとに上から1粒ずつ暗くなる）、色＝次の予定の種類（1日の輪と同じ色。予定は予定ごとの色。D-203）
 function beadsFor(next, now) {
   if (!next) return { n: 0, color: null };
   const mins = (next.at - now) / 60000;
   const n = next.tomorrow ? 4 : Math.min(4, Math.max(1, Math.ceil(mins / 15)));
   const kind = next.kind === 'routine' ? ROUTINE_RING_KIND[next.id] || 'work' : next.kind;
-  const color = next.block && next.block.kind === 'other' ? (RING_COLORS[next.block.color] ? next.block.color : 'c6') : RingColors.of(kind);
+  const color = next.block && next.block.kind === 'other' ? (RING_COLORS[next.block.color] ? next.block.color : 'c6') : kind === 'event' ? RingColors.ofEvent(next.ref) : RingColors.of(kind);
   return { n, color };
 }
 // 「あと N 時間 M 分」（1時間未満は「あと M 分」）（C7-02）

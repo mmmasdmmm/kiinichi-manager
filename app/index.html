@@ -305,18 +305,19 @@
         </div>
         <div class="cal-week" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
         <div id="cal-grid" class="cal-grid"></div>
-        <h2 id="cal-day-title" class="schedule-day-title">-</h2>
-        <!-- その日だけの区分（D-190）：休日の出勤・シフトの出勤日と休みの日。いつもの区分と違う日は、月の日付に「出」「休」の印 -->
-        <div class="field-label-row cal-daytype-head">
-          <span class="form-label" id="cal-daytype-label">この日の区分</span>
-          <small id="cal-daytype-note" class="field-label-aside"></small>
-        </div>
-        <div id="cal-daytype" class="schedule-modes" role="group" aria-labelledby="cal-daytype-label">
-          <button type="button" class="cut-btn quiet chip" data-daytype="weekday" aria-pressed="true">平日</button>
-          <button type="button" class="cut-btn quiet chip" data-daytype="holiday" aria-pressed="false">休日</button>
-        </div>
-        <p id="cal-daytype-status" class="status" role="status"></p>
-        <ul id="cal-day-list" class="schedule-list" aria-labelledby="cal-day-title"></ul>
+        <!-- 選んだ日（D-203）：日付と区分を1行に、その下に予定。
+             その日だけの区分（D-190）：休日の出勤・シフトの出勤日と休みの日。いつもの区分と違う日は、下に1行の説明と、月の日付に「出」「休」の印 -->
+        <section class="cal-day" aria-labelledby="cal-day-title">
+          <div class="cal-day-head">
+            <h2 id="cal-day-title">-</h2>
+            <div id="cal-daytype" class="schedule-modes" role="group" aria-label="この日の区分">
+              <button type="button" class="cut-btn quiet chip" data-daytype="weekday" aria-pressed="true">平日</button>
+              <button type="button" class="cut-btn quiet chip" data-daytype="holiday" aria-pressed="false">休日</button>
+            </div>
+          </div>
+          <p id="cal-daytype-status" class="cal-day-note" role="status"></p>
+          <ul id="cal-day-list" class="schedule-list" aria-labelledby="cal-day-title"></ul>
+        </section>
       </div>
 
       <!-- 予定を消したときの知らせ（5秒は取り消せる。D-165 ⑥） -->
@@ -873,6 +874,9 @@
         <button type="button" class="cut-btn quiet chip" data-day="6" aria-pressed="false">土</button>
       </div>
       <p id="event-repeat-hint" class="form-hint">曜日を選ぶと毎週入ります</p>
+      <!-- 色（D-203）：1日の輪と同じ8色。月の予定・1日の輪・ホームの次の予定に出る。選ばなければ設定の「予定」の色 -->
+      <div class="field-label field-label-row"><span id="event-color-label">色</span><small id="event-color-now" class="field-label-aside"></small></div>
+      <div id="event-colors" class="swatches swatches-row" role="group" aria-labelledby="event-color-label"></div>
       <!-- メモ（D-165。任意。通知には入れない） -->
       <label for="event-memo" class="field-label field-label-row"><span>メモ</span><small class="field-label-aside">任意</small></label>
       <textarea id="event-memo" rows="2" maxlength="500"></textarea>

@@ -55,6 +55,8 @@ const RingColors = {
     const c = mine && typeof mine === 'object' ? mine[kind] : null;
     return RING_COLORS[c] ? c : item ? item[2] : 'c6';
   },
+  // 予定の色（D-203）：予定ごとに選んだ色。選んでいなければ「予定」の色。ref は Calendar の ref
+  ofEvent(ref) { return ref && RING_COLORS[ref.color] ? ref.color : RingColors.of('event'); },
   set(kind, c) {
     const mine = { ...(Prefs.get('ringColors') || {}) };
     if (c === null) delete mine[kind]; else mine[kind] = c;

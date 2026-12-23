@@ -3,6 +3,7 @@
 //   時刻のある予定 … date（始まりの日）＋ start・end（'HH:MM'。終わりが始まり以前なら次の日）
 //   終日の予定     … date 〜 endDate（終わりの日を含む。31日まで）。時刻は持たない（D-165）
 //   メモ（任意。500字まで。通知には入れない）
+//   色（任意。c1〜c8。選んでいなければ null＝設定の「予定」の色。D-203）
 // くり返し（D-166）：曜日で選ぶ。くり返しのもと（db.eventSeries）から再来月の終わりまでの分を、ふつうの予定として作っておく。
 //   一度作った日（through）より前は作り直さない（1回だけ消した分が戻らないように）
 // 終わりの日から90日たった予定は消す（D-165 ⑤）。変えたら 'calendarchange' を知らせる（ホームの次の予定・予定画面・声掛けの予約・週次サマリー）。
@@ -15,6 +16,7 @@ const Calendar = (() => {
   const TITLE_MAX = 200;
   const MEMO_MAX = 500;
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const COLOR = /^c[1-8]$/; // 1日の輪と同じ8色（blocks.js の RING_COLORS）
   const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 
   // ---------- 読む（同じ中身なら読み直さない。月表示は1画面で何十回も読むため） ----------
@@ -29,11 +31,12 @@ const Calendar = (() => {
     cache[key] = { raw, list };
     return list;
   }
+  const color8 = (v) => (typeof v === 'string' && COLOR.test(v) ? v : null);
   const days7 = (v) => (Array.isArray(v) ? [...new Set(v.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort() : []);
   function normEvent(e) {
     const allDay = e.allDay === true;
     return {
-      id: e.id, title: typeof e.title === 'string' && e.title ? e.title : '（名前なし）', memo: typeof e.memo === 'string' ? e.memo : '', allDay,
+      id: e.id, title: typeof e.title === 'string' && e.title ? e.title : '（名前なし）', memo: typeof e.memo === 'string' ? e.memo : '', color: color8(e.color), allDay,
       date: e.date, endDate: allDay ? (DAY.test(e.endDate || '') ? e.endDate : e.date) : null,
       start: allDay ? null : e.start, end: allDay ? null : e.end,
       seriesId: typeof e.seriesId === 'string' ? e.seriesId : null, createdAt: e.createdAt || 0, updatedAt: e.updatedAt || 0,
@@ -45,7 +48,7 @@ const Calendar = (() => {
   // くり返しのもと
   function loadSeries() {
     return readList(DB.eventSeries).filter((s) => DAY.test(s.from || '') && DAY.test(s.through || '') && days7(s.days).length)
-      .map((s) => ({ ...s, days: days7(s.days), memo: typeof s.memo === 'string' ? s.memo : '', allDay: s.allDay === true }));
+      .map((s) => ({ ...s, days: days7(s.days), memo: typeof s.memo === 'string' ? s.memo : '', color: color8(s.color), allDay: s.allDay === true }));
   }
 
   // ---------- 形を変える ----------
@@ -63,7 +66,7 @@ const Calendar = (() => {
   function view(e, seriesById) {
     const r = range(e);
     const s = e.seriesId && seriesById ? seriesById.get(e.seriesId) : null;
-    return { id: e.id, title: e.title, memo: e.memo, allDay: e.allDay, date: e.date, endDate: e.endDate, startHm: e.start, endHm: e.end,
+    return { id: e.id, title: e.title, memo: e.memo, color: e.color, allDay: e.allDay, date: e.date, endDate: e.endDate, startHm: e.start, endHm: e.end,
       start: r.start, end: r.end, seriesId: s ? e.seriesId : null, repeat: s ? [...s.days] : [], editable: true };
   }
   const seriesMap = () => new Map(loadSeries().map((s) => [s.id, s]));
@@ -106,6 +109,7 @@ const Calendar = (() => {
     const memo = String(data.memo || '').trim();
     if (memo.length > MEMO_MAX) throw new Error(`メモは${MEMO_MAX}字までです`);
     const repeat = days7(data.repeat);
+    const color = data.color === undefined ? undefined : color8(data.color); // undefined：色を渡さない直し方（輪の上で動かすなど）。今の色のまま
     const allDay = data.allDay === true;
     if (!DAY.test(data.date || '')) throw new Error(allDay ? '始まりの日と終わりの日を入れてください' : '日付と時刻を入れてください');
     if (allDay) {
@@ -114,11 +118,11 @@ const Calendar = (() => {
       const n = daysBetween(data.date, endDate) + 1;
       if (n < 1) throw new Error('終わりの日は、始まりの日と同じか後の日にしてください');
       if (n > MAX_ALLDAY_DAYS) throw new Error(`終日の予定は${MAX_ALLDAY_DAYS}日までです`);
-      return { title, memo, allDay, date: data.date, endDate, start: null, end: null, repeat };
+      return { title, memo, color, allDay, date: data.date, endDate, start: null, end: null, repeat };
     }
     if (!HHMM.test(data.start || '') || !HHMM.test(data.end || '')) throw new Error('日付と時刻を入れてください');
     if (data.start === data.end) throw new Error('終わりは始まりと違う時刻にしてください');
-    return { title, memo, allDay, date: data.date, endDate: null, start: data.start, end: data.end, repeat };
+    return { title, memo, color, allDay, date: data.date, endDate: null, start: data.start, end: data.end, repeat };
   }
 
   // ---------- 保存（予定とくり返しのもとを一緒に。片方だけ書けたときは元に戻す） ----------
@@ -145,7 +149,7 @@ const Calendar = (() => {
 
   // くり返しの回を1つ作る
   function occurrence(s, date, at) {
-    return { id: newId(), title: s.title, memo: s.memo, allDay: s.allDay, date, endDate: s.allDay ? date : null,
+    return { id: newId(), title: s.title, memo: s.memo, color: s.color || null, allDay: s.allDay, date, endDate: s.allDay ? date : null,
       start: s.allDay ? null : s.start, end: s.allDay ? null : s.end, seriesId: s.id, createdAt: at, updatedAt: at };
   }
   // 作っておく範囲の終わり：再来月の終わり（D-166 ②）
@@ -165,11 +169,11 @@ const Calendar = (() => {
     return changed;
   }
   function newSeries(c, at) {
-    return { id: newId(), title: c.title, memo: c.memo, allDay: c.allDay, start: c.start, end: c.end, days: c.repeat,
+    return { id: newId(), title: c.title, memo: c.memo, color: c.color || null, allDay: c.allDay, start: c.start, end: c.end, days: c.repeat,
       from: c.date, through: dateStr(addDays(parseDay(c.date), -1)), createdAt: at, updatedAt: at };
   }
   function single(c, at) {
-    return { id: newId(), title: c.title, memo: c.memo, allDay: c.allDay, date: c.date, endDate: c.endDate, start: c.start, end: c.end, seriesId: null, createdAt: at, updatedAt: at };
+    return { id: newId(), title: c.title, memo: c.memo, color: c.color || null, allDay: c.allDay, date: c.date, endDate: c.endDate, start: c.start, end: c.end, seriesId: null, createdAt: at, updatedAt: at };
   }
 
   // 足す。くり返しなら、くり返しのもとを作って先の分も作る。返す値：{ event（最初の回）, series }
@@ -205,11 +209,12 @@ const Calendar = (() => {
     let series = loadSeries();
     const old = list.find((e) => e.id === id);
     if (!old) throw new Error('予定が見つかりません（消されたかもしれません）');
+    if (c.color === undefined) c.color = old.color;
     const s = old.seriesId ? series.find((x) => x.id === old.seriesId) : null;
     if (s && scope === 'after') {
       ({ list, series } = endSeries(list, series, s.id, c.date < old.date ? c.date : old.date));
     } else if (s || !c.repeat.length) { // この回だけ（くり返しの曜日の変更は見ない）・くり返しのない予定のまま
-      const next = { ...old, title: c.title, memo: c.memo, allDay: c.allDay, date: c.date, endDate: c.endDate, start: c.start, end: c.end, updatedAt: at };
+      const next = { ...old, title: c.title, memo: c.memo, color: c.color, allDay: c.allDay, date: c.date, endDate: c.endDate, start: c.start, end: c.end, updatedAt: at };
       must(commit(list.map((e) => (e.id === id ? next : e)), null));
       return { event: next, series: s };
     } else {

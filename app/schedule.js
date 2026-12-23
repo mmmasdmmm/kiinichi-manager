@@ -275,16 +275,40 @@ const Schedule = (() => {
   }
 
 
-  // ---------- 月 ----------
-  function cell(date, now) {
-    const events = SampleData.eventsOn(date).filter((e) => e.kind === 'event');
-    const tasks = dueTasks(date);
-    const tags = [...events.map((e) => ({ text: e.title })), ...tasks.map((t) => ({ text: '□ ' + t.title, task: true }))];
+  // ---------- 月（D-032・D-203） ----------
+  // その週の7日分：{ date, events, tasks, lanes }。lanes は段ごとの帯で、続く日には同じ帯が同じ段に入る。
+  // 同じ名前・同じ色の終日の予定が続く日は1本の帯にする（1つの予定の期間も、別々に入れた予定も）。週をまたいだら、次の週の頭にもう一度名前を出す
+  const plansOn = (date) => SampleData.eventsOn(date).filter((e) => e.kind === 'event');
+  const sameBand = (x, e) => e.allDay && e.title === x.text && RingColors.ofEvent(e.ref) === x.color;
+  function weekOf(first) {
+    const days = Array.from({ length: 7 }, (_, i) => { const date = dayAt(first, i); return { date, events: plansOn(date), tasks: dueTasks(date), lanes: [] }; });
+    const bands = [];
+    days.forEach((day, i) => {
+      for (const e of day.events) {
+        const run = bands.find((x) => x.allDay && x.col + x.len === i && sameBand(x, e));
+        if (run) run.len++;
+        else bands.push({ col: i, len: 1, text: e.title, color: RingColors.ofEvent(e.ref), allDay: e.allDay });
+      }
+      for (const t of day.tasks) bands.push({ col: i, len: 1, text: '□ ' + t.title, color: RingColors.of('task'), task: true });
+    });
+    bands.sort((a, b) => a.col - b.col || b.len - a.len); // 同じ日に始まるものは、長い帯を上の段に
+    for (const x of bands) {
+      const span = days.slice(x.col, x.col + x.len);
+      let lane = 0;
+      while (span.some((d) => d.lanes[lane])) lane++;
+      for (const d of span) d.lanes[lane] = x;
+      // 前の週から続く・次の週へ続く帯は、その側の角を丸めない
+      x.before = x.allDay && x.col === 0 && plansOn(dayAt(first, -1)).some((e) => sameBand(x, e));
+      x.after = x.allDay && x.col + x.len === 7 && plansOn(dayAt(first, 7)).some((e) => sameBand(x, e));
+    }
+    return days;
+  }
+  function cell({ date, events, tasks, lanes }, col, now) {
     const b = document.createElement('button');
     b.type = 'button';
     const today = dateStr(date) === dateStr(now);
     const picked = dateStr(date) === dateStr(selected);
-    b.className = 'cal-cell' + (date.getMonth() !== cursor.getMonth() ? ' out' : '') + (today ? ' today' : '');
+    b.className = 'cal-cell' + (date.getMonth() !== cursor.getMonth() ? ' out' : '') + (today ? ' today' : '') + (Routine.typeOf(date) === 'holiday' ? ' off' : '');
     b.dataset.date = dateStr(date);
     b.setAttribute('aria-pressed', String(picked));
     b.setAttribute('aria-label', `${today ? '今日 ' : ''}${dayLabel(date)} 予定${events.length}件${tasks.length ? ` タスク${tasks.length}件` : ''}`);
@@ -301,25 +325,48 @@ const Schedule = (() => {
       num.append(mark);
       b.setAttribute('aria-label', `${b.getAttribute('aria-label')} この日だけ${own === 'weekday' ? '平日' : '休日'}`);
     }
-    for (const e of tags.slice(0, CELL_TAGS)) {
+    for (let lane = 0; lane < CELL_TAGS; lane++) {
+      const x = lanes[lane];
       const tag = document.createElement('span');
-      tag.className = 'cal-tag' + (e.task ? ' task' : '');
-      tag.textContent = e.text;
+      if (x && x.col === col) { // 帯は始まりの日のマスに置き、続く日の上まで伸ばす
+        tag.className = `cal-tag hue ${x.color}` + (x.task ? ' task' : '') + (x.before ? ' before' : '') + (x.after ? ' after' : '');
+        tag.style.setProperty('--n', x.len);
+        tag.textContent = x.text;
+      } else tag.className = 'cal-gap'; // 続きの帯が通る段・空いている段
       b.append(tag);
     }
-    if (tags.length > CELL_TAGS) {
+    const rest = lanes.slice(CELL_TAGS).filter(Boolean).length;
+    if (rest) {
       const more = document.createElement('span');
       more.className = 'cal-more';
-      more.textContent = `+${tags.length - CELL_TAGS}`;
+      more.textContent = `+${rest}`;
       b.append(more);
     }
     b.addEventListener('click', () => {
       selected = date;
-      $('cal-daytype-status').textContent = ''; // その日だけの区分の知らせは、選んだ日のものだけ
       if (date.getMonth() !== cursor.getMonth()) cursor = new Date(date.getFullYear(), date.getMonth(), 1);
       render(new Date(), true);
     });
     return b;
+  }
+  // 選んだ日の予定の行：1日の一覧と同じ行に、予定の色の線と、続く終日の期間を足す
+  function monthRow(e, now, next) {
+    const li = row(e, now, next);
+    li.classList.add('hue', RingColors.ofEvent(e.ref));
+    if (e.allDay && e.ref && e.ref.endDate !== e.ref.date) {
+      const title = li.querySelector('.schedule-title');
+      let sub = title.querySelector('.event-sub');
+      if (!sub) { sub = document.createElement('small'); sub.className = 'event-sub'; title.append(sub); }
+      const span = document.createElement('span');
+      span.textContent = `${labelShort(parseDay(e.ref.date))}〜${labelShort(parseDay(e.ref.endDate))}`;
+      sub.prepend(span);
+    }
+    return li;
+  }
+  function monthTaskRow(t) {
+    const li = taskRow(t);
+    li.classList.add('hue', RingColors.of('task'));
+    return li;
   }
   function renderMonth(now) {
     $('cal-title').textContent = `${cursor.getFullYear()}年${cursor.getMonth() + 1}月`;
@@ -327,38 +374,36 @@ const Schedule = (() => {
     const daysInMonth = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
     const weeks = Math.ceil((cursor.getDay() + daysInMonth) / 7);
     const cells = [];
-    for (let i = 0; i < weeks * 7; i++) cells.push(cell(dayAt(first, i), now));
+    for (let w = 0; w < weeks; w++) cells.push(...weekOf(dayAt(first, w * 7)).map((day, i) => cell(day, i, now)));
     $('cal-grid').replaceChildren(...cells);
 
-    const events = SampleData.eventsOn(selected).filter((e) => e.kind === 'event');
-    const tasks = dueTasks(selected);
     const next = nextEvent(now);
     $('cal-day-title').textContent = dayLabel(selected);
     renderDayType();
-    $('cal-day-list').replaceChildren(...tasks.map(taskRow), ...(events.length || tasks.length ? events.map((e) => row(e, now, next)) : [noneRow()]));
+    const rows = [...dueTasks(selected).map(monthTaskRow), ...plansOn(selected).map((e) => monthRow(e, now, next))];
+    $('cal-day-list').replaceChildren(...(rows.length ? rows : [noneRow()]));
   }
   // ---------- その日だけの区分（D-190） ----------
   const TYPE_NAMES = { weekday: '平日', holiday: '休日' };
+  // 下の1行は、いつもの区分と違う日だけ（D-203）。変えた直後の知らせも兼ねる
   function renderDayType() {
     const type = Routine.typeOf(selected), usual = Routine.usualTypeOf(selected);
     for (const b of document.querySelectorAll('#cal-daytype [data-daytype]')) b.setAttribute('aria-pressed', String(b.dataset.daytype === type));
-    $('cal-daytype-note').textContent = type === usual ? 'いつもどおり' : `この日だけ（いつもは${TYPE_NAMES[usual]}）`;
+    $('cal-daytype-status').textContent = type === usual ? '' : `この日だけ${TYPE_NAMES[type]}（いつもは${TYPE_NAMES[usual]}）`;
   }
   for (const b of document.querySelectorAll('#cal-daytype [data-daytype]')) {
     b.addEventListener('click', () => {
       const type = b.dataset.daytype;
       if (type === Routine.typeOf(selected)) return;
-      const back = type === Routine.usualTypeOf(selected);
       if (!Routine.setDayType(selected, type)) { $('cal-daytype-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
       Sound.play('select');
       window.dispatchEvent(new Event('routinechange')); // ホームの記録ボタン・声掛けの予約・予定の画面を決め直す
-      $('cal-daytype-status').textContent = back ? `${labelShort(selected)}をいつもどおり（${TYPE_NAMES[type]}）に戻しました` : `${labelShort(selected)}をこの日だけ${TYPE_NAMES[type]}にしました`;
     });
   }
   // ---------- 1日の輪（D-108） ----------
   // 描く順（あとのものが上）と色（D-111。そのほかは置いたときに選んだ色）
   const order = { sleep: 0, work: 1, meal: 2, bath: 2, task: 3, free: 3, other: 3, event: 4 };
-  const colorOf = (b) => (b.kind === 'other' ? (RING_COLORS[b.block && b.block.color] ? b.block.color : 'c6') : RingColors.of(b.kind));
+  const colorOf = (b) => (b.kind === 'other' ? (RING_COLORS[b.block && b.block.color] ? b.block.color : 'c6') : b.kind === 'event' ? RingColors.ofEvent(b.ref) : RingColors.of(b.kind));
   const SVG = 'http://www.w3.org/2000/svg';
   const RING = { c: 160, r0: 86, r1: 134, label: 150 }; // 輪の太さ 48（D-133）
   const LIFE_MIN = 30; // 食事・入浴の長さが取れないときの長さ（ふだんは設定の長さ。D-155）
@@ -560,7 +605,7 @@ const Schedule = (() => {
     try {
       if (s.kind === 'event') {
         const r = s.ref; // 輪の上で動かしたときは、くり返しの予定も「この回だけ」（D-166 ④）
-        Calendar.update(r.id, { title: r.title, memo: r.memo, allDay: false, date: dateStr(new Date(s.start)), start: hm(new Date(s.start)), end: hm(new Date(s.end)), repeat: r.repeat }, 'one');
+        Calendar.update(r.id, { title: r.title, memo: r.memo, color: r.color, allDay: false, date: dateStr(new Date(s.start)), start: hm(new Date(s.start)), end: hm(new Date(s.end)), repeat: r.repeat }, 'one');
       } else if (s.rt) { // 毎日の時刻：その日だけの変更に書く（平日・休日の時刻と同じなら上書きを消す。D-126）
         for (const name of ['start', 'end']) {
           const edge = s.rt[name];
@@ -749,9 +794,14 @@ const Schedule = (() => {
     paintSel(root, blocks);
     $('day-legend').replaceChildren(...RING_ITEMS.filter(([kind]) => DAYTIME.uses || kind !== 'work').map(([kind, name]) => {
       const li = document.createElement('li');
-      const i = document.createElement('i');
-      i.className = 'swatch ' + RingColors.of(kind);
-      li.append(i, name);
+      // 予定は、その日の予定に付いている色を並べる（D-203。なければ「予定」の色）
+      const colors = kind === 'event' ? [...new Set(blocks.filter((b) => b.kind === 'event').map(colorOf))] : [];
+      for (const c of colors.length ? colors : [RingColors.of(kind)]) {
+        const i = document.createElement('i');
+        i.className = 'swatch ' + c;
+        li.append(i);
+      }
+      li.append(name);
       return li;
     }), (() => { const li = document.createElement('li'); const i = document.createElement('i'); i.className = 'swatch gap'; li.append(i, '空き'); return li; })());
     // 下の一覧：その日の予定（毎日の時刻の出し方の設定に従う。行を押すと直す・その日だけ変える）
@@ -806,6 +856,22 @@ const Schedule = (() => {
     render(new Date(), true);
   }
 
+  // 色の見本のボタンを8つ並べる（輪に入れる「そのほか」と、予定の色で使う）
+  function drawSwatches(box, picked, onPick) {
+    box.replaceChildren(...Object.entries(RING_COLORS).map(([c, name]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch-btn';
+      b.setAttribute('aria-label', name);
+      b.setAttribute('aria-pressed', String(c === picked));
+      const sw = document.createElement('span');
+      sw.className = 'swatch ' + c;
+      b.append(sw);
+      b.addEventListener('click', () => onPick(c));
+      return b;
+    }));
+  }
+
   // ---------- 輪の空いている所に入れる（D-112） ----------
   const Slot = (() => {
     const dlg = $('slot');
@@ -835,20 +901,7 @@ const Schedule = (() => {
         return b;
       }));
     }
-    function renderColors() {
-      $('slot-colors').replaceChildren(...Object.entries(RING_COLORS).map(([c, name]) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'swatch-btn';
-        b.setAttribute('aria-label', name);
-        b.setAttribute('aria-pressed', String(c === color));
-        const sw = document.createElement('span');
-        sw.className = 'swatch ' + c;
-        b.append(sw);
-        b.addEventListener('click', () => { color = c; renderColors(); });
-        return b;
-      }));
-    }
+    function renderColors() { drawSwatches($('slot-colors'), color, (c) => { color = c; renderColors(); }); }
     function open(date, block = null, startMin = 0, endMin = 60) {
       Sound.play('open'); // 画面・欄を開ける（D-145）
       day = startOfDay(date);
@@ -945,6 +998,14 @@ const Schedule = (() => {
       setRepeat(repeat.includes(n) ? repeat.filter((x) => x !== n) : [...repeat, n]);
     });
   }
+  // 色（D-203）：設定の「予定」の色のままなら null を保存する（あとで設定の色を変えたら付いていく）
+  let color = null;
+  function setColor(c) {
+    color = c === RingColors.of('event') ? null : c;
+    const now = color || RingColors.of('event');
+    $('event-color-now').textContent = RING_COLORS[now];
+    drawSwatches($('event-colors'), now, setColor);
+  }
   function setAllDay(on) {
     allDay = on;
     $('event-allday').setAttribute('aria-checked', String(on));
@@ -1018,6 +1079,7 @@ const Schedule = (() => {
       $('event-end').value = ref.allDay ? '' : ref.endHm;
       $('event-end-date').value = ref.allDay ? ref.endDate : ref.date;
       setRepeat(ref.repeat);
+      setColor(RingColors.ofEvent(ref));
       setAllDay(ref.allDay);
     } else {
       const day = at ? at.date : dateStr(mode === 'month' ? selected || now : dayShown || now);
@@ -1029,6 +1091,7 @@ const Schedule = (() => {
       $('event-start').value = at ? at.start : `${pad(h)}:00`;
       $('event-end').value = at ? at.end : `${pad(h + 1)}:00`;
       setRepeat([]);
+      setColor(RingColors.of('event'));
       setAllDay(false);
     }
     length = lengthNow() || 60; // 終日の予定を直して時刻を入れるときも1時間から
@@ -1044,7 +1107,7 @@ const Schedule = (() => {
   sheet.addEventListener('click', (e) => { if (e.target === e.currentTarget) { Sound.play('close'); closeForm(); } }); // 枠の外を押すと「やめる」と同じ
   // 入力から予定の中身を作る（確かめるのは Calendar.add・update。だめなら理由の文で例外）
   function formData() {
-    return { title: $('event-title').value, memo: $('event-memo').value, allDay, date: $('event-date').value,
+    return { title: $('event-title').value, memo: $('event-memo').value, color, allDay, date: $('event-date').value,
       endDate: $('event-end-date').value, start: $('event-start').value, end: $('event-end').value, repeat: [...repeat] };
   }
   const sameDays = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]);
