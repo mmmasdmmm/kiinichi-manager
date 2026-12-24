@@ -5,13 +5,11 @@ function setIfChanged(el, text) { if (el.textContent !== text) el.textContent = 
 
 // 削除の前の確認（I1-04, D-031）。「やめる」に最初のフォーカスを置く。枠の外を押す・Esc は「やめる」と同じ
 // danger を false にすると「OK」を赤にしない（消す操作でない確認。例：タスクを開始で動いているタイマーを置き換える）
-// cancelLabel は「やめる」だと意味が2つに取れるとき（例：タイマーを終了しますか → 「続ける」。D-206）
-function confirmDialog(message, okLabel = '削除する', danger = true, cancelLabel = 'やめる') {
+function confirmDialog(message, okLabel = '削除する', danger = true) {
   const dlg = document.getElementById('confirm');
   document.getElementById('confirm-text').textContent = message;
   document.getElementById('confirm-ok').textContent = okLabel;
   document.getElementById('confirm-ok').classList.toggle('danger', danger);
-  document.getElementById('confirm-cancel').textContent = cancelLabel;
   return new Promise((resolve) => {
     dlg.returnValue = '';
     dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });

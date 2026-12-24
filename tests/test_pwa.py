@@ -1623,7 +1623,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#task-act-start"), "タスクを開始作業のタイマー 50分")
         page.click("#task-act-start")
         page.wait_for_selector("#view-timer", state="visible")
-        self.assertEqual(page.text_content("#timer-name"), "資料を作る（50分）")
+        self.assertEqual(page.text_content("#timer-name"), "資料を作る")
         r = json.loads(page.evaluate("localStorage.getItem('db.timer')"))["running"]
         self.assertEqual([r["name"], r["minutes"], r["kind"]], ["資料を作る", 50, "work"])
         self.assertFalse(json.loads(page.evaluate("localStorage.getItem('db.tasks')"))[0]["done"])  # 完了にはしない
@@ -2388,9 +2388,11 @@ class PwaTest(unittest.TestCase):
         page.click("#timer-new-save")
 
     def quit_timer(self, page):
-        """始めて1分より後の「終了」：確かめてから終わる（D-206）"""
+        """終了：一時停止してから押す（D-208）。止めた直後の0.5秒は、二度押しで終わらないよう受け付けない"""
+        if page.is_hidden("#timer-stop"):
+            page.click("#timer-pause")
+        page.clock.run_for(600)
         page.click("#timer-stop")
-        page.click("#confirm-ok")
         page.wait_for_selector("#timer-idle", state="visible", timeout=3_000)
 
     def timer_rows(self, page):
@@ -2413,7 +2415,7 @@ class PwaTest(unittest.TestCase):
         page.click("#timer-list li[data-id=work] .task-main")
         self.assertTrue(page.is_visible("#timer-running"))
         self.assertTrue(page.is_hidden("#timer-idle"))
-        self.assertEqual(page.text_content("#timer-name"), "作業（25分）")
+        self.assertEqual(page.text_content("#timer-name"), "作業")
         self.assertEqual(page.text_content("#timer-rest"), "25:00")
         self.assertEqual(page.text_content("#timer-end"), "10:25 に終わる")
         page.clock.run_for(61_000)
@@ -2430,8 +2432,7 @@ class PwaTest(unittest.TestCase):
         page.clock.run_for(3 * 60_000 + 500)
         self.assertTrue(page.is_visible("#timer-done"))
         self.assertTrue(page.is_hidden("#timer-running"))
-        self.assertEqual(page.text_content("#timer-done-title"), "歯磨き（3分）が終わった")
-        self.assertEqual(page.text_content("#timer-done-at"), "10:03 に終了")
+        self.assertEqual([page.text_content("#timer-done-title"), page.text_content(".timer-over"), page.text_content("#timer-done-at")], ["歯磨き", "終了", "10:03"])
         self.assertEqual(page.text_content("#timer-done-line"), "時間だ。口をゆすげ。")
         page.click("#timer-close")
         self.assertTrue(page.is_visible("#timer-idle"))
@@ -2444,8 +2445,7 @@ class PwaTest(unittest.TestCase):
                                            "line": 0, "text": "上がる時間だ。のぼせる前に出ろ。水分、忘れるな。", "notify": "ok"}}
         page = self.timer_page(state=state)
         self.assertTrue(page.is_visible("#timer-done"))
-        self.assertEqual(page.text_content("#timer-done-title"), "入浴（20分）が終わった")
-        self.assertEqual(page.text_content("#timer-done-at"), "09:57 に終了")
+        self.assertEqual([page.text_content("#timer-done-title"), page.text_content("#timer-done-at")], ["入浴", "09:57"])
 
     def test_timer_one_off_is_not_added_to_list(self):
         """「テンプレートとして保存」をオフにすると、一覧に足さずにその場で始まる。名前は任意（D-206）"""
@@ -2467,16 +2467,15 @@ class PwaTest(unittest.TestCase):
         page.fill("#timer-new-min", "90")
         page.click("#timer-new-save")
         self.assertTrue(page.is_hidden("#timer-form"))
-        self.assertEqual(page.text_content("#timer-name"), "タイマー（90分）")
+        self.assertEqual(page.text_content("#timer-name"), "90分")  # 名前がなければ、長さが名前になる
         self.assertEqual(page.text_content("#timer-rest"), "1:30:00")
         self.assertEqual([t["name"] for t in self.timer_state(page)["list"]], ["作業", "休憩", "入浴", "歯磨き"])
-        page.click("#timer-stop")  # 始めて1分以内は確かめない
-        self.assertTrue(page.is_visible("#timer-idle"))
+        self.quit_timer(page)
         self.assertIsNone(self.timer_state(page)["running"])
         self.assertEqual(len(self.timer_rows(page)), 4)
         self.one_off_timer(page, 7, "電話")
-        self.assertEqual(page.text_content("#timer-name"), "電話（7分）")
-        page.click("#timer-stop")
+        self.assertEqual(page.text_content("#timer-name"), "電話")
+        self.quit_timer(page)
         # 次に開いたときは、またオンから
         page.click("#timer-new-open")
         self.assertEqual([page.get_attribute("#timer-keep", "aria-checked"), page.input_value("#timer-new-name")], ["true", ""])
@@ -2499,13 +2498,12 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#view-timer", state="visible")
         self.assertEqual(len(self.timer_rows(page)), 5)
         page.click("#timer-list li:last-child .task-main")
-        self.assertEqual(page.text_content("#timer-name"), "ストレッチ（10分）")
-        page.click("#timer-stop")
+        self.assertEqual(page.text_content("#timer-name"), "ストレッチ")
+        self.quit_timer(page)
         # 削除は編集の画面の中。確かめてから消し、5秒は取り消せる
         page.click("#timer-list li:last-child .timer-edit")
         page.click("#timer-delete")
         self.assertEqual(page.text_content("#confirm-text"), "「ストレッチ」を削除しますか？")
-        self.assertEqual(page.text_content("#confirm-cancel"), "やめる")
         page.keyboard.press("Escape")  # Esc は「やめる」と同じ
         self.assertEqual(len(self.timer_rows(page)), 5)
         self.assertTrue(page.is_visible("#timer-form"))  # 編集の画面に戻るだけ
@@ -2559,7 +2557,7 @@ class PwaTest(unittest.TestCase):
         init = ("if (!localStorage.getItem('db.meta')) { localStorage.setItem('db.meta', JSON.stringify({ schema: 5 }));"
                 "localStorage.setItem('db.timer', %s); }" % json.dumps(json.dumps(old)))
         page = self.clock_page(10, 0, "#timer", init_script=init)
-        self.assertEqual(page.text_content("#timer-name"), "読書（15分）")
+        self.assertEqual(page.text_content("#timer-name"), "読書")
         self.assertRegex(page.text_content("#timer-rest"), r"^(10:00|09:5\d)$")
         st = self.timer_state(page)
         self.assertEqual(st["list"], [{"id": "work", "name": "作業", "minutes": 50}, {"id": "break", "name": "休憩", "minutes": 5}, {"id": "bath", "name": "入浴", "minutes": 20},
@@ -2568,19 +2566,55 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 6)
         self.assertEqual(page.evaluate("Timer.rows()"), [["作業", 50, "用途別（初めは25分）"], ["休憩", 5, "用途別"], ["入浴", 20, "用途別"], ["歯磨き", 3, "用途別"], ["読書", 15, "自分で作った"]])
 
+    def test_timer_shows_only_what_is_needed_while_running(self):
+        """動いている間に出すのは、名前・残り時間・通知の時刻・一時停止だけ。止まったら「終了」と「再開」（D-208）"""
+        seen = """() => [...document.querySelectorAll('#timer-running *')].filter((e) => !e.children.length && e.textContent.trim() && e.offsetParent).map((e) => e.textContent.trim())"""
+        buttons = """() => [...document.querySelectorAll('#timer-running button')].filter((e) => e.offsetParent).map((e) => e.textContent.trim())"""
+        page = self.routed_timer_page([])
+        for start in ("#timer-list li[data-id=work] .task-main", "#pomo-start"):
+            page.click(start)
+            page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
+            page.clock.run_for(60_000)
+            shown = page.evaluate(seen)
+            self.assertRegex("|".join(shown), r"^作業\|2[34]:\d\d\|10:2\d に通知\|一時停止$", start)
+            self.assertEqual(page.evaluate(buttons), ["一時停止"])
+            self.assertEqual(page.is_visible("#pomo-cycle"), start == "#pomo-start")  # 回数の印は、ポモドーロだけ
+            page.click("#timer-pause")
+            self.assertEqual(page.evaluate(buttons), ["終了", "再開"])
+            self.assertEqual(page.text_content("#timer-end"), "一時停止中")
+            self.quit_timer(page)
+
+    def test_timer_double_tap_on_pause_does_not_quit(self):
+        """「一時停止」を続けて押しても、同じ場所に出た「終了」では終わらない（D-208）"""
+        page = self.timer_page()
+        for start, state in (("#timer-list li[data-id=work] .task-main", self.timer_state), ("#pomo-start", self.pomo_state)):
+            page.click(start)
+            page.evaluate("document.getElementById('timer-pause').click(); document.getElementById('timer-stop').click()")
+            self.assertTrue(page.is_visible("#timer-running"), start)
+            self.assertIsNotNone(state(page)["running" if start.startswith("#timer") else "run"])
+            self.quit_timer(page)
+
+    def test_timer_break_shows_break_line(self):
+        """休憩のタイマーは、休憩のセリフを出す（D-208）"""
+        page = self.timer_page()
+        page.click("#timer-list li[data-id=break] .task-main")
+        self.assertEqual(self.visible_says(page, "timer"), ["今は休め。時間は俺が見てる。"])
+        page.click("#timer-pause")
+        self.assertEqual(self.visible_says(page, "timer"), ["止めておく。残りはそのままだ。"])
+
     def test_timer_pause_resume_and_quit(self):
-        """一時停止：残りが減らず、終わりの時刻を過ぎても終わらない。開き直しても止まったまま。再開：続きから。終了：1分より後は確かめる（D-206）"""
+        """一時停止：残りが減らず、終わりの時刻を過ぎても終わらない。開き直しても止まったまま。再開：続きから。終了：止めてから（D-206・D-208）"""
         calls = []
         page = self.routed_timer_page(calls)
         page.click("#timer-list li[data-id=work] .task-main")
         self.wait_calls(page, calls, 1)
-        page.wait_for_selector("#timer-notify.ok", timeout=3_000)
+        page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
         page.clock.run_for(5 * 60_000)
-        self.assertEqual([page.text_content("#timer-pause-text"), page.text_content("#timer-caption"), page.text_content("#timer-rest")], ["一時停止", "残り", "20:00"])
+        self.assertEqual([page.text_content("#timer-pause-text"), page.text_content("#timer-rest"), page.is_visible("#timer-stop")], ["一時停止", "20:00", False])
         page.click("#timer-pause")
         self.wait_calls(page, calls, 2)
         self.assertEqual([calls[1].url.rsplit("/", 1)[1], json.loads(calls[1].post_data)], ["cancel", {"key": "timer"}])  # 止めている間に通知が届かない
-        self.assertEqual([page.text_content("#timer-pause-text"), page.text_content("#timer-caption"), page.text_content("#timer-end")], ["再開", "一時停止中", "10:05 に一時停止"])
+        self.assertEqual([page.text_content("#timer-pause-text"), page.text_content("#timer-end"), page.is_visible("#timer-when svg"), page.is_visible("#timer-stop")], ["再開", "一時停止中", False, True])
         self.assertEqual(page.evaluate(self.GOLD_FILLS), ["timer-pause"])  # 次に押すのは「再開」
         self.assertEqual(self.visible_says(page, "timer"), ["止めておく。残りはそのままだ。"])
         page.clock.run_for(40 * 60_000)  # 終わるはずだった時刻を過ぎる
@@ -2588,7 +2622,7 @@ class PwaTest(unittest.TestCase):
         page.reload()
         page.wait_for_function("dialogue !== null")
         page.wait_for_timeout(300)
-        self.assertEqual([page.text_content("#timer-rest"), page.text_content("#timer-caption")], ["20:00", "一時停止中"])
+        self.assertEqual([page.text_content("#timer-rest"), page.text_content("#timer-end")], ["20:00", "一時停止中"])
         self.assertEqual(len(calls), 2)  # 開き直しただけでは予約しない
         self.assertEqual(page.evaluate("Timer.runningName()"), "作業")
         page.click("#timer-pause")
@@ -2599,11 +2633,6 @@ class PwaTest(unittest.TestCase):
         self.assertAlmostEqual(run["endAt"] - page.evaluate("Date.now()"), 20 * 60_000, delta=2_000)  # 続きから
         page.clock.run_for(60_000)
         self.assertRegex(page.text_content("#timer-rest"), r"^(19:00|18:5\d)$")
-        # 終了：確かめる。「戻る」なら続く
-        page.click("#timer-stop")
-        self.assertEqual([page.text_content(s) for s in ("#confirm-text", "#confirm-cancel", "#confirm-ok")], ["「作業」を途中で終了しますか？", "戻る", "終了する"])
-        page.click("#confirm-cancel")
-        self.assertTrue(page.is_visible("#timer-running"))
         self.quit_timer(page)
         self.wait_calls(page, calls, 4)
         self.assertTrue(calls[3].url.endswith("/api/cancel"))
@@ -2621,7 +2650,7 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_visible("#timer-running"))
         page.clock.run_for(1_500)
         self.assertTrue(page.is_visible("#timer-done"))
-        self.assertEqual(page.text_content("#timer-done-at"), "10:13 に終了")
+        self.assertEqual(page.text_content("#timer-done-at"), "10:13")
 
     def test_timer_reserves_notification_and_cancels_on_stop(self):
         calls = []
@@ -2641,9 +2670,9 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(local["title"], "キィニチ")
         self.assertEqual(local["body"], "時間だ。……よくやった。手を止めろ。")
         self.assertTrue(local["url"].endswith("/index.html?source=webpush&trigger=timer_done.work&line=0&h=%s#timer" % page.evaluate("lineHash('時間だ。……よくやった。手を止めろ。')")), local["url"])
-        page.wait_for_selector("#timer-notify.ok", timeout=3_000)
-        self.assertIn("通知で知らせます", page.text_content("#timer-notify"))
-        page.click("#timer-stop")
+        page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
+        self.assertEqual([page.text_content("#timer-end"), page.is_visible("#timer-when svg"), page.text_content("#timer-notify")], ["10:25 に通知", True, ""])
+        self.quit_timer(page)
         self.wait_calls(page, calls, 2)
         self.assertEqual(calls[1].url, self.WORKER + "/api/cancel")
         self.assertEqual(json.loads(calls[1].post_data), {"key": "timer"})
@@ -2692,14 +2721,15 @@ class PwaTest(unittest.TestCase):
         # 端末が未登録：送信サーバーは呼ばず、画面内の表示だけになることを伝える
         page = self.timer_page()
         page.click("#timer-list li[data-id=work] .task-main")
-        page.wait_for_selector("#timer-notify.ng", timeout=3_000)
-        self.assertIn("通知を予約できませんでした（この端末は送信サーバーに登録されていません。招待コードで登録してください）", page.text_content("#timer-notify"))
+        page.wait_for_selector("#timer-notify:not(:empty)", timeout=3_000)
+        self.assertEqual(page.text_content("#timer-notify"), "終わっても通知が届きません（この端末は送信サーバーに登録されていません。招待コードで登録してください）")
+        self.assertEqual([page.text_content("#timer-end"), page.is_visible("#timer-when svg")], ["10:25 に終わる", False])  # 届かないのに「通知」と書かない
         self.assertEqual(page.text_content("#timer-rest"), "25:00")  # タイマー自体は動く
         # 送信サーバーが古い版（/api/schedule がない）
         calls = []
         page = self.routed_timer_page(calls, status=404, body='{"error":"Not found"}')
         page.click("#timer-list li[data-id=work] .task-main")
-        page.wait_for_selector("#timer-notify.ng", timeout=3_000)
+        page.wait_for_selector("#timer-notify:not(:empty)", timeout=3_000)
         self.assertIn("送信サーバーの更新が必要です", page.text_content("#timer-notify"))
 
     def test_timer_screen_gold_fill_touch_sizes_and_width(self):
@@ -2724,14 +2754,14 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate(self.GOLD_FILLS), ["timer-close"])
 
     def test_timer_buttons_stay_in_place_and_above_tabbar_on_se(self):
-        """iPhone SE でも「終了」「一時停止」が下のタブに隠れない。一言の行数・一時停止・切り替わりで、ボタンの位置が動かない（D-206・D-207）"""
+        """iPhone SE でもボタンが下のタブに隠れない。一言の行数・一時停止で、ボタンの位置が動かない（D-206・D-208）"""
         page = self.routed_timer_page([])
         page.set_viewport_size({"width": 375, "height": 667})
         box = lambda: page.eval_on_selector("#timer-pause", "e => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }")
         tab = page.eval_on_selector(".tabbar", "e => e.getBoundingClientRect().top")
         for start in ("#timer-list li[data-id=work] .task-main", "#pomo-start"):
             page.click(start)
-            page.wait_for_selector("#timer-notify.ok", timeout=3_000)
+            page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
             first = box()
             self.assertLessEqual(first[1], tab, start)
             for text in ("短い。", "少し長い一言のときのために、二行ぶんの場所を空けておく。"):
@@ -2739,16 +2769,27 @@ class PwaTest(unittest.TestCase):
                 self.assertEqual(box(), first, text)
             page.click("#timer-pause")
             self.assertEqual(box(), first)
-            page.click("#timer-pause")
-            page.click("#timer-stop")
+            self.quit_timer(page)
 
-    # ---------- ポモドーロ（D-207） ----------
+    def test_timer_failure_reason_is_visible_on_se(self):
+        """通知が届かない理由は、iPhone SE でも下のタブに隠れずに読める（D-208）"""
+        page = self.timer_page(size=(375, 667))
+        tab = page.eval_on_selector(".tabbar", "e => e.getBoundingClientRect().top")
+        for start in ("#timer-list li[data-id=work] .task-main", "#pomo-start"):
+            page.click(start)
+            page.wait_for_selector("#timer-notify:not(:empty)", timeout=3_000)
+            self.assertLessEqual(page.eval_on_selector("#timer-notify", "e => e.getBoundingClientRect().bottom"), tab, start)
+            page.click("#timer-pause")
+            self.assertEqual(page.text_content("#timer-notify"), "")  # 止めている間は出さない
+            self.quit_timer(page)
+
+    # ---------- ポモドーロ（D-207・D-208） ----------
     def pomo_state(self, page):
         return json.loads(page.evaluate("localStorage.getItem('db.pomodoro')"))
 
     def pomo_conf(self, page, **conf):
         """ポモドーロの設定を画面から変える"""
-        page.click("#pomo-open" if page.is_visible("#pomo-open") else "#pomo-open-run")
+        page.click("#pomo-open")
         for key in ("work", "short", "long", "rounds"):
             if key in conf:
                 page.fill("#pomo-" + key, str(conf[key]))
@@ -2759,15 +2800,15 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_hidden("#pomo-form"))
 
     def pomo_now(self, page):
-        """今の時間の名前・残り・回数・次・主ボタン"""
-        return [page.text_content(s) for s in ("#timer-name", "#timer-rest", "#pomo-count", "#pomo-next", "#timer-pause-text")]
+        """今の時間の名前・残り・回数の印（済＝終わった、今＝今している、・＝これから）・主ボタン"""
+        marks = page.evaluate("[...document.querySelectorAll('#pomo-cycle i')].map(e => ({ done: '済', now: '今', next: '・' })[e.dataset.state]).join('')")
+        return [page.text_content("#timer-name"), page.text_content("#timer-rest"), marks, page.text_content("#timer-pause-text")]
 
     def test_pomodoro_panel_is_always_one_and_opens_settings(self):
         page = self.timer_page(state={"list": []})
         top = page.eval_on_selector("#pomo-start", "e => e.getBoundingClientRect().top")
-        self.assertEqual(page.text_content("#pomo-first"), "作業 25分")
-        self.assertEqual(page.text_content("#pomo-sum"), "休憩 5分 ・ 4回ごとに長い休憩 15分")
-        self.assertEqual(page.evaluate("[...document.querySelectorAll('#pomo-plan i')].map(e => e.dataset.phase)"), ["work", "short"] * 3 + ["work", "long"])
+        self.assertEqual(page.text_content("#pomo-sum"), "作業 25分 ・ 休憩 5分")  # 長い休憩と回数は、設定の画面だけ（D-208）
+        self.assertEqual(page.get_attribute("#pomo-start", "aria-label"), "ポモドーロを開始。作業 25分、休憩 5分")
         page.evaluate("""() => { const s = JSON.parse(localStorage['db.timer']);
           s.list = Array.from({ length: 30 }, (_, i) => ({ id: 'i' + i, name: 'タイマー' + i, minutes: 5 })); localStorage['db.timer'] = JSON.stringify(s); Timer.render(); }""")
         self.assertEqual(len(self.timer_rows(page)), 30)
@@ -2776,7 +2817,6 @@ class PwaTest(unittest.TestCase):
         page.click("#pomo-open")
         self.assertEqual([page.input_value("#pomo-" + k) for k in ("work", "short", "long", "rounds")], ["25", "5", "15", "4"])
         self.assertEqual([page.get_attribute(s, "aria-checked") for s in ("#pomo-auto-break", "#pomo-auto-work")], ["false", "false"])
-        self.assertTrue(page.is_hidden("#pomo-conf-note"))
         self.assertEqual(page.evaluate(self.GOLD_FILLS), ["pomo-save"])
         # − ＋ と、範囲の外
         plus = lambda k, d: page.click(f"#pomo-form .stepper:has(#pomo-{k}) button:{'first' if d < 0 else 'last'}-of-type")
@@ -2788,7 +2828,7 @@ class PwaTest(unittest.TestCase):
         page.fill("#pomo-short", "1")
         plus("short", -1)
         self.assertEqual(page.input_value("#pomo-short"), "1")
-        for key, bad, text in (("work", "0", "作業は1〜180分"), ("rounds", "13", "長い休憩までの作業は1〜12回"), ("long", "", "長い休憩は1〜180分"), ("short", "2.5", "短い休憩は1〜180分")):
+        for key, bad, text in (("work", "0", "作業は1〜180分"), ("rounds", "13", "長い休憩までの作業は1〜12回"), ("long", "", "長い休憩は1〜180分"), ("short", "2.5", "休憩は1〜180分")):
             before = page.input_value("#pomo-" + key)
             page.fill("#pomo-" + key, bad)
             page.click("#pomo-save")
@@ -2801,42 +2841,43 @@ class PwaTest(unittest.TestCase):
         page.reload()  # 設定は残る
         page.wait_for_function("dialogue !== null")
         self.assertEqual(self.pomo_state(page)["conf"], {"work": 20, "short": 1, "long": 15, "rounds": 3, "autoBreak": False, "autoWork": True})
-        self.assertEqual(page.text_content("#pomo-sum"), "休憩 1分 ・ 3回ごとに長い休憩 15分")
+        self.assertEqual(page.text_content("#pomo-sum"), "作業 20分 ・ 休憩 1分")
         page.click("#pomo-open")
         page.fill("#pomo-work", "99")
         page.click("#pomo-cancel")
-        self.assertEqual(page.text_content("#pomo-first"), "作業 20分")  # やめたら変えない
+        self.assertEqual(page.text_content("#pomo-sum"), "作業 20分 ・ 休憩 1分")  # やめたら変えない
 
     def test_pomodoro_waits_at_each_change_by_default(self):
         """自動で始めるがオフ：終わるたびに待ち、自分で次を始める。2回目の作業で長い休憩、そのあとは次のまとまりの1回目"""
         page = self.timer_page()
         self.pomo_conf(page, rounds=2)
         page.click("#pomo-start")
-        self.assertEqual(self.pomo_now(page), ["作業", "25:00", "作業 1/2回目", "次は短い休憩 5分", "一時停止"])
+        self.assertEqual(self.pomo_now(page), ["作業", "25:00", "今・", "一時停止"])
         self.assertEqual(page.text_content("#timer-end"), "10:25 に終わる")
+        self.assertEqual([page.get_attribute("#pomo-cycle", k) for k in ("role", "aria-label")], ["img", "作業 2回のうち1回目"])
         page.clock.run_for(25 * 60_000 + 500)
-        self.assertEqual(self.pomo_now(page), ["作業が終わった", "05:00", "作業 1/2回 終了", "次は短い休憩 5分", "短い休憩を始める"])
-        self.assertEqual([page.text_content("#timer-caption"), page.text_content("#timer-end")], ["次は短い休憩", "10:25 に終了"])
+        self.assertEqual(self.pomo_now(page), ["休憩", "05:00", "済・", "休憩を始める"])  # 見出しは、次にすること
+        self.assertEqual([page.text_content("#timer-end"), page.is_visible("#timer-stop"), page.get_attribute("#pomo-cycle", "aria-label")], ["", True, "作業 2回のうち1回が終了"])
         self.assertEqual(page.evaluate(self.GOLD_FILLS), ["timer-pause"])
         self.assertEqual(self.visible_says(page, "timer"), ["時間だ。……よくやった。手を止めろ。"])
         page.clock.run_for(3 * 60_000)  # 待っている間は進まない
         self.assertEqual(page.text_content("#timer-rest"), "05:00")
         page.click("#timer-pause")
-        self.assertEqual(self.pomo_now(page), ["短い休憩", "05:00", "作業 1/2回 終了", "次は作業 25分", "一時停止"])
+        self.assertEqual(self.pomo_now(page), ["休憩", "05:00", "済・", "一時停止"])
+        self.assertEqual(self.visible_says(page, "timer"), ["今は休め。時間は俺が見てる。"])  # 休憩の間は、休憩のセリフ
         page.clock.run_for(5 * 60_000 + 500)
-        self.assertEqual(self.pomo_now(page), ["短い休憩が終わった", "25:00", "次は 2/2回目", "次は作業 25分", "作業を始める"])
+        self.assertEqual(self.pomo_now(page), ["作業", "25:00", "済今", "作業を始める"])
         self.assertEqual(self.visible_says(page, "timer"), ["休憩は終わりだ。戻るかどうかは任せる。"])
         page.click("#timer-pause")
-        self.assertEqual(self.pomo_now(page)[:4], ["作業", "25:00", "作業 2/2回目", "次は長い休憩 15分"])
+        self.assertEqual(self.pomo_now(page), ["作業", "25:00", "済今", "一時停止"])
         page.clock.run_for(25 * 60_000 + 500)
-        self.assertEqual(self.pomo_now(page), ["作業が終わった", "15:00", "作業 2/2回 終了", "次は長い休憩 15分", "長い休憩を始める"])
+        self.assertEqual(self.pomo_now(page), ["長い休憩", "15:00", "済済", "長い休憩を始める"])
         page.click("#timer-pause")
-        self.assertEqual(self.pomo_now(page)[:4], ["長い休憩", "15:00", "作業 2/2回 終了", "次は作業 25分"])
-        self.assertEqual(page.evaluate("[...document.querySelectorAll('#pomo-cycle i')].map(e => e.dataset.state)"), ["done", "done", "done", "now"])
+        self.assertEqual(self.pomo_now(page), ["長い休憩", "15:00", "済済", "一時停止"])
         page.clock.run_for(15 * 60_000 + 500)
-        self.assertEqual(self.pomo_now(page), ["長い休憩が終わった", "25:00", "次は 1/2回目", "次は作業 25分", "作業を始める"])
+        self.assertEqual(self.pomo_now(page), ["作業", "25:00", "今・", "作業を始める"])
         page.click("#timer-pause")
-        self.assertEqual(self.pomo_now(page)[2], "作業 1/2回目")
+        self.assertEqual(self.pomo_now(page)[2], "今・")
 
     def test_pomodoro_auto_switches_are_independent(self):
         """休憩だけ自動・作業だけ自動・両方自動"""
@@ -2844,83 +2885,51 @@ class PwaTest(unittest.TestCase):
         self.pomo_conf(page, auto_break=True, auto_work=False)
         page.click("#pomo-start")
         page.clock.run_for(25 * 60_000 + 500)
-        self.assertEqual([self.pomo_now(page)[0], self.pomo_now(page)[4]], ["短い休憩", "一時停止"])  # 押さなくても休憩に入る
+        self.assertEqual(self.pomo_now(page)[::3], ["休憩", "一時停止"])  # 押さなくても休憩に入る
         self.assertEqual(page.text_content("#timer-end"), "10:30 に終わる")
-        self.assertEqual(self.visible_says(page, "timer"), ["時間だ。……よくやった。手を止めろ。"])
+        self.assertEqual(self.visible_says(page, "timer"), ["今は休め。時間は俺が見てる。"])
         page.clock.run_for(5 * 60_000)
-        self.assertEqual(self.pomo_now(page)[0], "短い休憩が終わった")  # 次の作業は待つ
+        self.assertEqual(self.pomo_now(page)[::3], ["作業", "作業を始める"])  # 次の作業は待つ
+        self.quit_timer(page)
         self.pomo_conf(page, auto_break=False, auto_work=True)
-        self.assertEqual(self.pomo_now(page)[0], "短い休憩が終わった")  # 設定を変えただけでは始まらない
-        page.click("#timer-pause")
+        page.click("#pomo-start")
         page.clock.run_for(25 * 60_000 + 500)
-        self.assertEqual(self.pomo_now(page)[0], "作業が終わった")  # 休憩は待つ
+        self.assertEqual(self.pomo_now(page)[::3], ["休憩", "休憩を始める"])  # 休憩は待つ
         page.click("#timer-pause")
         page.clock.run_for(5 * 60_000 + 500)
-        self.assertEqual(self.pomo_now(page)[:3], ["作業", "25:00", "作業 3/4回目"])
+        self.assertEqual(self.pomo_now(page), ["作業", "25:00", "済今・・", "一時停止"])
+        self.quit_timer(page)
         self.pomo_conf(page, auto_break=True, auto_work=True)
-        page.clock.run_for(25 * 60_000 + 5 * 60_000)
-        self.assertEqual(self.pomo_now(page)[::2], ["作業", "作業 4/4回目", "一時停止"])
+        page.click("#pomo-start")
+        page.clock.run_for(3 * 30 * 60_000 + 500)
+        self.assertEqual(self.pomo_now(page)[::2], ["作業", "済済済今"])
         page.clock.run_for(25 * 60_000)
-        self.assertEqual(self.pomo_now(page)[::2], ["長い休憩", "作業 4/4回 終了", "一時停止"])
+        self.assertEqual(self.pomo_now(page)[::2], ["長い休憩", "済済済済"])
         page.clock.run_for(15 * 60_000)
-        self.assertEqual(self.pomo_now(page)[::2], ["作業", "作業 1/4回目", "一時停止"])
+        self.assertEqual(self.pomo_now(page)[2:], ["今・・・", "一時停止"])
 
     def test_pomodoro_pause_resume_quit_and_counts(self):
         """一時停止で回数は進まない・残りも減らない。途中で終了した作業は数えず、次は1回目から"""
         page = self.timer_page()
         page.click("#pomo-start")
-        page.click("#timer-stop")  # 始めてすぐは確かめない
-        self.assertTrue(page.is_visible("#timer-idle"))
-        page.click("#pomo-start")
         page.clock.run_for(10 * 60_000)
         page.click("#timer-pause")
-        self.assertEqual([page.text_content("#timer-caption"), page.text_content("#timer-pause-text"), page.text_content("#timer-end")], ["一時停止中", "再開", "10:10 に一時停止"])
+        self.assertEqual([page.text_content("#timer-end"), page.text_content("#timer-pause-text")], ["一時停止中", "再開"])
         page.clock.run_for(60 * 60_000)
         self.assertEqual([page.text_content("#timer-rest"), self.pomo_state(page)["run"]["done"]], ["15:00", 0])
         page.reload()
         page.wait_for_function("dialogue !== null")
-        self.assertEqual([page.text_content("#timer-rest"), page.text_content("#timer-caption")], ["15:00", "一時停止中"])
+        self.assertEqual([page.text_content("#timer-rest"), page.text_content("#timer-end")], ["15:00", "一時停止中"])
         page.click("#timer-pause")
         page.clock.run_for(14 * 60_000)
-        self.assertEqual(self.pomo_now(page)[0], "作業")
+        self.assertEqual(self.pomo_now(page)[::3], ["作業", "一時停止"])
         page.clock.run_for(61_000)
-        self.assertEqual([self.pomo_now(page)[0], self.pomo_state(page)["run"]["done"]], ["作業が終わった", 1])  # 最後まで進んだ分だけ数える
+        self.assertEqual([self.pomo_now(page)[3], self.pomo_state(page)["run"]["done"]], ["休憩を始める", 1])  # 最後まで進んだ分だけ数える
         page.click("#timer-pause")
-        page.click("#timer-stop")  # 1回終えているので、始めてすぐでも確かめる
-        self.assertIn("ポモドーロを終了しますか", page.text_content("#confirm-text"))
-        page.click("#confirm-cancel")
-        self.assertEqual(self.pomo_now(page)[0], "短い休憩")
         self.quit_timer(page)
         self.assertIsNone(self.pomo_state(page)["run"])
         page.click("#pomo-start")
-        self.assertEqual(self.pomo_now(page)[2], "作業 1/4回目")
-
-    def test_pomodoro_changing_rounds_keeps_cycle_consistent(self):
-        """動いている間の設定：今の時間は変えず、次から。回数を変えたら、次の休憩の種類も合わせる"""
-        page = self.timer_page()
-        page.click("#pomo-start")
-        page.clock.run_for(5 * 60_000)
-        page.click("#pomo-open-run")
-        self.assertTrue(page.is_visible("#pomo-conf-note"))
-        page.click("#pomo-cancel")
-        self.pomo_conf(page, work=40, short=7, rounds=1)
-        self.assertRegex(page.text_content("#timer-rest"), r"^(20:00|19:5\d)$")  # 残りはそのまま
-        self.assertEqual(self.pomo_now(page)[2:4], ["作業 1/1回目", "次は長い休憩 15分"])
-        self.pomo_conf(page, rounds=3)
-        self.assertEqual(self.pomo_now(page)[2:4], ["作業 1/3回目", "次は短い休憩 7分"])
-        page.clock.run_for(20 * 60_000 + 500)
-        self.assertEqual(self.pomo_now(page)[1:4], ["07:00", "作業 1/3回 終了", "次は短い休憩 7分"])
-        self.pomo_conf(page, rounds=1, long=30)  # 待っている間なら、すぐ合わせる
-        self.assertEqual(self.pomo_now(page)[1:5], ["30:00", "作業 1/1回 終了", "次は長い休憩 30分", "長い休憩を始める"])
-        self.pomo_conf(page, rounds=4)
-        self.assertEqual(self.pomo_now(page)[3], "次は短い休憩 7分")
-        page.click("#timer-pause")
-        # 休憩中に、終えた回数より少なくしても、次の作業が終わったところで長い休憩になる
-        self.pomo_conf(page, rounds=1)
-        self.assertEqual(self.pomo_now(page)[::2], ["短い休憩", "作業 1/2回 終了", "一時停止"])
-        page.clock.run_for(7 * 60_000 + 500)
-        page.click("#timer-pause")
-        self.assertEqual(self.pomo_now(page)[1:4], ["40:00", "作業 2/2回目", "次は長い休憩 30分"])
+        self.assertEqual(self.pomo_now(page)[2], "今・・・")
 
     def test_pomodoro_notifications_follow_state(self):
         """切り替わりの通知：この先の分を予約し、一時停止・終了・画面で見た分は取り消す。本文は端末の控えにだけ置く"""
@@ -2929,14 +2938,14 @@ class PwaTest(unittest.TestCase):
         page = self.routed_timer_page(calls)
         page.click("#pomo-start")
         self.wait_calls(page, calls, 1)
-        page.wait_for_selector("#timer-notify.ok", timeout=3_000)
+        page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
         run = self.pomo_state(page)["run"]
         first = sent("schedule")[0]
         self.assertEqual([len(calls), first["at"], first["notBefore"]], [1, run["endAt"], True])  # 自動で進まないので1つだけ
         self.assertTrue(first["key"].startswith("pomo:"))
         self.assert_wire_only(first)
         local = self.notice(page, first["key"])
-        self.assertEqual([local["title"], local["body"]], ["キィニチ｜次は短い休憩 5分", "時間だ。……よくやった。手を止めろ。"])
+        self.assertEqual([local["title"], local["body"]], ["キィニチ｜次は休憩 5分", "時間だ。……よくやった。手を止めろ。"])
         self.assertRegex(local["url"], r"/index\.html\?source=webpush&trigger=timer_done\.work&line=0&h=\w+#timer$")
         page.click("#timer-pause")
         self.wait_calls(page, calls, 2)
@@ -2945,20 +2954,25 @@ class PwaTest(unittest.TestCase):
         page.click("#timer-pause")
         self.wait_calls(page, calls, 3)
         self.assertAlmostEqual(sent("schedule")[1]["at"], run["endAt"] + 60_000, delta=3_000)  # 止めていた分だけ後ろへ
+        self.quit_timer(page)
+        self.wait_calls(page, calls, 4)
+        self.assertEqual(sent("cancel")[-1], {"key": sent("schedule")[1]["key"]})
         # 休憩も自動で始める：作業の終わりと、休憩の終わりの2つ
         self.pomo_conf(page, auto_break=True)
-        self.wait_calls(page, calls, 4)
-        self.assertEqual(sent("schedule")[2]["at"], sent("schedule")[1]["at"] + 5 * 60_000)
-        self.assertEqual(self.notice(page, sent("schedule")[1]["key"])["title"], "キィニチ｜短い休憩 5分を開始")
-        self.assertEqual(self.notice(page, sent("schedule")[2]["key"])["title"], "キィニチ｜次は作業 25分")
+        page.click("#pomo-start")
+        self.wait_calls(page, calls, 6)
+        page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
+        work, rest = sorted(sent("schedule")[2:], key=lambda x: x["at"])
+        self.assertEqual(rest["at"], work["at"] + 5 * 60_000)
+        self.assertEqual([self.notice(page, x["key"])["title"] for x in (work, rest)], ["キィニチ｜休憩 5分を開始", "キィニチ｜次は作業 25分"])
         # 画面を見ている間に切り替わったら、その分は取り消す（同じ知らせを2回出さない）
         page.clock.run_for(25 * 60_000 + 500)
-        self.wait_calls(page, calls, 5)
-        self.assertEqual(sent("cancel")[-1], {"key": sent("schedule")[1]["key"]})
+        self.wait_calls(page, calls, 7)
+        self.assertEqual(sent("cancel")[-1], {"key": work["key"]})
         # 終了したら、残りも取り消す
         self.quit_timer(page)
-        self.wait_calls(page, calls, 6)
-        self.assertEqual(sent("cancel")[-1], {"key": sent("schedule")[2]["key"]})
+        self.wait_calls(page, calls, 8)
+        self.assertEqual(sent("cancel")[-1], {"key": rest["key"]})
         page.wait_for_function("localStorage.getItem('db.pomoNotify') === '{}'", timeout=3_000)
 
     def test_pomodoro_catches_up_after_background_and_limits_unattended(self):
@@ -2969,7 +2983,7 @@ class PwaTest(unittest.TestCase):
         self.pomo_conf(page, auto_break=True, auto_work=True)
         page.click("#pomo-start")
         self.wait_calls(page, calls, 17)
-        page.wait_for_selector("#timer-notify.ok", timeout=3_000)
+        page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
         page.wait_for_timeout(200)
         at = sorted(x["at"] for x in sent("schedule"))
         start = at[0] - 25 * 60_000
@@ -2982,7 +2996,7 @@ class PwaTest(unittest.TestCase):
         page.wait_for_timeout(300)
         self.assertEqual(sent("cancel"), [])
         page.evaluate("window.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange'))")
-        self.assertEqual([self.pomo_now(page)[0], self.pomo_now(page)[2]], ["短い休憩", "作業 2/4回 終了"])
+        self.assertEqual(self.pomo_now(page)[::2], ["休憩", "済済・・"])
         self.assertRegex(page.text_content("#timer-rest"), r"^0(3:00|2:5\d)$")
         self.wait_calls(page, calls, 21)  # 見たので、3つ先まで足す（＋直前に終わった分の取り消し）
         # 閉じて（読み込み直して）8時間：16回進んだところで待っている
@@ -3001,12 +3015,12 @@ class PwaTest(unittest.TestCase):
         calls = []
         page = self.routed_timer_page(calls, handler=self.worker_handler(calls, lambda path, method: (200, '{"ok":true,"subscribed":true}') if method == "GET" or ok["v"] else None))
         page.click("#pomo-start")
-        page.wait_for_selector("#timer-notify.ng", timeout=3_000)
-        self.assertIn("通知を予約できませんでした", page.text_content("#timer-notify"))
+        page.wait_for_selector("#timer-notify:not(:empty)", timeout=3_000)
+        self.assertIn("終わっても通知が届きません", page.text_content("#timer-notify"))
         back = "document.dispatchEvent(new Event('visibilitychange'))"
         ok["v"] = True
         page.evaluate(back)
-        page.wait_for_selector("#timer-notify.ok", timeout=3_000)
+        page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
         ok["v"] = False
         page.click("#timer-pause")
         page.wait_for_timeout(300)
@@ -3034,8 +3048,8 @@ class PwaTest(unittest.TestCase):
         page.click("#task-list li[data-id=a] .task-main")
         page.click("#task-act-start")
         page.click("#confirm-ok")
-        page.wait_for_function("document.getElementById('timer-name').textContent === '資料（25分）'", timeout=3_000)
-        self.assertTrue(page.is_hidden("#pomo-progress"))
+        page.wait_for_function("document.getElementById('timer-name').textContent === '資料'", timeout=3_000)
+        self.assertTrue(page.is_hidden("#pomo-cycle"))
         self.assertIsNone(self.pomo_state(page)["run"])
         self.assertEqual(page.evaluate("Timer.runningName()"), "資料")
 
@@ -3047,10 +3061,14 @@ class PwaTest(unittest.TestCase):
         page.clock.run_for(60_000)
         self.assertEqual(page.text_content("#timer-rest"), "1:29:00")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 375)
+        page.click("#timer-pause")  # 「終了」「再開」の両方が出ている形で測る
         r = page.evaluate("""() => { const b = (s) => document.querySelector(s).getBoundingClientRect(); const d = b('.timer-dial'), t = b('#timer-rest');
           return [t.width < d.width * 0.8, Math.min(...[...document.querySelectorAll('#timer-running button')].map((e) => Math.min(e.getBoundingClientRect().width, e.getBoundingClientRect().height)))]; }""")
         self.assertEqual([r[0], r[1] >= 44], [True, True])  # 時間は輪の中、押す所は44px以上
-        page.click("#pomo-open-run")
+        marks = page.evaluate("(() => { const b = (e) => e.getBoundingClientRect(); const m = [...document.querySelectorAll('#pomo-cycle i')].map(b); return [m.length, m[0].left >= 0, m[11].right <= 375, m[0].top === m[11].top]; })()")
+        self.assertEqual(marks, [12, True, True, True])  # いちばん多い12回でも、1行に並ぶ
+        self.quit_timer(page)
+        page.click("#pomo-open")
         sizes = page.eval_on_selector_all("#pomo-sheet button", "els => els.map(e => { const r = e.getBoundingClientRect(); return [e.id || e.dataset.step, r.width, r.height]; })")
         self.assertEqual([x for x in sizes if x[1] < 44 or x[2] < 44], [])
         self.assertLessEqual(page.eval_on_selector("#pomo-save", "e => e.getBoundingClientRect().bottom"), 667)
@@ -4027,8 +4045,8 @@ class PwaTest(unittest.TestCase):
         handler = self.worker_handler(calls, lambda path, m: None if path == "cancel" and offline["cancel"] else (200, {"ok": True, "subscribed": True}))
         page = self.routed_timer_page(calls, handler=handler)
         page.click("#timer-list li[data-id=work] .task-main")
-        page.wait_for_selector("#timer-notify.ok", timeout=3_000)
-        page.click("#timer-stop")
+        page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
+        self.quit_timer(page)
         page.wait_for_function("JSON.parse(localStorage.getItem('db.timer')).cancelPending === true", timeout=3_000)
         offline["cancel"] = False
         page.reload()  # 開き直したときにやり直す
@@ -4040,12 +4058,12 @@ class PwaTest(unittest.TestCase):
         handler = self.worker_handler(calls, lambda path, m: None if path == "cancel" and offline["cancel"] else (200, {"ok": True, "subscribed": True}))
         page = self.routed_timer_page(calls, handler=handler)
         page.click("#timer-list li[data-id=work] .task-main")
-        page.wait_for_selector("#timer-notify.ok", timeout=3_000)
-        page.click("#timer-stop")
+        page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
+        self.quit_timer(page)
         page.wait_for_function("JSON.parse(localStorage.getItem('db.timer')).cancelPending === true", timeout=3_000)
         offline["cancel"] = False
         page.click("#timer-list li[data-id=break] .task-main")
-        page.wait_for_selector("#timer-notify.ok", timeout=3_000)
+        page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
         self.hide_and_return(page, 1000)
         page.wait_for_timeout(300)
         self.assertEqual([c for c in calls if c != "status"], ["schedule", "cancel", "schedule"])  # 新しいタイマーの予約は取り消さない
@@ -4060,7 +4078,7 @@ class PwaTest(unittest.TestCase):
             return (200, {"ok": True, "subscribed": path != "schedule"})
         page = self.routed_timer_page(calls, handler=self.worker_handler(calls, respond), fake_push=True)
         page.click("#timer-list li[data-id=work] .task-main")
-        page.wait_for_selector("#timer-notify.ok", timeout=5_000)
+        page.wait_for_selector("#timer-when.is-ok", timeout=5_000)
         self.assertEqual([c for c in calls if c != "status"], ["schedule", "vapid-public-key", "subscribe"])
 
     def test_app_resubscribes_on_open_when_server_lost_subscription(self):
@@ -4282,8 +4300,8 @@ class PwaTest(unittest.TestCase):
         # ワンタッチで開始（▶でも名前でも時間でも）。変えた時間で始まる
         for part in (".timer-go", ".task-title", ".timer-min"):
             page.click("#timer-list li[data-id=work] " + part)
-            self.assertEqual([page.text_content("#timer-name"), page.text_content("#timer-rest")], ["作業（50分）", "50:00"], part)
-            page.click("#timer-stop")
+            self.assertEqual([page.text_content("#timer-name"), page.text_content("#timer-rest")], ["作業", "50:00"], part)
+            self.quit_timer(page)
         # 初めの時間に戻す
         page.click("#timer-list li[data-id=work] .timer-edit")
         self.assertEqual(page.text_content("#timer-new-reset"), "初めの時間（25分）に戻す")
@@ -4294,7 +4312,7 @@ class PwaTest(unittest.TestCase):
         page.fill("#timer-new-name", "体操")
         page.click("#timer-new-save")
         page.click("#timer-list li[data-id=brush] .task-main")
-        self.assertEqual([page.text_content("#timer-name"), self.timer_state(page)["running"]["kind"]], ["体操（3分）", "default"])
+        self.assertEqual([page.text_content("#timer-name"), self.timer_state(page)["running"]["kind"]], ["体操", "default"])
 
     def test_timer_added_one_can_be_edited(self):
         state = {"custom": [{"id": "x", "name": "読書", "minutes": 15}], "running": None, "done": None}  # 前の形のまま（移していないとき）も読める
@@ -7186,21 +7204,23 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(self.played(page), ["decide50", "decide50"])  # 初めての保存も決定（D-146）
 
     def test_sound_timer_start_stop_and_finish(self):
-        """タイマー：開始・停止＝カーソル。開いて見ている間に終わったら、少し間をあけて3回。閉じている間に終わって、あとで開いたときは鳴らさない"""
+        """タイマー：開始・一時停止・終了＝カーソル。開いて見ている間に終わったら、少し間をあけて3回。閉じている間に終わって、あとで開いたときは鳴らさない"""
         page = self.clock_page(10, 0, "#timer", init_script=FAKE_AUDIO)
         page.wait_for_selector("#view-timer", state="visible")
         page.click("#timer-list li[data-id=work] .task-main")
         self.wait_played(page, 1)
-        page.click("#timer-stop")
+        page.click("#timer-pause")
         self.wait_played(page, 2)
-        page.click("#timer-list li[data-id=brush] .task-main")
+        self.quit_timer(page)
         self.wait_played(page, 3)
+        page.click("#timer-list li[data-id=brush] .task-main")
+        self.wait_played(page, 4)
         page.clock.run_for(3 * 60_000 + 500)
         self.assertTrue(page.is_visible("#timer-done"))
-        self.wait_played(page, 6)
-        self.assertEqual(self.played(page), ["cursor9"] * 6)
-        self.assertEqual(page.evaluate("Sound.history.slice()"), ["cursor", "cursor", "cursor", "alarm"])
-        self.assertEqual([x["at"] for x in page.evaluate("__audio.starts")][3:], [0, 0.25, 0.5])
+        self.wait_played(page, 7)
+        self.assertEqual(self.played(page), ["cursor9"] * 7)
+        self.assertEqual(page.evaluate("Sound.history.slice()"), ["cursor", "cursor", "cursor", "cursor", "alarm"])
+        self.assertEqual([x["at"] for x in page.evaluate("__audio.starts")][4:], [0, 0.25, 0.5])
         end = int(datetime(2026, 11, 9, 9, 57, 0).timestamp() * 1000)
         state = {"custom": [], "running": {"name": "入浴", "minutes": 20, "kind": "bath", "endAt": end, "line": 0, "text": "-", "notify": "ok"}}
         page = self.clock_page(10, 0, "#timer", init_script=FAKE_AUDIO + "localStorage.setItem('db.timer', %s);" % json.dumps(json.dumps(state)))
@@ -7297,7 +7317,7 @@ class PwaTest(unittest.TestCase):
         self.press_sounds(page, [("#timer-new-open", ["open"]), ("#timer-keep", ["select"]), ("#timer-new-cancel", ["close"]),
                                  ("#timer-list .timer-edit", ["open"]), ("#timer-new-cancel", ["close"]),
                                  ("#pomo-open", ["open"]), ("#pomo-sheet .step-btn", ["select"]), ("#pomo-auto-break", ["select"]), ("#pomo-save", ["decide"]),
-                                 ("#pomo-start", ["cursor"]), ("#timer-pause", ["cursor"]), ("#timer-pause", ["cursor"]), ("#timer-stop", ["cursor"])])
+                                 ("#pomo-start", ["cursor"]), ("#timer-pause", ["cursor"]), ("#timer-pause", ["cursor"]), ("#timer-pause", ["cursor"]), (lambda: self.quit_timer(page), ["cursor"])])
         page.evaluate("location.hash = '#report'")
         page.wait_for_selector("#view-report", state="visible")
         self.press_sounds(page, [("#report-form .mood", ["select"])])

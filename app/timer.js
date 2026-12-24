@@ -1,4 +1,4 @@
-// タイマー画面（D-026 ③, D-028）の通常タイマー：一覧のテンプレート（足す・直す・消す。初めの4つも同じ。D-206）と、動いている間・終わったときの画面。
+// タイマー画面（D-026 ③, D-028・D-208）の通常タイマー：一覧のテンプレート（足す・直す・消す。初めの4つも同じ。D-206）と、動いている間・終わったときの画面。
 // 動かせるのは、ポモドーロ（pomodoro.js）と合わせて同時に1つ。動いている間の画面（輪・ボタン）は、ポモドーロもここで描く（drawRun。D-207）。
 // 終了時刻を保存するので、アプリを閉じても残り時間は正しく進む。一時停止の間は、残りの長さを保存して進めない。
 // アプリを閉じている間の終了は、開始時に通知を予約して知らせる（D-015。送信サーバーの /api/schedule・/api/cancel）。
@@ -148,7 +148,7 @@ const Timer = (() => {
     toast.hide();
     reserve(state.running);
     render();
-    say.react('timer_start.default', { min: minutes }); // 区切りのよい操作への短い反応（D-059）
+    if (kind !== 'break') say.react('timer_start.default', { min: minutes }); // 区切りのよい操作への短い反応（D-059）。休憩は、休憩のセリフを出す（D-208）
     return true;
   }
   // タスクの「タスクを開始」（D-071）：タスクの名前で、一覧の「作業」の時間（なければ25分）で始める
@@ -186,21 +186,13 @@ const Timer = (() => {
     reserve(run);
     render();
   }
-  // 終了：始めて1分より後は、押し間違いで残りをなくさないように確かめる
-  async function quit() {
-    const run = load().running;
-    if (!run) return;
-    if (run.minutes * MIN_MS - leftOf(run, Date.now()) >= MIN_MS
-      && !(await confirmDialog(`「${run.name}」を途中で終了しますか？`, '終了する', false, '戻る'))) return;
-    stop();
-  }
-  function stop() {
+  // 終了：一時停止しているときだけ押せる（終わりの通知は、一時停止のときに取り消している）
+  function quit() {
     const state = load();
-    if (!state.running) return;
+    if (!paused(state.running)) { render(); return; }
     logRun(state.running, Date.now(), 'stopped');
     state.running = null;
     if (save(state)) Sound.play('cursor'); // 終了（R8）
-    cancelReserve();
     render();
   }
   function closeDone() {
@@ -275,57 +267,52 @@ const Timer = (() => {
     return li;
   }
 
-  const NOTIFY_TEXT = {
-    none: ['', 'status'],
-    pending: ['通知を予約しています…', 'status'],
-    ok: ['アプリを閉じていても、終わったら通知で知らせます', 'status ok'],
-    paused: ['再開すると、終わりの通知を予約し直します', 'status'],
-  };
   const say = makeSay($('timer-say-line')); // 画面を開いたときの一言（Q-A）。終了のときは終了のセリフ（timer_done.*）だけを出す
   let listKey = null;
   let ticker = null;
-  // 動いている間の画面（通常・ポモドーロで同じ）。v = { name, caption, ms, ratio（残りの割合）, end, notify（NOTIFY_TEXT のキーか 'ng'）, notifyError,
-  //   main: [印, 文], still（時間が進んでいない。主ボタンを金にする）, moving（時間が進んでいる）, say: [セリフのキー] か [印, 文]、ポモドーロだけ pomo・phase }
+  // 動いている間の画面（通常・ポモドーロで同じ。D-208）：名前・残り時間・終わる時刻・ボタンだけ。
+  // v = { name, state: 'running' | 'paused' | 'ready'（次を始めるのを待っている）, ms, ratio（残りの割合）, endAt, notify: 'pending' | 'ok' | 'ng', notifyError,
+  //   say: [セリフのキー] か [印, 文]、ポモドーロだけ pomo・phase・main（待っているときの主ボタンの文） }
   let shownPhase = null;
+  let stillSince = 0; // 止まった時刻。「一時停止」を続けて2回押したとき、同じ場所に出た「終了」が押されないようにする
+  const GUARD_MS = 500;
   function drawRun(v) {
     const box = $('timer-running');
-    box.classList.toggle('is-still', v.still);
+    const still = v.state !== 'running'; // 時間が進んでいない：主ボタンを金にし、「終了」を出す
+    if (still && $('timer-stop').hidden) stillSince = performance.now();
+    box.classList.toggle('is-still', still);
     box.dataset.phase = v.phase || '';
-    for (const id of ['timer-kind', 'pomo-open-run', 'pomo-progress']) $(id).hidden = !v.pomo;
+    $('pomo-cycle').hidden = !v.pomo;
     setIf($('timer-name'), v.name);
     // ポモドーロの時間が切り替わったら、名前を1回だけ入れ直して気づけるようにする（CR-M01）
-    const phase = v.pomo ? v.name : null;
+    const phase = v.pomo ? v.phase : null;
     if (phase !== shownPhase) {
       $('timer-name').classList.remove('line-enter');
       if (phase && shownPhase) { void $('timer-name').offsetWidth; $('timer-name').classList.add('line-enter'); }
       shownPhase = phase;
     }
-    setIf($('timer-caption'), v.caption);
     setIf($('timer-rest'), clockText(v.ms));
     $('timer-rest').classList.toggle('is-long', v.ms > 3600 * 1000);
     // 残りの割合で輪を減らす（CR-G02）。周の長さは HTML の stroke-dasharray
     const arc = $('timer-arc');
     arc.setAttribute('stroke-dashoffset', String(Number(arc.getAttribute('stroke-dasharray')) * (1 - Math.min(1, Math.max(0, v.ratio)))));
-    setIf($('timer-end'), v.end);
-    const [text, cls] = NOTIFY_TEXT[v.notify]
-      || [`通知を予約できませんでした（${v.notifyError || '理由不明'}）。アプリを開いている間だけ、ここに終了を表示します`, 'status ng'];
-    setIf($('timer-notify'), text);
-    if ($('timer-notify').className !== cls) $('timer-notify').className = cls;
-    const [mark, label] = v.main;
-    setIf($('timer-pause-text'), label);
-    $('timer-pause-icon').setAttribute('d', ICON[mark]);
-    $('timer-pause').classList.toggle('primary', v.still);
-    $('timer-pause').classList.toggle('quiet', !v.still);
+    // 終わる時刻と通知を1つにまとめる。通知を予約できるまで・できなかったときは「に終わる」
+    const willNotify = !still && v.notify === 'ok';
+    setIf($('timer-end'), v.state === 'paused' ? '一時停止中' : still ? '' : `${hm(new Date(v.endAt))} に${willNotify ? '通知' : '終わる'}`);
+    $('timer-when').classList.toggle('is-ok', willNotify);
+    setIf($('timer-notify'), !still && v.notify === 'ng' ? `終わっても通知が届きません（${v.notifyError || '理由不明'}）` : '');
+    $('timer-stop').hidden = !still;
+    setIf($('timer-pause-text'), v.main || (still ? '再開' : '一時停止'));
+    $('timer-pause-icon').setAttribute('d', still ? ICON.play : ICON.pause);
+    $('timer-pause').classList.toggle('primary', still);
+    $('timer-pause').classList.toggle('quiet', !still);
     if (v.say.length > 1) say.fixed(...v.say); else say(v.say[0]);
   }
   function runView(r, now) {
-    const still = paused(r);
     const ms = leftOf(r, now);
     return {
-      name: `${r.name}（${r.minutes}分）`, caption: still ? '一時停止中' : '残り', ms, ratio: ms / (r.minutes * MIN_MS), still, moving: !still,
-      end: still ? `${hm(new Date(r.pausedAt))} に一時停止` : `${hm(new Date(r.endAt))} に終わる`,
-      notify: still ? 'paused' : r.notify, notifyError: r.notifyError,
-      main: still ? ['play', '再開'] : ['pause', '一時停止'], say: [still ? 'timer_status.paused' : 'timer_status.running'],
+      name: r.name, state: paused(r) ? 'paused' : 'running', ms, ratio: ms / (r.minutes * MIN_MS), endAt: r.endAt, notify: r.notify, notifyError: r.notifyError,
+      say: [paused(r) ? 'timer_status.paused' : r.kind === 'break' ? 'timer_status.break' : 'timer_status.running'],
     };
   }
   function render(now = Date.now()) {
@@ -349,13 +336,13 @@ const Timer = (() => {
       drawRun(run);
     } else {
       const d = state.done;
-      setIf($('timer-done-title'), `${d.name}（${d.minutes}分）が終わった`);
-      setIf($('timer-done-at'), `${hm(new Date(d.endAt))} に終了`);
+      setIf($('timer-done-title'), d.name);
+      setIf($('timer-done-at'), hm(new Date(d.endAt)));
       setIf($('timer-done-line'), d.text || FALLBACK_LINE);
     }
 
     // 時間が進んでいる間だけ、残り時間を書き換える
-    const tick = Boolean(run) && run.moving;
+    const tick = Boolean(run) && run.state === 'running';
     if (tick && ticker === null) ticker = setInterval(() => render(), 250);
     if (!tick && ticker !== null) { clearInterval(ticker); ticker = null; }
   }
@@ -421,7 +408,7 @@ const Timer = (() => {
     if (minutes === null) { $('timer-form-status').textContent = `時間は1〜${MAX_MINUTES}分で入力してください`; return; }
     if (editing !== null) saveList((list) => { const t = list.find((x) => x.id === editing); if (t) Object.assign(t, { name, minutes }); }, 'open'); // 時間を変えた＝開ける（D-143）
     else if (keep) saveList((list) => list.push({ id: newId(), name, minutes }), 'decide'); // 作った＝決定（D-146）
-    else { closeForm(); start(name || 'タイマー', minutes, kindOf(name)); }
+    else { closeForm(); start(name || `${minutes}分`, minutes, kindOf(name)); }
   });
   $('timer-delete').addEventListener('click', async () => {
     const id = editing;
@@ -444,7 +431,10 @@ const Timer = (() => {
   });
 
   $('timer-pause').addEventListener('click', () => (Pomodoro.active() ? Pomodoro.main() : paused(load().running) ? resume() : pause()));
-  $('timer-stop').addEventListener('click', () => (Pomodoro.active() ? Pomodoro.quit() : quit()));
+  $('timer-stop').addEventListener('click', () => {
+    if (performance.now() - stillSince < GUARD_MS) return;
+    if (Pomodoro.active()) Pomodoro.quit(); else quit();
+  });
   $('timer-close').addEventListener('click', closeDone);
 
   onShow('timer', () => render());

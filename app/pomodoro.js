@@ -1,12 +1,12 @@
-// ポモドーロ（D-207）：作業 → 短い休憩 をくり返し、決めた回数の作業が終わったら長い休憩。終わると次のまとまりに入る。
+// ポモドーロ（D-207・D-208）：作業 → 休憩 をくり返し、決めた回数の作業が終わったら長い休憩。終わると次のまとまりに入る。
 // 通常タイマー（timer.js）とは保存も設定も別。画面の輪・ボタンは timer.js の drawRun を一緒に使う（view() が中身を渡す）。
 // 終わる時刻を保存し、残り時間も「今どの時間か」も時刻から数え直す。閉じている間に進んだ分は、次に開いたときにまとめて追いつく。
-// 切り替わりの通知は、この先の分を先に予約しておき（自動で進むときは複数）、一時停止・終了・設定の変更のたびに差だけを予約・取り消しする。
+// 切り替わりの通知は、この先の分を先に予約しておき（自動で進むときは複数）、一時停止・終了のたびに差だけを予約・取り消しする。
 // 保存は localStorage の db.pomodoro・db.pomoNotify（この端末だけ。形は docs/data_schema.md）。timer.js の前に読み込む。
 
 const Pomodoro = (() => {
   const DEFAULTS = { work: 25, short: 5, long: 15, rounds: 4, autoBreak: false, autoWork: false };
-  const NAME = { work: '作業', short: '短い休憩', long: '長い休憩' };
+  const NAME = { work: '作業', short: '休憩', long: '長い休憩' };
   const MIN_MS = 60000;
   const MAX_MINUTES = 180;
   const MAX_ROUNDS = 12;
@@ -21,7 +21,7 @@ const Pomodoro = (() => {
   // { conf: { work, short, long（分）, rounds（回）, autoBreak, autoWork }, run: null | {
   //   phase: 'work' | 'short' | 'long', state: 'running' | 'paused' | 'ready'（次を始めるのを待っている）, minutes（この時間の長さ）,
   //   endAt（running）, left・pausedAt（paused）, done（このまとまりで終わった作業の数）, ended・endedAt（直前に終わった時間）,
-  //   own（自分で始めた・再開した）, ahead（画面を見ないまま自動で進んだ数） } }
+  //   ahead（画面を見ないまま自動で進んだ数） } }
   const inRange = (n, max) => Number.isInteger(n) && n >= 1 && n <= max;
   function goodConf(c) {
     const out = { ...DEFAULTS };
@@ -62,12 +62,6 @@ const Pomodoro = (() => {
     }
     return out;
   }
-  // 設定を変えたとき：動いている時間はそのまま。始めるのを待っている時間は、長さと休憩の種類を新しい設定に合わせる
-  function fit(run, conf) {
-    if (!run || run.state !== 'ready') return run;
-    const phase = run.phase === 'work' ? 'work' : run.done >= conf.rounds ? 'long' : 'short';
-    return { ...run, phase, minutes: conf[phase] };
-  }
   // 時刻が来ていたら次へ進める（いくつ過ぎていても順に）。画面を見ているときに切り替わったら音を鳴らす
   function settle(now = Date.now()) {
     const state = load();
@@ -92,7 +86,7 @@ const Pomodoro = (() => {
   const leftOf = (run, now) => (run.state === 'ready' ? run.minutes * MIN_MS : run.state === 'paused' ? run.left : Math.max(0, run.endAt - now));
   const go = (run, now, ms) => {
     const { left, pausedAt, ...rest } = run;
-    return { ...rest, state: 'running', endAt: now + ms, own: true, ahead: 0 };
+    return { ...rest, state: 'running', endAt: now + ms, ahead: 0 };
   };
   function commit(state) {
     if (!save(state)) { Timer.toast.show(SAVE_FAILED); return false; }
@@ -116,10 +110,12 @@ const Pomodoro = (() => {
     const { run } = state;
     if (!run || run.state !== was) { Timer.render(); return; } // 押したときに、ちょうど切り替わっていた
     state.run = was === 'running' ? { ...run, state: 'paused', left: run.endAt - now, pausedAt: now } : go(run, now, leftOf(run, now));
-    if (commit(state) && was === 'ready') Timer.say.react('timer_start.default', { min: run.minutes });
+    if (commit(state) && was === 'ready' && run.phase === 'work') Timer.say.react('timer_start.default', { min: run.minutes });
   }
-  function end() {
+  // 終了：今の作業は数えず、次は1回目から
+  function quit() {
     const state = load();
+    if (!state.run) return;
     state.run = null;
     commit(state);
   }
@@ -131,15 +127,6 @@ const Pomodoro = (() => {
     save(state);
     sync();
   }
-  async function quit() {
-    const { run } = load();
-    if (!run) return;
-    // 始めて1分以内（まだ1回も終えていない）なら確かめない
-    if ((run.done > 0 || run.minutes * MIN_MS - leftOf(run, Date.now()) >= MIN_MS)
-      && !(await confirmDialog('ポモドーロを終了しますか？次に始めるときは、1回目の作業からになります。', '終了する', false, '戻る'))) return;
-    end();
-  }
-
   // ---------- 切り替わりの通知（D-015・D-171 ④） ----------
   // 終わったときのセリフ。通知の本文と画面の一言を同じ文にするため、時刻から決める
   function lineOf(ended, at) {
@@ -211,67 +198,47 @@ const Pomodoro = (() => {
   }
 
   // ---------- 表示 ----------
-  // まとまりの進み具合の帯：作業は斜めの四角、休憩はそれをつなぐ細い線。長さは分に合わせる
-  function drawCycle(el, conf, run) {
-    const total = totalOf(conf, run);
-    const now = !run ? -1 : run.phase === 'work' ? run.done * 2 : run.done * 2 - 1;
-    const parts = Array.from({ length: total * 2 }, (_, i) => (i % 2 === 0 ? 'work' : i === total * 2 - 1 ? 'long' : 'short'));
-    const key = JSON.stringify([conf, total, now]);
-    if (el.dataset.key === key) return;
-    el.dataset.key = key;
-    el.replaceChildren(...parts.map((phase, i) => {
-      const seg = document.createElement('i');
-      seg.dataset.phase = phase;
-      seg.dataset.state = i < now ? 'done' : i === now ? 'now' : 'next';
-      seg.style.flexGrow = String(conf[phase]);
-      return seg;
+  // 長い休憩までの作業の回数だけ、印を並べる（済み・今・これから。D-208）
+  function drawCycle(rounds, run) {
+    const el = $('pomo-cycle');
+    const now = run.phase === 'work' ? run.done : -1;
+    const label = now < 0 ? `作業 ${rounds}回のうち${run.done}回が終了` : `作業 ${rounds}回のうち${run.done + 1}回目`;
+    if (el.getAttribute('aria-label') === label) return;
+    el.setAttribute('aria-label', label);
+    el.replaceChildren(...Array.from({ length: rounds }, (_, i) => {
+      const mark = document.createElement('i');
+      mark.dataset.state = i < run.done ? 'done' : i === now ? 'now' : 'next';
+      return mark;
     }));
   }
-  // 「n/◯回」の◯。途中で回数を減らしても、今いる回より小さくは見せない
-  const totalOf = (conf, run) => (!run ? conf.rounds : run.phase === 'long' ? run.done : Math.max(conf.rounds, run.done + 1));
-  function countText(conf, run) {
-    const total = totalOf(conf, run);
-    if (run.phase !== 'work') return `作業 ${run.done}/${total}回 終了`;
-    return run.state !== 'ready' ? `作業 ${run.done + 1}/${total}回目` : `次は ${run.done + 1}/${total}回目`;
-  }
-  // 画面の一言：切り替わったら、通知と同じ「終わったときのセリフ」。自分で始めた・再開した作業の間は、動いているときのセリフ
+  // 画面の一言：次を待っている間は、通知と同じ「終わったときのセリフ」。休憩の間は、休憩のセリフ（D-208）
   function sayOf(run) {
-    if (run.state === 'paused') return ['timer_status.paused'];
-    if (!run.ended || (run.phase === 'work' && run.own)) return ['timer_status.running'];
-    return [`pomo:${run.endedAt}:${dialogue ? 1 : 0}`, kinichOnly(lineOf(run.ended, run.endedAt).raw)];
+    if (run.state === 'ready') return [`pomo:${run.endedAt}:${dialogue ? 1 : 0}`, kinichOnly(lineOf(run.ended, run.endedAt).raw)];
+    return [run.state === 'paused' ? 'timer_status.paused' : run.phase === 'work' ? 'timer_status.running' : 'timer_status.break'];
   }
   // 動いている間の画面の中身（timer.js の drawRun に渡す。形はそちらの説明）。始めていなければ null
   function view(now) {
     const { conf, run } = settle(now);
-    drawPanel(conf);
-    if (!run) return null;
-    const ready = run.state === 'ready';
-    const paused = run.state === 'paused';
+    if (!run) { drawPanel(conf); return null; }
+    drawCycle(conf.rounds, run);
     const ms = leftOf(run, now);
-    drawCycle($('pomo-cycle'), conf, run);
-    setIfChanged($('pomo-count'), countText(conf, run));
-    const next = ready ? run : after({ ...run, endAt: 0 }, conf);
-    setIfChanged($('pomo-next'), `次は${NAME[next.phase]} ${next.minutes}分`);
     return {
-      pomo: true, phase: run.phase, still: ready || paused, moving: run.state === 'running', say: sayOf(run),
-      name: ready ? `${NAME[run.ended]}が終わった` : NAME[run.phase],
-      caption: ready ? `次は${NAME[run.phase]}` : paused ? '一時停止中' : '残り',
-      ms, ratio: ms / (run.minutes * MIN_MS),
-      end: ready ? `${hm(new Date(run.endedAt))} に終了` : paused ? `${hm(new Date(run.pausedAt))} に一時停止` : `${hm(new Date(run.endAt))} に終わる`,
-      notify: ready ? 'none' : paused ? 'paused' : notify.state, notifyError: notify.error,
-      main: ready ? ['play', `${NAME[run.phase]}を始める`] : paused ? ['play', '再開'] : ['pause', '一時停止'],
+      pomo: true, phase: run.phase, name: NAME[run.phase], state: run.state, say: sayOf(run),
+      ms, ratio: ms / (run.minutes * MIN_MS), endAt: run.endAt, notify: notify.state, notifyError: notify.error,
+      main: run.state === 'ready' ? `${NAME[run.phase]}を始める` : null,
     };
   }
   // 待機の画面のポモドーロの面
   function drawPanel(conf) {
-    setIfChanged($('pomo-first'), `作業 ${conf.work}分`);
-    setIfChanged($('pomo-sum'), `休憩 ${conf.short}分 ・ ${conf.rounds}回ごとに長い休憩 ${conf.long}分`);
-    drawCycle($('pomo-plan'), conf, null);
+    const text = `作業 ${conf.work}分 ・ 休憩 ${conf.short}分`;
+    if ($('pomo-sum').textContent === text) return;
+    $('pomo-sum').textContent = text;
+    $('pomo-start').setAttribute('aria-label', `ポモドーロを開始。作業 ${conf.work}分、休憩 ${conf.short}分`);
   }
 
-  // ---------- 設定（下から出る画面） ----------
+  // ---------- 設定（下から出る画面。始める前だけ開ける） ----------
   const sheet = $('pomo-sheet');
-  const FIELDS = [['work', '作業', MAX_MINUTES, '分'], ['short', '短い休憩', MAX_MINUTES, '分'], ['long', '長い休憩', MAX_MINUTES, '分'], ['rounds', '長い休憩までの作業', MAX_ROUNDS, '回']];
+  const FIELDS = [['work', '作業', MAX_MINUTES, '分'], ['short', '休憩', MAX_MINUTES, '分'], ['long', '長い休憩', MAX_MINUTES, '分'], ['rounds', '長い休憩までの作業', MAX_ROUNDS, '回']];
   const SWITCHES = [['autoBreak', 'pomo-auto-break'], ['autoWork', 'pomo-auto-work']];
   function setSwitch(id, on) {
     $(id).setAttribute('aria-checked', String(on));
@@ -279,10 +246,9 @@ const Pomodoro = (() => {
   }
   function openConf() {
     Sound.play('open'); // 画面・欄を開ける（D-145）
-    const { conf, run } = settle();
+    const { conf } = load();
     for (const [k] of FIELDS) $('pomo-' + k).value = String(conf[k]);
     for (const [k, id] of SWITCHES) setSwitch(id, conf[k]);
-    $('pomo-conf-note').hidden = !run || run.state === 'ready'; // 動いている時間の長さは変えない
     $('pomo-conf-status').textContent = '';
     sheet.showModal();
     sheet.scrollTop = 0;
@@ -290,7 +256,6 @@ const Pomodoro = (() => {
   }
   const closeConf = () => { if (sheet.open) sheet.close(); };
   $('pomo-open').addEventListener('click', openConf);
-  $('pomo-open-run').addEventListener('click', openConf);
   $('pomo-cancel').addEventListener('click', closeConf);
   sheet.addEventListener('click', (e) => { if (e.target === e.currentTarget) { Sound.play('close'); closeConf(); } }); // 枠の外を押すと「やめる」と同じ
   for (const [, id] of SWITCHES) $(id).addEventListener('click', () => setSwitch(id, $(id).getAttribute('aria-checked') !== 'true'));
@@ -314,13 +279,9 @@ const Pomodoro = (() => {
       conf[k] = n;
     }
     for (const [k, id] of SWITCHES) conf[k] = $(id).getAttribute('aria-checked') === 'true';
-    const state = settle(); // 今の設定で進む分を先に進めてから、設定を変える
-    state.conf = conf;
-    state.run = fit(state.run, conf);
-    if (!save(state)) { $('pomo-conf-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+    if (!save({ ...load(), conf })) { $('pomo-conf-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
     Sound.play('decide');
     closeConf();
-    sync();
     Timer.render();
   });
 
@@ -330,5 +291,5 @@ const Pomodoro = (() => {
   // 送信サーバーが変わったら（D-173）、新しい送信サーバーに予約し直す
   window.addEventListener('pushserverchange', () => { Store.write(DB.pomoNotify, {}); sync(); });
 
-  return { view, main, quit, giveWay, sync, active: () => Boolean(load().run), load, after, plan, fit };
+  return { view, main, quit, giveWay, sync, active: () => Boolean(load().run), load, after, plan };
 })();

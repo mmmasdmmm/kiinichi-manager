@@ -423,17 +423,13 @@
       </section>
 
       <div id="timer-idle">
-        <!-- ポモドーロ（D-207。pomodoro.js）：いつもこの1つ。面を押すと作業から始まり、「設定」で時間と回数を変える -->
-        <section class="pomo" aria-labelledby="pomo-title">
-          <div class="pomo-head">
-            <h2 id="pomo-title">ポモドーロ</h2>
-            <button id="pomo-open" type="button" class="cut-btn quiet chip" aria-label="ポモドーロの設定">設定</button>
-          </div>
+        <!-- ポモドーロ（D-207・D-208。pomodoro.js）：いつもこの1つ。下の一覧の行と同じ形で、押すと作業から始まり、鉛筆で時間と回数を変える -->
+        <section class="pomo" aria-label="ポモドーロ">
           <button id="pomo-start" type="button" class="pomo-start">
             <span class="timer-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></span>
-            <span class="pomo-what"><b id="pomo-first">-</b><span class="sr-only">からポモドーロを開始。</span><span id="pomo-sum" class="pomo-sum">-</span></span>
-            <span id="pomo-plan" class="pomo-cycle" aria-hidden="true"></span>
+            <span class="pomo-what"><b>ポモドーロ</b><span id="pomo-sum" class="pomo-sum">-</span></span>
           </button>
+          <button id="pomo-open" type="button" class="timer-edit" aria-label="ポモドーロの設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg></button>
         </section>
         <section aria-labelledby="timer-list-title">
           <div class="timer-list-head">
@@ -446,11 +442,7 @@
       </div>
 
       <section id="timer-running" class="timer-run" aria-label="動いているタイマー" hidden>
-        <div class="timer-head">
-          <p id="timer-kind" class="timer-kind" hidden>ポモドーロ</p>
-          <p id="timer-name" class="timer-name" role="status">-</p>
-          <button id="pomo-open-run" type="button" class="cut-btn quiet chip" aria-label="ポモドーロの設定" hidden>設定</button>
-        </div>
+        <p id="timer-name" class="timer-name" role="status">-</p>
         <div class="timer-dial">
           <!-- 残り時間の輪（CR-G02）。装飾なので読み上げない。数字は #timer-rest -->
           <svg class="timer-ring" viewBox="0 0 240 240" aria-hidden="true">
@@ -458,21 +450,19 @@
             <circle id="timer-arc" class="arc" cx="120" cy="120" r="110" stroke-dasharray="691.15" stroke-dashoffset="0"/>
             <g id="timer-ticks" class="ticks"><line x1="220.0" y1="120.0" x2="210.0" y2="120.0"/><line x1="212.4" y1="158.3" x2="206.8" y2="156.0"/><line x1="190.7" y1="190.7" x2="186.5" y2="186.5"/><line x1="158.3" y1="212.4" x2="156.0" y2="206.8"/><line x1="120.0" y1="220.0" x2="120.0" y2="210.0"/><line x1="81.7" y1="212.4" x2="84.0" y2="206.8"/><line x1="49.3" y1="190.7" x2="53.5" y2="186.5"/><line x1="27.6" y1="158.3" x2="33.2" y2="156.0"/><line x1="20.0" y1="120.0" x2="30.0" y2="120.0"/><line x1="27.6" y1="81.7" x2="33.2" y2="84.0"/><line x1="49.3" y1="49.3" x2="53.5" y2="53.5"/><line x1="81.7" y1="27.6" x2="84.0" y2="33.2"/><line x1="120.0" y1="20.0" x2="120.0" y2="30.0"/><line x1="158.3" y1="27.6" x2="156.0" y2="33.2"/><line x1="190.7" y1="49.3" x2="186.5" y2="53.5"/><line x1="212.4" y1="81.7" x2="206.8" y2="84.0"/></g>
           </svg>
-          <p id="timer-caption" class="timer-caption" role="status">残り</p>
           <p id="timer-rest" class="timer-rest" role="timer">--:--</p>
-          <p id="timer-end" class="timer-end">-</p>
+          <!-- 終わる時刻。通知を予約できたら鈴の印を付けて「◯時に通知」（D-208） -->
+          <p id="timer-when" class="timer-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg><span id="timer-end" role="status"></span></p>
         </div>
-        <!-- ポモドーロだけ：まとまりの進み具合の帯・今の回数・次にすること（D-207） -->
-        <div id="pomo-progress" class="pomo-progress" hidden>
-          <div id="pomo-cycle" class="pomo-cycle" aria-hidden="true"></div>
-          <p class="pomo-texts"><span id="pomo-count">-</span><span id="pomo-next">-</span></p>
-        </div>
-        <p id="timer-notify" class="status" role="status"></p>
-        <!-- 終了（やめる）と一時停止（続ける）は、位置と大きさを分ける。右の大きいほうが続ける側 -->
+        <!-- ポモドーロだけ：長い休憩までの作業の回数を、印で見せる（D-208） -->
+        <div id="pomo-cycle" class="pomo-cycle" role="img" hidden></div>
+        <!-- 進んでいる間は「一時停止」だけ。止まっているときだけ、左に「終了」が出る（D-208） -->
         <div class="timer-acts">
-          <button id="timer-stop" type="button" class="cut-btn quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>終了</button>
+          <button id="timer-stop" type="button" class="cut-btn quiet" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>終了</button>
           <button id="timer-pause" type="button" class="cut-btn quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="timer-pause-icon" d="M9 5v14M15 5v14"/></svg><span id="timer-pause-text">一時停止</span></button>
         </div>
+        <!-- 通知を予約できなかったときだけ、理由を出す -->
+        <p id="timer-notify" class="status ng" role="status"></p>
       </section>
 
       <section id="timer-done" class="timer-run" aria-label="終わったタイマー" hidden>
@@ -929,7 +919,6 @@
   <dialog id="pomo-sheet" class="sheet event-sheet" aria-labelledby="pomo-conf-title">
     <form id="pomo-form" class="task-form" novalidate>
       <div class="sheet-head"><h2 id="pomo-conf-title" tabindex="-1">ポモドーロの設定</h2></div>
-      <p id="pomo-conf-note" class="form-hint" hidden>今の時間はそのまま続きます。次の時間から変わります</p>
       <div class="pomo-fields">
         <div class="pomo-field">
           <label for="pomo-work">作業</label>
@@ -941,11 +930,11 @@
           </div>
         </div>
         <div class="pomo-field">
-          <label for="pomo-short">短い休憩</label>
+          <label for="pomo-short">休憩</label>
           <div class="stepper">
-            <button type="button" class="step-btn" data-step="-1" aria-label="短い休憩を減らす">−</button>
+            <button type="button" class="step-btn" data-step="-1" aria-label="休憩を減らす">−</button>
             <input id="pomo-short" type="number" inputmode="numeric" min="1" max="180" step="1" autocomplete="off" enterkeyhint="done">
-            <button type="button" class="step-btn" data-step="1" aria-label="短い休憩を増やす">＋</button>
+            <button type="button" class="step-btn" data-step="1" aria-label="休憩を増やす">＋</button>
             <span class="stepper-unit" aria-hidden="true">分</span>
           </div>
         </div>
@@ -976,7 +965,6 @@
           <button id="pomo-auto-work" type="button" class="cut-btn quiet chip" role="switch" aria-checked="false" aria-labelledby="pomo-auto-work-label">オフ</button>
         </div>
       </div>
-      <p class="form-hint">オフのときは、終わるたびに画面で待ち、自分で次を始めます</p>
       <div class="form-actions event-actions">
         <p id="pomo-conf-status" class="status ng" role="status"></p>
         <button id="pomo-cancel" type="button" class="cut-btn quiet">やめる</button>

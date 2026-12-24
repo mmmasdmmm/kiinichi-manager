@@ -153,7 +153,10 @@
 }
 
 /* 背の低い端末（高さ 704px まで。iPhone SE など）：タイマーの輪を縮めて、下のボタンまで1画面に収める（D-207） */
-@media (max-height: 44em) { :root { --size-ring: 168px; } }
+@media (max-height: 44em) {
+  :root { --size-ring: 208px; }
+  #timer-running:has(#timer-notify:not(:empty)) { --size-ring: 168px; } /* 通知が届かない理由が、下のタブに隠れないように */
+}
 
 /* 夜と深夜（19〜翌5時。D-019 Q5・D-088・D-195）は面を一段暗くする。タブバーの地も下げ、背景より暗い関係を保つ（C9-02） */
 body[data-period="night"], body[data-period="latenight"] {
@@ -625,31 +628,25 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 .timer-edit::before { content: ""; position: absolute; left: 0; top: var(--space-3); bottom: var(--space-3); width: 1px; background: var(--color-gold-line); }
 .timer-edit svg, .timer-acts svg { width: var(--size-icon-s); height: var(--size-icon-s); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .timer-edit svg { width: var(--space-5); height: var(--space-5); stroke-width: 1.6; }
-/* ポモドーロの面（D-207）：予定の「選んだ日」の面と同じ、上辺に金の細線・斜めの角。面を押すと始まる */
+/* ポモドーロの面（D-207・D-208）：下の一覧の行と同じ形（▶・名前｜鉛筆）を、予定の「選んだ日」の面と同じ「上辺に金の細線・斜めの角」にのせて見分ける */
 .pomo {
-  margin-top: var(--space-3); padding: var(--space-2) var(--space-3) 0;
+  display: flex; align-items: center; margin-top: var(--space-3); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   background: linear-gradient(var(--color-gold-line), var(--color-gold-line)) top left / 100% 1px no-repeat, var(--color-card);
   clip-path: polygon(var(--cut-m) 0, 100% 0, 100% calc(100% - var(--cut-m)), calc(100% - var(--cut-m)) 100%, 0 100%, 0 var(--cut-m));
 }
-.pomo-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.pomo-head h2 { margin: 0; font-size: var(--fs-body); font-weight: 700; }
 .pomo-start {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); margin: 0; padding: var(--space-2) 0 var(--space-4);
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); margin: 0; padding: var(--space-2) 0;
   background: transparent; border-radius: 0; color: var(--color-text); text-align: left; font-weight: 400;
 }
 .pomo-start .timer-go { --btn-line: var(--color-gold-line); width: var(--tap); height: var(--tap); }
 .pomo-start .timer-go svg { width: var(--size-icon); height: var(--size-icon); }
-.pomo-what b { display: block; font-size: var(--fs-title3); font-weight: 700; line-height: var(--lh-tight); font-variant-numeric: tabular-nums; }
+.pomo-what b { display: block; font-size: var(--fs-body); font-weight: 700; line-height: var(--lh-tight); }
 .pomo-sum { font-size: var(--fs-footnote); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
-/* まとまりの帯：作業は斜めの四角、休憩はそれをつなぐ細い線（長さは分に合わせる）。済み＝ライム、今＝明るい印に短い金の線、これから＝暗い印 */
-.pomo-cycle { grid-column: 1 / -1; display: flex; align-items: center; gap: 2px; height: var(--space-2); }
-.pomo-cycle i { flex: 1 1 0; min-width: var(--space-1); height: 2px; background: var(--color-line); }
-.pomo-cycle [data-phase="work"] { height: 100%; clip-path: polygon(var(--cut-xs) 0, 100% 0, calc(100% - var(--cut-xs)) 100%, 0 100%); }
+/* 作業の回数の印（D-208）：斜めの四角を回数だけ。済み＝ライム、今＝白、これから＝暗い印 */
+.pomo-cycle { display: flex; justify-content: center; gap: var(--space-2); margin: var(--space-4) 0 var(--space-5); }
+.pomo-cycle i { flex: 0 1 var(--space-5); height: var(--space-2); background: var(--color-line); clip-path: polygon(var(--cut-xs) 0, 100% 0, calc(100% - var(--cut-xs)) 100%, 0 100%); }
 .pomo-cycle [data-state="done"] { background: var(--color-success); }
-.pomo-cycle [data-state="now"] { background: linear-gradient(var(--color-accent), var(--color-accent)) bottom / 100% 2px no-repeat, var(--color-text-secondary); }
-.pomo-progress { margin: 0 auto var(--space-2); }
-.pomo-texts { display: flex; justify-content: space-between; gap: var(--space-3); margin: var(--space-2) 0 0; font-size: var(--fs-subhead); font-variant-numeric: tabular-nums; }
-#pomo-next { color: var(--color-text-secondary); }
+.pomo-cycle [data-state="now"] { background: var(--color-text); }
 /* ポモドーロの設定：項目ごとに1行（左に名前、右に − 数字 ＋） */
 .pomo-fields { margin-top: var(--space-1); }
 .pomo-field, .pomo-fields .pref-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--size-record); box-shadow: inset 0 -1px 0 var(--color-gold-faint); }
@@ -666,23 +663,21 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 .timer-run { margin-top: var(--space-2); text-align: center; }
 .timer-run .dialogue { margin-top: 0; text-align: left; }
 #timer-done { margin-top: 0; }
-#timer-done .timer-name { display: grid; align-items: center; min-height: var(--tap); } /* 動いている間の見出しの行と同じ高さ（輪の位置をそろえる） */
 .view.timer .dialogue .line { min-height: calc(var(--lh-body) * 2em); } /* いつも2行ぶん。一言が変わっても、下の輪とボタンの位置が動かないように（D-206） */
-.timer-name { margin: 0; font-size: var(--fs-title3); font-weight: 700; line-height: var(--lh-tight); overflow-wrap: anywhere; }
+.timer-name { display: grid; align-items: center; min-height: var(--tap); margin: 0; font-size: var(--fs-title3); font-weight: 700; line-height: var(--lh-tight); overflow-wrap: anywhere; }
 /* 残り時間は時刻と同じく大きく細く（CR-T01。輪の大きさに合わせ、232px のとき 48px）。数字の幅をそろえる（V2-05） */
 .timer-rest { margin: 0; font-size: calc(var(--size-ring) * 0.207); font-weight: 300; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .timer-over { margin: 0; font-size: var(--fs-title1); font-weight: 300; line-height: 1; letter-spacing: 0.08em; }
-.timer-caption, .timer-end { margin: 0; font-size: var(--fs-footnote); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
-/* 見出し：真ん中に名前（今すること）。ポモドーロでは左にその名前、右に設定 */
-.timer-head { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center; gap: var(--space-2); min-height: var(--tap); }
-.timer-name { grid-column: 2; }
-.timer-kind { grid-column: 1; grid-row: 1; margin: 0; text-align: left; font-size: var(--fs-footnote); color: var(--color-text-secondary); }
-#pomo-open-run { grid-column: 3; justify-self: end; }
+.timer-end { display: flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: calc(var(--lh-body) * 1em); margin: 0; font-size: var(--fs-footnote); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+/* 鈴の印：通知を予約できたときだけ */
+.timer-end svg { display: none; width: var(--size-icon-s); height: var(--size-icon-s); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.timer-end.is-ok svg { display: block; }
 .timer-rest.is-long { font-size: calc(var(--size-ring) * 0.17); } /* 1時間以上（1:30:00）でも輪の中に収める */
-/* 終了（狭い）｜一時停止・再開（広い）。下から出る画面の「やめる｜保存」と同じ割り */
+/* 進んでいる間は「一時停止」だけ。止まっているときは、終了（狭い）｜再開・次を始める（広い）。下から出る画面の「やめる｜保存」と同じ割り */
 .timer-acts { display: grid; grid-template-columns: 1fr 2fr; gap: var(--space-3); margin-top: var(--space-4); }
 .timer-acts .cut-btn { display: flex; align-items: center; justify-content: center; gap: var(--space-2); margin: 0; }
-.timer-acts .cut-btn:only-child { grid-column: 1 / -1; }
+.timer-acts .cut-btn:only-child, .timer-acts [hidden] + .cut-btn { grid-column: 1 / -1; }
+#timer-notify { text-align: left; }
 
 /* ---------- 予定（D-026 ④, D-030, D-032）。見るだけ。過ぎた予定は薄く、次の予定は左に金の線（CR-C02：金の線） ---------- */
 .schedule-modes { display: flex; gap: var(--space-2); margin: var(--space-3) 0 0; }
@@ -910,14 +905,14 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 #task-edit .form-actions { position: sticky; bottom: calc(var(--safe-bottom) * -1 - var(--space-4)); margin: var(--space-3) calc(var(--space-4) * -1) 0; padding: var(--space-3) var(--space-4) calc(var(--safe-bottom) + var(--space-4)); background: var(--color-ink); box-shadow: inset 0 1px 0 var(--color-gold-faint); }
 #task-edit .status:empty { display: none; }
 
-/* タイマーの輪：紋章の「太陽の輪」で残り時間を見せる（CR-G02）。中は「状態・時間・終わる時刻」の3段 */
+/* タイマーの輪：紋章の「太陽の輪」で残り時間を見せる（CR-G02）。中は「残り時間・終わる時刻」の2段（D-208） */
 .timer-dial { position: relative; display: grid; align-content: center; justify-items: center; gap: var(--space-2); width: var(--size-ring); aspect-ratio: 1; margin: var(--space-3) auto; }
 .timer-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .timer-ring .track { fill: none; stroke: var(--color-gold-faint); stroke-width: var(--ring-w); }
 .timer-ring .arc { fill: none; stroke: var(--color-accent); stroke-width: var(--ring-w); stroke-linecap: butt; transition: stroke-dashoffset var(--dur-quick) linear; }
 .timer-ring .ticks { stroke: var(--color-gold-line); stroke-width: 1; }
 [data-phase="short"] .timer-ring .arc, [data-phase="long"] .timer-ring .arc { stroke: var(--ring-c3); } /* 休憩は1日の輪の緑（食事・休憩の系統）。作業の金と見分ける */
-.is-still .timer-ring .arc { stroke: var(--color-gold-line); } /* 一時停止中は、輪の金を落として「進んでいない」ことを見せる */
+.is-still .timer-ring .arc { opacity: 0.55; } /* 止まっている間は、輪の色を落として「進んでいない」ことを見せる */
 .is-still .timer-rest { color: var(--color-text-secondary); }
 
 /* 調子の 7 日：日報の「これまで」の上に、印を 7 つ（CR-G03。多色はこの画面ではここだけ） */
