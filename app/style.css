@@ -78,8 +78,8 @@
   --size-mini-emblem: 40px; /* 各画面の一言の面に添える紋章（D-059） */
   --size-sub-track: 64px;  /* ミニタスクの進み具合の帯の長さ（D-134） */
   --size-sub-track-h: 3px; /* 同じ帯の太さ */
-  --size-check: 18px;      /* タスクとミニタスクの完了の四角（見える大きさ。押せる範囲は 44px。D-134・D-207） */
-  --size-task-tag: 19px;   /* 予定の一覧の「タスク」の札の高さ（D-207） */
+  --size-check: 18px;      /* タスクとミニタスクの完了の四角（見える大きさ。押せる範囲は 44px。D-134・D-210） */
+  --size-task-tag: 19px;   /* 予定の一覧の「タスク」の札の高さ（D-210） */
   /* 1日の輪（D-108）：差し色を薄くして面積の決まりを守る。何もない時間はごく薄い地 */
   --ring-free: rgba(244, 241, 232, 0.06);
   /* 輪の色の見本（D-111）。毎日のルーティンは青緑の濃淡（c1〜c4）、自分で入れたものは金の系統（c5〜c7）、c8 は空色 */
@@ -536,7 +536,7 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 .task-check {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: var(--size-check); height: var(--size-check); position: relative;
-  --btn-line: var(--color-line); --btn-fill: var(--color-surface-1); --btn-cut: var(--cut-xs); /* ほかの部品と同じ斜めの角（D-207） */
+  --btn-line: var(--color-line); --btn-fill: var(--color-surface-1); --btn-cut: var(--cut-xs); /* ほかの部品と同じ斜めの角（D-210） */
   color: var(--color-success); font-weight: 700; font-size: var(--fs-caption);
 }
 .task-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -699,7 +699,7 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 }
 .cal-tag.before { --cut-start: 0%; }
 .cal-tag.after { --cut-end: 0%; }
-/* タスクは塗らずに縁だけ（「□」は押せる四角に見えるので付けない。D-206）。斜めの縁の描き方はボタンと同じ（CR-S02） */
+/* タスクは塗らずに縁だけ（「□」は押せる四角に見えるので付けない。D-209）。斜めの縁の描き方はボタンと同じ（CR-S02） */
 .cal-tag.task { padding-left: var(--space-1); background: var(--hue); font-weight: 500; }
 .cal-tag.task::before {
   content: ""; position: absolute; inset: 1px; z-index: -1; background: var(--color-surface-1);
@@ -725,7 +725,7 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 .cal-day .schedule-row { position: relative; padding-left: var(--space-3); }
 .cal-day .schedule-row.next { box-shadow: inset 0 -1px 0 var(--color-gold-faint); } /* 左は予定の色の線だけ（次の予定は「次 ・ あと◯」で分かる） */
 .cal-day .schedule-row:last-child { box-shadow: none; }
-/* 左の線は、色を選べる予定の行だけ。タスクは色が1つで、「タスク」の札が色と種類を伝えるので付けない（D-208） */
+/* 左の線は、色を選べる予定の行だけ。タスクは色が1つで、「タスク」の札が色と種類を伝えるので付けない（D-211） */
 .cal-day .schedule-row.hue::before { content: ""; position: absolute; left: 0; top: var(--space-3); bottom: var(--space-3); width: var(--hue-line); background: var(--hue); }
 
 
@@ -999,9 +999,9 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 .event-repeat-mark { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-accent); white-space: nowrap; }
 .event-repeat-mark svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .event-memo { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; }
-/* タスクの行の右の四角（D-206）：見える四角の右端を、ほかの行の「開く ▾」の右端とそろえる（押せる範囲は 44px のまま） */
+/* タスクの行の右の四角（D-209）：見える四角の右端を、ほかの行の「開く ▾」の右端とそろえる（押せる範囲は 44px のまま） */
 .task-due .task-done-btn { margin-right: calc((var(--tap) - var(--size-check)) / -2); }
-/* 左の列の「タスク」の札（D-207）：時刻・「終日」（いつ）と形を分ける。縁はマスのタスクの札と同じタスクの色（D-208）。押すものではないので、四角の縁（--color-line）とは色を分ける */
+/* 左の列の「タスク」の札（D-210）：時刻・「終日」（いつ）と形を分ける。縁はマスのタスクの札と同じタスクの色（D-211）。押すものではないので、四角の縁（--color-line）とは色を分ける */
 .task-tag {
   --btn-line: var(--hue); --btn-fill: var(--color-surface-1); --btn-cut: var(--cut-xs);
   position: relative; display: block; width: fit-content; padding: 0 calc(var(--space-2) - 2px);
@@ -1009,7 +1009,7 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 }
 .schedule-row.done .task-tag { color: var(--color-text-tertiary); }
 .schedule-row.done .schedule-title { color: var(--color-text-tertiary); text-decoration: line-through; }
-/* 長いメモ（D-205）：2行に入りきらない行だけ、右を「開く ▾」にし、押すと下に全文と「編集 ›」を開く。文字の頭は名前とそろえ、押す所は右端にそろえる（D-206） */
+/* 長いメモ（D-205）：2行に入りきらない行だけ、右を「開く ▾」にし、押すと下に全文と「編集 ›」を開く。文字の頭は名前とそろえ、押す所は右端にそろえる（D-209） */
 .event-memo.whole { -webkit-line-clamp: none; }
 .memo-row.open .event-memo { display: none; }
 .schedule-row.memo-row { flex-wrap: wrap; row-gap: 0; }

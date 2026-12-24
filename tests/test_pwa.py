@@ -3257,7 +3257,7 @@ class PwaTest(unittest.TestCase):
         page = self.clock_page(10, 0, "#schedule", init_script=init)
         page.wait_for_selector("#view-schedule", state="visible")
         rows = [r[:2] for r in self.schedule_rows(page, "2026-11-10")]
-        self.assertEqual(rows[0], ["タスク", "見積もり"])  # 左の列に「タスク」の札（D-207）
+        self.assertEqual(rows[0], ["タスク", "見積もり"])  # 左の列に「タスク」の札（D-210）
         self.assertEqual(sum(1 for r in rows if r[0] == "タスク"), 1)
         page.evaluate("""() => { const orig = SampleData.eventsOn;
           SampleData.eventsOn = (d) => d.getDate() === 12 ? [] : orig(d); Schedule.refresh(); }""")
@@ -3269,13 +3269,13 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(self.schedule_rows(page, "2026-11-11")[0][:2], ["タスク", "見積もり"])
         page.click("#schedule-mode-month")
         cell = self.cal_cell(page, "2026-11-12")
-        self.assertIn("請求書", cell["tags"])  # 「□」は押せる四角に見えるので付けない（D-206）
+        self.assertIn("請求書", cell["tags"])  # 「□」は押せる四角に見えるので付けない（D-209）
         self.assertIn("タスク1件", page.get_attribute("#cal-grid .cal-cell[data-date='2026-11-12']", "aria-label"))
         page.click("#cal-grid .cal-cell[data-date='2026-11-12']")
         self.assertEqual(page.eval_on_selector_all("#cal-day-list .schedule-row", "els => els.map((e) => e.textContent)"), ["タスク請求書"])
 
     def test_complete_task_from_schedule(self):
-        """予定の画面のタスクの行の四角（D-206）：押すとタスクの画面と同じように完了になり、行とマスの札が消える。「取り消す」で戻る。月と1日の両方"""
+        """予定の画面のタスクの行の四角（D-209）：押すとタスクの画面と同じように完了になり、行とマスの札が消える。「取り消す」で戻る。月と1日の両方"""
         task = {"id": "t1", "title": "運動（ストレッチ）", "due": "2026-11-09", "done": False, "createdAt": 1, "toReport": True, "subtasks": [{"id": "s1", "title": "準備", "done": False}]}
         seed = "if (!localStorage.getItem('db.tasks')) localStorage.setItem('db.tasks', %s);" % json.dumps(json.dumps([task]))
         stored = lambda page: page.evaluate("(() => { const t = JSON.parse(localStorage.getItem('db.tasks'))[0]; return [t.done, t.subtasks[0].done, !!t.doneAt]; })()")
@@ -3306,7 +3306,7 @@ class PwaTest(unittest.TestCase):
             self.assertEqual(page.locator(box + " .task-due").count(), 1)
 
     def test_task_tag_and_check_shape(self):
-        """「タスク」の札は左の列のいつも同じ位置、完了の四角は予定・タスク・ミニタスクで同じ形と大きさ（D-207）。札と四角は縁の色で見分ける"""
+        """「タスク」の札は左の列のいつも同じ位置、完了の四角は予定・タスク・ミニタスクで同じ形と大きさ（D-210）。札と四角は縁の色で見分ける"""
         tasks = [{"id": "t1", "title": "運動", "due": "2026-11-09", "done": False, "createdAt": 1, "subtasks": [{"id": "s1", "title": "準備", "done": False}]},
                  {"id": "t2", "title": "コスプレ衣装の布を注文して、届く日も確かめておく", "due": "2026-11-09", "done": False, "createdAt": 2}]
         event = {"id": "e1", "title": "歯医者", "date": "2026-11-09", "start": "14:00", "end": "15:00", "allDay": False, "memo": ""}
@@ -3323,7 +3323,7 @@ class PwaTest(unittest.TestCase):
             lefts = page.eval_on_selector_all(box + " .schedule-row:not(.routine-row-item) .schedule-title", "els => els.map((e) => Math.round(e.getBoundingClientRect().left))")
             self.assertEqual(len(set(lefts)), 1)  # 名前の頭は、予定の行ともそろう
             self.assertEqual(page.eval_on_selector_all(box + " .task-check", shape), [[18, 18, line, True, "0px"]] * 2)
-            # 左の色の線は、色を選べる予定の行だけ。タスクの行には付けない（D-208）
+            # 左の色の線は、色を選べる予定の行だけ。タスクの行には付けない（D-211）
             bars = "els => els.map((e) => getComputedStyle(e, '::before').content !== 'none')"
             self.assertEqual(page.eval_on_selector_all(box + " .task-due", bars), [False, False])
             events = page.eval_on_selector_all(box + " .event-row", bars)
@@ -6023,7 +6023,7 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_visible("#event-sheet"))
 
     def test_long_memo_opens_in_place(self):
-        """長いメモ（D-205）：2行に入りきらない行だけ、押すと編集の画面ではなく、その場で全文が開く。直すのは開いた中の「編集 ›」から（D-206）。
+        """長いメモ（D-205）：2行に入りきらない行だけ、押すと編集の画面ではなく、その場で全文が開く。直すのは開いた中の「編集 ›」から（D-209）。
         入りきるメモの行は今までどおり押すと直す画面。月と1日の両方で同じ"""
         long = "渋谷で手芸屋\n・アーマーの素材選定\n・布の見本をもらう\n・帰りに駅で昼を食べる"
         events = [{**_ev(1, "2026-11-09", "さきおねー"), "memo": long}, {**_ev(2, "2026-11-09", "歯医者", "18:00", "18:30"), "memo": "保険証"},

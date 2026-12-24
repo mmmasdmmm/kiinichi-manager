@@ -452,7 +452,7 @@ const Tasks = (() => {
     say.react('task_done.default'); // 区切りのよい操作への短い反応（D-059）
     toast.show(r.text, r.undo);
   }
-  // 完了にする（保存・音・日報）。知らせの文と、取り消す処理を返す。保存できなければ null。予定の画面の四角からも使う（D-206）
+  // 完了にする（保存・音・日報）。知らせの文と、取り消す処理を返す。保存できなければ null。予定の画面の四角からも使う（D-209）
   function finish(id) {
     const at = Date.now();
     const subsBefore = ((load().find((x) => x.id === id) || {}).subtasks || []).map((x) => ({ ...x }));

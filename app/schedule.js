@@ -104,7 +104,7 @@ const Schedule = (() => {
     li.addEventListener('click', () => { if (!li.classList.contains('memo-row')) { openForm(ev.ref); return; } openMemo(li, !openMemos.has(ev.ref.id)); showRow(li); });
     li.addEventListener('keydown', (e) => { if (e.target === li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openForm(ev.ref); } });
   }
-  // 長いメモ（D-205）：2行に入りきらないメモの行は、押すと編集の画面ではなく、その場で全文を開く。直すのは開いた中の「編集 ›」から（D-206）。
+  // 長いメモ（D-205）：2行に入りきらないメモの行は、押すと編集の画面ではなく、その場で全文を開く。直すのは開いた中の「編集 ›」から（D-209）。
   // 入りきるかは画面に出してから測る（render のあと）。入りきるメモ・メモのない行は、今までどおり押すと直す画面
   const refs = new WeakMap();  // 行 → 予定
   const openMemos = new Set(); // メモを開いている予定の id（アプリを開き直すとたたむ）
@@ -203,14 +203,14 @@ const Schedule = (() => {
     li.className = 'schedule-row task-due';
     const time = document.createElement('span');
     time.className = 'schedule-time allday';
-    const tag = document.createElement('small'); // 時刻・「終日」の場所に「タスク」の札（D-207）。いつも同じ位置にあり、名前の長さで動かない
-    tag.className = `task-tag hue ${RingColors.of('task')}`; // 縁は、設定で選んだタスクの色。マスの札と同じ（D-208）
+    const tag = document.createElement('small'); // 時刻・「終日」の場所に「タスク」の札（D-210）。いつも同じ位置にあり、名前の長さで動かない
+    tag.className = `task-tag hue ${RingColors.of('task')}`; // 縁は、設定で選んだタスクの色。マスの札と同じ（D-211）
     tag.textContent = 'タスク';
     time.append(tag);
     const title = document.createElement('span');
     title.className = 'schedule-title';
     title.textContent = t.title;
-    // 右の四角で完了（D-206）。タスクの画面の四角と同じ動き：印が入るのを見せてから行を消し、「取り消す」を出す
+    // 右の四角で完了（D-209）。タスクの画面の四角と同じ動き：印が入るのを見せてから行を消し、「取り消す」を出す
     const check = Tasks.checkButton('task-done-btn', false, `「${t.title}」を完了にする`);
     check.addEventListener('click', () => {
       if (li.classList.contains('done')) return; // 印を見せている間の2度押し
