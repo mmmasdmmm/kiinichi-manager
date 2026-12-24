@@ -92,7 +92,7 @@
 | `--tabbar-h` |  | `56px` |
 | `--size-tab-icon` | 下のタブのアイコン（文字なし。D-078） | `28px` |
 | `--color-field` | 入力欄の地（CR-F01） | `rgba(244, 241, 232, 0.05)` |
-| `--color-dayoff` | 月の予定の休日のマスの地（CR-G13） | `rgba(97, 165, 173, 0.12)` |
+| `--color-dayoff` | 月の予定の休日のマスの地（CR-G13。輪の「空き」の地と同じ） | `rgba(244, 241, 232, 0.04)` |
 | `--z-tabbar` | タブバーの重なり順（CR-F06） | `20` |
 | `--size-ring` | タイマーの輪の直径（CR-G02） | `232px` |
 | `--ring-w` | 輪の線の太さ | `3px` |
@@ -121,6 +121,7 @@
 | `--bg-glow` |  | `radial-gradient(120% 55% at 50% -12%, var(--color-canopy-light), transparent 62%)` |
 | `--tex-grain` |  | `url("img/grain.svg")` |
 | `--size-grain` |  | `160px` |
+| `--cut-xs` | 月の予定の帯の角（CR-F04） | `4px` |
 | `--cut-s` |  | `6px` |
 | `--cut-m` |  | `10px` |
 | `--cut-l` |  | `14px` |

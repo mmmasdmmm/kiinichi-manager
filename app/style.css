@@ -40,7 +40,7 @@
 
   /* 余白・角丸 */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
-  --radius-xs: 4px; --radius-chip: 4.5px; --radius-s: 8px; --radius-m: 12px; --radius-l: 16px; --radius-pill: 999px;
+  --radius-xs: 4px; --radius-s: 8px; --radius-m: 12px; --radius-l: 16px; --radius-pill: 999px;
 
   /* 寸法 */
   --tap: 44px;
@@ -72,7 +72,9 @@
   --size-cal-cell: 80px;   /* 月表示の1マスの高さ（日付＋帯2つ＋「+n」） */
   --size-cal-tag: 17px;    /* 月表示の帯の高さ（1日の輪の札と同じ。D-203） */
   --size-cal-type: 66px;   /* 選んだ日の「平日」「休日」の幅 */
-  --hue-line-s: 3px;       /* 帯の左の、色を見分ける線の太さ */
+  --hue-line: 3px;         /* 予定の色の線の太さ（帯の左・選んだ日の一覧の左） */
+  --size-cal-tick: 5px;    /* 月のマスの境の短い目盛り（1日の輪の目盛りと同じ金の線。D-204） */
+  --size-cal-today: 16px;  /* 今日の数字の下の金の線 */
   --size-mini-emblem: 40px; /* 各画面の一言の面に添える紋章（D-059） */
   --size-sub-track: 64px;  /* ミニタスクの進み具合の帯の長さ（D-134） */
   --size-sub-track-h: 3px; /* 同じ帯の太さ */
@@ -85,7 +87,7 @@
   --ring-c2: #369375; --ring-c2-chip: #2c725a;
   --ring-c3: #75cca7; --ring-c3-chip: #2f7258;
   --ring-c4: #61a5ad; --ring-c4-chip: #396d72;
-  --ring-c5: #deba50; --ring-c5-chip: #7d6201;
+  --ring-c5: #deba50; --ring-c5-chip: #705823;
   --ring-c6: #96984b; --ring-c6-chip: #696a30;
   --ring-c7: #d98941; --ring-c7-chip: #945921;
   --ring-c8: #61afda; --ring-c8-chip: #326d8d;
@@ -97,7 +99,7 @@
   --ring-handle-shadow: #04140e;
   --ring-edge: #f4f1e8;
   --size-day-ring: 320px;
-  --color-dayoff: rgba(97, 165, 173, 0.12);   /* 月の予定の休日のマス（D-203）：入浴の青緑（c4）をごく薄く */
+  --color-dayoff: rgba(244, 241, 232, 0.04);  /* 月の予定の休日のマス（D-204）：輪の「空き」の地（--ring-gap-bg）と同じ */
   --ring-gap-bg: rgba(244, 241, 232, 0.04);   /* 空き時間（D-122）：ごく薄い地に、白い細い斜線 */
   --ring-gap-line: rgba(244, 241, 232, 0.28);
 
@@ -125,7 +127,7 @@
   --bg-glow: radial-gradient(120% 55% at 50% -12%, var(--color-canopy-light), transparent 62%);
   --tex-grain: url("img/grain.svg");
   --size-grain: 160px;
-  --cut-s: 6px; --cut-m: 10px; --cut-l: 14px; --cut-fix: 0.5px; /* 斜めに落とす角の量 */
+  --cut-xs: 4px; --cut-s: 6px; --cut-m: 10px; --cut-l: 14px; --cut-fix: 0.5px; /* 斜めに落とす角の量 */
   --fs-display: 3rem;      /* 48 時刻だけ大きく細く（ジャンプ率 約 2.8） */
   --fs-mark: 4.5rem;       /* 72 舞台の縦書き英字の上限 */
   --track-label: 0.18em;   /* 英字の小見出しの字間 */
@@ -646,7 +648,7 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 .routine-summary-sub { display: block; font-size: var(--fs-footnote); color: var(--color-text-tertiary); font-variant-numeric: tabular-nums; }
 .schedule-row.routine-open { padding-left: var(--space-5); }
 
-/* 月表示：7列のマス目（D-032・D-203）。今日は上に金の線、選んだ日は白い縁、休日は薄い青緑の面 */
+/* 月表示：7列のマス目（D-032・D-203）。今日は数字の下に金の線、選んだ日は白い縁、休日はごく薄い地 */
 .cal-head { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
 .cal-head h2 { flex: 1; margin: 0; text-align: center; font-size: var(--fs-title3); font-variant-numeric: tabular-nums; }
 .cal-nav {
@@ -658,42 +660,62 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
   text-align: center; font-size: var(--fs-caption); color: var(--color-text-secondary); box-shadow: inset 0 -1px 0 var(--color-gold-line);
 }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-/* 面と枠は ::before に描く（角を丸くし、週の線とは離す）。帯がとなりのマスの上まで伸びるので、はみ出しは切らない */
+/* 地は「1日」と同じひと続き（D-204）。区切りは週の金の細線と、輪の外側と同じ短い目盛り（マスの左上）。休日は輪の「空き」と同じごく薄い地を、すき間なく敷く。
+   帯がとなりのマスの上まで伸びるので、はみ出しは切らない */
 .cal-cell {
   position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 2px;
   width: auto; min-width: 0; min-height: var(--size-cal-cell); margin: 0; padding: var(--space-1) 1px; border: 0; border-radius: 0;
   background: transparent; color: var(--color-text); text-align: left; overflow: visible;
   box-shadow: inset 0 -1px 0 var(--color-gold-faint);
 }
-.cal-cell::before { content: ""; position: absolute; inset: 2px 1px; border-radius: var(--radius-s); pointer-events: none; }
-.cal-cell.off::before { background: var(--color-dayoff); } /* 休日（曜日・祝日・休みの期間・その日だけの区分） */
+.cal-cell:not(:nth-child(7n + 1)) { background: linear-gradient(var(--color-gold-line), var(--color-gold-line)) 0 0 / 1px var(--size-cal-tick) no-repeat; }
+.cal-cell.off { background-color: var(--color-dayoff); } /* 休日（曜日・祝日・休みの期間・その日だけの区分） */
 .cal-cell.out { color: var(--color-text-tertiary); }
-.cal-cell.today { box-shadow: inset 0 2px 0 var(--color-accent), inset 0 -1px 0 var(--color-gold-faint); }
-.cal-cell[aria-pressed="true"]::before { background: var(--color-surface-2); box-shadow: inset 0 0 0 1.5px var(--color-text); }
-.cal-date { position: relative; padding: 0 var(--space-1); font-size: var(--fs-footnote); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* 選んだ日：切り替え・ボタンの「選択中」と同じ、斜めの角の白い線（CR-F03）。線を ::before、中の面を ::after で描く（CR-S02） */
+.cal-cell[aria-pressed="true"]::before, .cal-cell[aria-pressed="true"]::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--color-text);
+  clip-path: polygon(var(--cut-s) 0, 100% 0, 100% calc(100% - var(--cut-s)), calc(100% - var(--cut-s)) 100%, 0 100%, 0 var(--cut-s));
+}
+.cal-cell[aria-pressed="true"]::after {
+  inset: 1px; background: var(--color-surface-2);
+  clip-path: polygon(calc(var(--cut-s) - var(--cut-fix)) 0, 100% 0, 100% calc(100% - var(--cut-s) + var(--cut-fix)), calc(100% - var(--cut-s) + var(--cut-fix)) 100%, 0 100%, 0 calc(var(--cut-s) - var(--cut-fix)));
+}
+.cal-date { position: relative; z-index: 1; padding: 0 var(--space-1); font-size: var(--fs-footnote); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* 今日：数字の下の短い金の線（下のタブの「今いる所」と同じ印）。選んでいるかどうかとは別の印にする */
+.cal-cell.today .cal-date::after { content: ""; position: absolute; left: var(--space-1); bottom: 0; width: var(--size-cal-today); height: 2px; background: var(--color-accent); }
 /* その日だけの区分（D-190）：日付の右に小さく「出」「休」 */
 .cal-daytype { margin-left: 2px; font-size: var(--fs-caption); line-height: 1; font-weight: 600; color: var(--color-text-secondary); }
-/* 予定の帯（CR-F04。D-203）：1日の輪の札と同じ角・札の色・白い文字。左の細い線は輪の色（札の色だけでは近い色の見分け）。
+/* 予定の帯（CR-F04。D-203・D-204）：1日の輪の札と同じ高さ・色・白い文字。左の線は輪の色（札の色だけでは近い色の見分け）。
+   角は、始まりの左上と終わりの右下を斜めに落とす（CR-S01）。週をまたぐ側は落とさない（続いている印）。
    --n は続く日数。押すのはマスなので、帯は押す相手にしない（続く日の上でも、その日のマスが押せる） */
 .cal-tag, .cal-gap { min-height: var(--size-cal-tag); }
 .cal-tag {
+  --cut-start: var(--cut-xs); --cut-end: var(--cut-xs);
   position: relative; z-index: 1; pointer-events: none; display: block; width: calc(var(--n, 1) * (100% + 2px) - 2px - var(--space-1)); margin-left: 2px; padding-left: calc(var(--space-2) - 1px);
-  border-radius: var(--radius-chip); background: var(--chip); color: var(--color-text);
+  background: linear-gradient(var(--hue), var(--hue)) 0 0 / var(--hue-line) 100% no-repeat, var(--chip); color: var(--color-text);
+  clip-path: polygon(var(--cut-start) 0, 100% 0, 100% calc(100% - var(--cut-end)), calc(100% - var(--cut-end)) 100%, 0 100%, 0 var(--cut-start));
   font-size: var(--fs-caption); font-weight: 600; line-height: var(--size-cal-tag); white-space: nowrap; overflow: hidden;
 }
-.cal-tag::before { content: ""; position: absolute; left: 2px; top: var(--space-1); bottom: var(--space-1); width: var(--hue-line-s); border-radius: 2px; background: var(--hue); }
-.cal-tag.task { padding-left: var(--space-1); background: none; box-shadow: inset 0 0 0 1px var(--hue); font-weight: 500; } /* タスクは縁だけ＋「□」 */
-.cal-tag.task::before { content: none; }
-.cal-tag.before { border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.cal-tag.after { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.cal-more { position: relative; padding: 0 var(--space-1); font-size: var(--fs-caption); color: var(--color-text-secondary); }
+.cal-tag.before { --cut-start: 0%; }
+.cal-tag.after { --cut-end: 0%; }
+/* タスクは塗らずに縁＋「□」。斜めの縁の描き方はボタンと同じ（CR-S02） */
+.cal-tag.task { padding-left: var(--space-1); background: var(--hue); font-weight: 500; }
+.cal-tag.task::before {
+  content: ""; position: absolute; inset: 1px; z-index: -1; background: var(--color-surface-1);
+  clip-path: polygon(calc(var(--cut-xs) - var(--cut-fix)) 0, 100% 0, 100% calc(100% - var(--cut-xs) + var(--cut-fix)), calc(100% - var(--cut-xs) + var(--cut-fix)) 100%, 0 100%, 0 calc(var(--cut-xs) - var(--cut-fix)));
+}
+.cal-more { position: relative; z-index: 1; padding: 0 var(--space-1); font-size: var(--fs-caption); color: var(--color-text-secondary); }
 /* 予定の色（D-203）。--hue は輪の色、--chip は札の色（白い文字と 5:1 以上） */
 .hue.c1 { --hue: var(--ring-c1); --chip: var(--ring-c1-chip); } .hue.c2 { --hue: var(--ring-c2); --chip: var(--ring-c2-chip); }
 .hue.c3 { --hue: var(--ring-c3); --chip: var(--ring-c3-chip); } .hue.c4 { --hue: var(--ring-c4); --chip: var(--ring-c4-chip); }
 .hue.c5 { --hue: var(--ring-c5); --chip: var(--ring-c5-chip); } .hue.c6 { --hue: var(--ring-c6); --chip: var(--ring-c6-chip); }
 .hue.c7 { --hue: var(--ring-c7); --chip: var(--ring-c7-chip); } .hue.c8 { --hue: var(--ring-c8); --chip: var(--ring-c8-chip); }
-/* 選んだ日（D-203）：角を丸めた面に、日付と区分・その日の予定 */
-.cal-day { margin-top: var(--space-4); padding: var(--space-2) var(--space-3); border-radius: var(--radius-m); background: var(--color-card); box-shadow: inset 0 0 0 1px var(--color-gold-faint); }
+/* 選んだ日（D-203・D-204）：一言の面と同じ「上辺に金の細線、角を斜めに落とした半透明の面」。中は「1日」の一覧と同じ細線の行 */
+.cal-day {
+  margin-top: var(--space-4); padding: var(--space-2) var(--space-3);
+  background: linear-gradient(var(--color-gold-line), var(--color-gold-line)) top left / 100% 1px no-repeat, var(--color-card);
+  clip-path: polygon(var(--cut-m) 0, 100% 0, 100% calc(100% - var(--cut-m)), calc(100% - var(--cut-m)) 100%, 0 100%, 0 var(--cut-m));
+}
 .cal-day-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .cal-day-head h2 { margin: 0; font-size: var(--fs-body); font-weight: 700; white-space: nowrap; }
 #cal-daytype { flex: none; margin: 0; }
@@ -702,7 +724,7 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 .cal-day .schedule-row { position: relative; padding-left: var(--space-3); }
 .cal-day .schedule-row.next { box-shadow: inset 0 -1px 0 var(--color-gold-faint); } /* 左は予定の色の線だけ（次の予定は「次 ・ あと◯」で分かる） */
 .cal-day .schedule-row:last-child { box-shadow: none; }
-.cal-day .schedule-row.hue::before { content: ""; position: absolute; left: 0; top: var(--space-3); bottom: var(--space-3); width: var(--space-1); border-radius: 2px; background: var(--hue); }
+.cal-day .schedule-row.hue::before { content: ""; position: absolute; left: 0; top: var(--space-3); bottom: var(--space-3); width: var(--hue-line); background: var(--hue); }
 
 
 /* ========== 機能画面の決まり（R4。docs/visual_rules.md の CR-F・CR-G） ========== */
@@ -1265,8 +1287,8 @@ input:is([type="date"], [type="time"]):is(:focus, :focus-visible) { box-shadow: 
 .day-legend i { display: inline-block; width: var(--size-mood-s); height: var(--size-mood-s); margin-right: var(--space-1); vertical-align: -1px; background: var(--sw); }
 /* 色の見本のボタン（D-111）：押せる大きさの四角に色。選んでいるものは白い縁 */
 .swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.swatch-btn { width: var(--tap); min-height: var(--tap); margin: 0; padding: var(--space-2); border: 0; border-radius: var(--radius-s); background: transparent; } /* 見本の角は、月の予定の札とそろえて丸く（CR-S03 の例外。D-203） */
-.swatch-btn .swatch { display: block; border-radius: var(--radius-chip); width: 100%; height: 100%; min-height: calc(var(--tap) - var(--space-2) * 2); background: var(--sw); }
+.swatch-btn { width: var(--tap); min-height: var(--tap); margin: 0; padding: var(--space-2); border: 0; border-radius: 0; background: transparent; }
+.swatch-btn .swatch { display: block; width: 100%; height: 100%; min-height: calc(var(--tap) - var(--space-2) * 2); background: var(--sw); }
 .swatch-btn[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--color-text); }
 /* 予定の色（D-203）：8色を1行に。両端を余白の分だけ外へ出し、見本の左右の端をほかの欄とそろえる（1つ 44px 以上） */
 .swatches-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0; margin: 0 calc(var(--space-2) * -1); }

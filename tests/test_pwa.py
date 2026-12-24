@@ -3355,15 +3355,30 @@ class PwaTest(unittest.TestCase):
             self.assertEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
             tops = page.eval_on_selector_all("#cal-grid .cal-cell", "els => els.map((e) => e.children[1].getBoundingClientRect().top - e.getBoundingClientRect().top)")
             self.assertEqual(len(set(tops)), 1)  # 1段目の高さは、どの日もそろう
-        # 帯は1日の輪の札と同じ角・札の色（白い文字）。続く日の上の帯を押しても、その日が選ばれる
+        # 帯は1日の輪の札と同じ高さ・札の色（白い文字）。続く日の上の帯を押しても、その日が選ばれる
         style = page.eval_on_selector("#cal-grid .cal-tag.c2", "e => { const s = getComputedStyle(e); return [s.borderTopLeftRadius, s.height, s.backgroundColor, s.color]; }")
-        self.assertEqual(style, ["4.5px", "17px", "rgb(44, 114, 90)", "rgb(244, 241, 232)"])
+        self.assertEqual(style, ["0px", "17px", "rgb(44, 114, 90)", "rgb(244, 241, 232)"])
         r = page.eval_on_selector("#cal-grid .cal-tag.c5", "e => { e.scrollIntoView({ block: 'center' }); const b = [...document.querySelectorAll('#cal-grid .cal-tag')].find((t) => t.textContent === 'CW').getBoundingClientRect(); return [b.right - 10, b.top + 8]; }")
         page.mouse.click(*r)
         self.assertEqual(page.text_content("#cal-day-title"), "11月13日(金)")
         # 続く終日の予定の行には期間を添える
         page.click("#cal-grid .cal-cell[data-date='2026-11-21']")
         self.assertEqual(page.text_content("#cal-day-list .event-sub"), "11/20(金)〜11/23(月)")
+
+    def test_month_shapes(self):
+        """月の形（D-204）：角丸は使わない。帯は始まりの左上と終わりの右下だけ斜めに落とし、週をまたぐ側は落とさない。
+        選んだ日は斜めの角の白い線、今日は数字の下の金の線で、同じ日でも両方が見える"""
+        page = self.schedule_page(mode="month", events=[_ev(1, "2026-11-20", "旅行", end_date="2026-11-23"), _ev(2, "2026-11-25", "CW")])
+        page.click("#cal-grid .cal-cell.today")
+        rounded = page.evaluate("""() => [...document.querySelectorAll('#cal-grid, #cal-grid *, .cal-day')].flatMap((e) => [null, '::before', '::after']
+          .map((p) => getComputedStyle(e, p).borderTopLeftRadius)).filter((r) => r !== '0px')""")
+        self.assertEqual(rounded, [])
+        cuts = page.eval_on_selector_all("#cal-grid .cal-tag", "els => els.map((e) => { const s = getComputedStyle(e); return [s.getPropertyValue('--cut-start').trim(), s.getPropertyValue('--cut-end').trim()]; })")
+        self.assertEqual(cuts, [["4px", "0%"], ["0%", "4px"], ["4px", "4px"]])
+        marks = page.evaluate("""() => { const c = document.querySelector('#cal-grid .cal-cell.today'), s = getComputedStyle(c, '::before'), d = getComputedStyle(c.querySelector('.cal-date'), '::after');
+          return [c.getAttribute('aria-pressed'), s.clipPath.startsWith('polygon'), s.backgroundColor, d.backgroundColor, d.height]; }""")
+        self.assertEqual(marks, ["true", True, "rgb(244, 241, 232)", "rgb(232, 196, 92)", "2px"])
+        self.assertTrue(page.eval_on_selector(".cal-day", "e => getComputedStyle(e).clipPath").startswith("polygon"))
 
     def test_month_day_panel_and_dayoff(self):
         """選んだ日の面（D-203）：日付と「平日・休日」が1行に並び、すぐ下に予定。1日の帯や「この日に予定を足す」は置かない（足すのは上の＋）。休日のマスは薄い面"""
