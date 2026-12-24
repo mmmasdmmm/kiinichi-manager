@@ -660,6 +660,7 @@ const Season = (() => {
     setTimeout(() => window.dispatchEvent(new CustomEvent('routinebreakopen', { detail: { start: d.start, end: d.end } })), 0);
   });
   $('season-none').addEventListener('click', () => answer({ answer: 'none' }, 'season_ask.none'));
-  $('season-later').addEventListener('click', () => answer({ answer: 'later' }, 'season_ask.later'));
+  // 1回目に聞いたときは「もう一度だけ聞く」と返し、2回目に聞いたとき（again）はもう聞かないので別の文にする（D-214）
+  $('season-later').addEventListener('click', () => answer({ answer: 'later' }, asked && asked.again ? 'season_ask.later_last' : 'season_ask.later'));
   return { due, offer };
 })();

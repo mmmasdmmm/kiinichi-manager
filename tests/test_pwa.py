@@ -4713,6 +4713,18 @@ class PwaTest(unittest.TestCase):
         state = page.evaluate("localStorage.getItem('db.season')")
         page = self.season_page(12, 22, f"localStorage.setItem('db.season', {json.dumps(state)});")
         self.assertIn(page.text_content("#bubble-text"), [x.replace("{season}", "年末") for x in self.real_lines("season_ask", "again")])
+        # 2回目に聞いたときも「まだ決まっていない」：もう聞かないので、別の文（later_last。D-214）
+        page.click("#season-later")
+        self.assertIn(page.text_content("#bubble-text"), self.real_lines("season_ask", "later_last"))
+        self.assertTrue(page.is_hidden("#bubble-season"))
+        self.assertIsNone(page.evaluate("Season.due(new Date(2026, 11, 28, 10))"))
+        # 1回目に答えず閉じていて、2回目で初めて押したときも、もう聞かないので later_last
+        asked = json.dumps(json.dumps({"yearend-2026": {"answer": "asked", "at": "2026-12-15"}}))
+        page = self.season_page(12, 22, f"localStorage.setItem('db.season', {asked});")
+        self.assertIn(page.text_content("#bubble-text"), [x.replace("{season}", "年末") for x in self.real_lines("season_ask", "again")])
+        page.click("#season-later")
+        self.assertIn(page.text_content("#bubble-text"), self.real_lines("season_ask", "later_last"))
+        page = self.season_page(12, 22, f"localStorage.setItem('db.season', {json.dumps(state)});")
         page.click("#season-pick")
         page.wait_for_selector("#routine-break-form:not([hidden])")
         self.assertEqual((page.input_value("#routine-break-start"), page.input_value("#routine-break-end")), ("2026-12-29", "2027-01-03"))
