@@ -204,9 +204,27 @@ const Scenes = (() => {
     s.first = todayKey(now);
     return used ? null : 'first_launch.default';
   }
+  // 「昨日の「◯◯」」と読む予定の名前（D-214）：前の日の時刻のある予定のうち、いちばん長いもの（同じ長さなら早く始まるほう）。
+  // 7日たつまでに読んだ名前は飛ばして次に長いもの。まだ終わっていない予定（日をまたぐもの）は読まない。なければ null（出さない）
+  const READ_AGAIN_DAYS = 7; // ちょうど7日後は読む（毎週の予定は毎週読む。利用者の答え 2026-12-24）
+  const daysSince = (key, now) => Math.round((parseDay(todayKey(now)) - parseDay(key)) / 86400000);
+  const readTitles = (s) => (s.eventRead && typeof s.eventRead === 'object' && !Array.isArray(s.eventRead) ? s.eventRead : {});
+  function eventToRead(s, now) {
+    const read = readTitles(s);
+    const len = (e) => e.ref.end - e.ref.start;
+    const list = Calendar.eventsOn(parseDay(yesterdayKey(now))).filter((e) => !e.allDay && e.ref.end <= now.getTime())
+      .sort((a, b) => len(b) - len(a) || a.ref.start - b.ref.start);
+    const hit = list.find((e) => !(Object.hasOwn(read, e.title) && daysSince(read[e.title], now) < READ_AGAIN_DAYS));
+    return hit ? hit.title : null;
+  }
+  // 読んだ名前と日を残す（db.scenes の eventRead。この端末だけ）。7日たったものは消す
+  function rememberTitle(s, title, now) {
+    const keep = Object.entries(readTitles(s)).filter(([, day]) => daysSince(day, now) < READ_AGAIN_DAYS);
+    s.eventRead = { ...Object.fromEntries(keep), [title]: todayKey(now) };
+  }
   // 前日の引き継ぎ（D-083 ④・D-162。2026-12-14 の依頼 7・Q11 A）と疲れた日。それぞれ1日1回。前日の分だけ見る。
   // 前日の引き継ぎ（after_◯◯）は、同じ場面を2日続けて出さない。自由に書いた文は中身を読まない（「楽しみ」の言葉があるかだけ）
-  function careKeys(now) {
+  function careKeys(s, now) {
     const keys = [];
     const y = yesterdayKey(now);
     const yr = Report.load()[y] || null;
@@ -219,7 +237,8 @@ const Scenes = (() => {
     if (yr && String(yr.concern || '').trim()) keys.push({ key: 'home.after_concern' });
     const looking = yr && [yr.log, yr.concern, yr.memo].some((t) => String(t || '').includes('楽しみ'));
     if (looking && Calendar.eventsOn(logicalDay(now)).length) keys.push({ key: 'home.after_looking_forward' });
-    if (Calendar.eventsOn(parseDay(y)).some((e) => !e.allDay)) keys.push({ key: 'home.after_event' });
+    const title = eventToRead(s, now);
+    if (title) keys.push({ key: 'home.after_event', vars: { title }, title });
     if (todayMood(now) === 'tired') keys.push({ key: 'home.tired_today' });
     return keys;
   }
@@ -329,9 +348,9 @@ const Scenes = (() => {
       if (memo(s, now)) return true; // 明日へのメモ（重さ1。D-161）
       if (typeof BreakCall !== 'undefined' && BreakCall.offer(now, s.shown)) return true; // 休憩の声掛け（D-194。前回使ってから3時間）
       if (first && showLine(first, { weight: W.carry })) return true;
-      for (const { key, vars } of careKeys(now)) {
+      for (const { key, vars, title } of careKeys(s, now)) {
         if (shownToday(s, key, now) || (key.startsWith('home.after_') && s.shown[key] === yesterdayKey(now))) continue; // 2日続けて出さない
-        if (showLine(key, { vars, weight: W.carry })) { mark(s, key, now); return true; }
+        if (showLine(key, { vars, weight: W.carry })) { mark(s, key, now); if (title) rememberTitle(s, title, now); return true; }
       }
       const pattern = typeof Stats !== 'undefined' ? Stats.patternLine(now) : null; // 記録のくせ（D-060 ⑩）
       if (pattern && showLine(pattern, { weight: W.carry })) { Stats.markShown(pattern, now); return true; }

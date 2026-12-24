@@ -667,7 +667,7 @@ class PwaTest(unittest.TestCase):
         "hold": ["head:頭の長押し"],
         "first_launch": ["default:初回"],
         "home": ["tasks_some:{done}つ片づいた。残り{left}", "tasks_all:全部片づいた", "tired_today:疲れた日", "after_tired:疲れた翌日", "after_late:遅寝の翌日",
-                 "after_report:把握した", "after_tasks_left:昨日のタスク{n}件", "after_concern:気にしていたこと", "after_looking_forward:楽しみの予定", "after_event:昨日の予定"],
+                 "after_report:把握した", "after_tasks_left:昨日のタスク{n}件", "after_concern:気にしていたこと", "after_looking_forward:楽しみの予定", "after_event:昨日の「{title}」"],
         "rare": ["open:レア", "day7:7日目", "day30:30日目", "day100:100日目"],
     }
 
@@ -980,7 +980,7 @@ class PwaTest(unittest.TestCase):
             page.wait_for_function("dialogue !== null")
             page.wait_for_timeout(150)
             opens.append(self.bubble(page))
-        self.assertEqual(opens[:4], ["昨日のタスク1件", "気にしていたこと", "楽しみの予定", "昨日の予定"])
+        self.assertEqual(opens[:4], ["昨日のタスク1件", "気にしていたこと", "楽しみの予定", "昨日の「歯医者」"])
         self.assertNotIn(opens[4], opens[:4])
         self.assertNotIn("締め切り", "".join(opens))  # 中身は読み上げない
         # 次の日：同じ場面は2日続けて出さない（前の日に出したものは飛ばす）
@@ -991,6 +991,36 @@ class PwaTest(unittest.TestCase):
                  % (json.dumps(json.dumps(reports2)), json.dumps(json.dumps({"first": "2026-11-01", "since": "2026-11-01", "shown": shown}))))
         page = self.scene_page(8, 0, init=init2, day=10)
         self.assertNotEqual(self.bubble(page), "気にしていたこと")
+
+    def test_scene_reads_longest_event_of_yesterday(self):
+        """昨日の予定の名前を読む（D-214）：時刻のある予定のうち、いちばん長いもの1つ。同じ長さなら早く始まるほう。
+        7日たつまでに読んだ名前は飛ばして次に長いもの（ちょうど7日後は読む）。全部飛ばす日は出さない。2日続けては出さない"""
+        ev = lambda title, start, end, date="2026-11-08": {"id": title + start, "title": title, "allDay": False, "date": date, "start": start, "end": end}
+        allday = {"id": "trip", "title": "旅行", "allDay": True, "date": "2026-11-07", "endDate": "2026-11-08", "start": None, "end": None}
+        def opened(events, read=None, shown=None):
+            scenes = {"first": "2026-10-01", "since": "2026-10-01", "shown": shown or {}}
+            if read: scenes["eventRead"] = read
+            init = "".join("if (!localStorage.getItem('%s')) localStorage.setItem('%s', %s);" % (k, k, json.dumps(json.dumps(v))) for k, v in (("db.events", events), ("db.scenes", scenes)))
+            page = self.scene_page(8, 0, init="Math.random = () => 0.9;" + init)
+            return page, self.bubble(page), json.loads(page.evaluate("localStorage.getItem('db.scenes')")).get("eventRead")
+        three = [allday, ev("朝会", "09:00", "09:15"), ev("研修", "13:00", "17:00"), ev("歯医者", "18:00", "19:00")]
+        page, line, read = opened(three)
+        self.assertEqual([line, read], ["昨日の「研修」", {"研修": "2026-11-09"}])  # 終日の旅行は読まない
+        page.reload()
+        page.wait_for_function("dialogue !== null")
+        page.wait_for_timeout(150)
+        self.assertNotIn("昨日の「", self.bubble(page))  # 1日1回
+        self.assertEqual(opened([ev("午後の会議", "15:00", "16:00"), ev("午前の会議", "10:00", "11:00")])[1], "昨日の「午前の会議」")  # 同じ長さ
+        self.assertEqual(opened(three, {"研修": "2026-11-03"})[1:], ("昨日の「歯医者」", {"研修": "2026-11-03", "歯医者": "2026-11-09"}))  # 6日前に読んだ → 次に長いもの
+        self.assertEqual(opened(three, {"研修": "2026-11-02"})[1:], ("昨日の「研修」", {"研修": "2026-11-09"}))  # ちょうど7日後は読む
+        page, line, read = opened(three, {"研修": "2026-11-05", "歯医者": "2026-11-05", "朝会": "2026-11-06"})
+        self.assertNotIn("昨日の「", line)  # 全部飛ばす日は出さない
+        self.assertNotIn("昨日の「", opened(three, None, {"home.after_event": "2026-11-08"})[1])  # 2日続けて出さない
+        self.assertEqual(opened([ev("夜行バス", "22:00", "09:00"), ev("夕食会", "18:00", "20:00")])[1], "昨日の「夕食会」")  # まだ終わっていないものは読まない
+        self.assertNotIn("昨日の「", opened([allday])[1])
+        # 本物のセリフ：どの話し方の文にも {title} があり、名前が入る
+        for line in self.real_lines("home", "after_event"):
+            self.assertIn("「{title}」", line)
 
     def test_idle_line_once_per_stay(self):
         """放置セリフ（D-162・Q10 A）：ホームで60秒触らなければ1回だけ。触ると数え直す。ほかの画面に移って戻ったら新しい滞在。
