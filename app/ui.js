@@ -146,7 +146,7 @@ const SOUND_RULES = [
   // 「詳しく」・前の日報などのたたむ所
   ['summary', (el) => (el.parentElement && el.parentElement.open ? 'close' : 'open')],
   ['#routine-open, .routine-summary-btn, .prio-tag, .summary-day-btn, .sub-done-btn', toggleSound('aria-expanded')],
-  // 予定の長いメモ：行のどこを押しても開く・たたむ（D-205）。開いた中を押しても鳴らさない（「直す」は開く画面の音）
+  // 予定の長いメモ：行のどこを押しても開く・たたむ（D-205）。開いた中を押しても鳴らさない（「編集 ›」は開く画面の音）
   ['.memo-full', () => null],
   ['.memo-row', (el) => toggleSound('aria-expanded')(el.querySelector('.memo-toggle'))],
   ['#records-sheet-edit', toggleSound('aria-pressed')],
