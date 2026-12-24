@@ -106,6 +106,7 @@
 - **フォームが下のタブバーに隠れる**ことがある。タスク画面では `scroll-margin-bottom` と `scrollIntoView` で直した（`app/tasks.js`）。R6 でタスクのフォームは一覧の上に移した（`block: 'nearest'`）
 - **画面写真のレビュー**：リポジトリの外に撮影用の小さなスクリプトを置き、`page.clock.install` で時刻を固定、`add_init_script` で `db.*` にデータを入れ、`--safe-top`／`--safe-bottom` を上書きして 393×852（59/34）と 375×667（20/0）で撮る。スクロール中（`window.scrollTo`）も撮ると、ステータスバーの下の透けなどが分かる（R6）
 - **テストを並べて走らせると**、重い画面テストが時間の都合でまれに落ちることがある（R6 で 1 回。順に走らせ直すと通った）。コミットごとに確かめるときは1つずつ順に走らせる
+- **テストで送信サーバーを偽物にするとき**：画面を開く前に差し替える（`clock_page` の `routes=`、または `goto` より前の `ctx.route`）。開いたあとに差し替えると、Service Worker が動き出す瞬間の通信が素通りして本物の送信サーバーに届き、数十回に1回だけ落ちる（2026-12-24。`test_stats_counts_missed_skipped_unused_and_notified`）
 - **CSP（D-076 ③）**：`index.html` に CSP があるので、テストで見た目を足すときは style タグ（`add_style_tag`）ではなく CSSOM（`style.setProperty`・`insertRule`）を使う。テストの配り方（`tests/test_pwa.py` の `QuietHandler`）は Playwright の待ち合わせのため eval だけ許す。公開と同じ CSP で確かめたいときは `/strict/` の下を開く。通信先を足すとき（新しい外部サービス）は CSP の `connect-src` にも足す。画面の route は Service Worker の取得を素通りすることがあるので、差し替えは `ctx.route` を使う
 - **画面テストの長押し**：`page.clock` を入れているので、長押し（0.45秒）は `mouse.down()` → `page.clock.run_for(500)` → `mouse.up()` で再現する（`test_ring_drag_resize_move_overlap_and_save`）
 - **ドラッグ直後の押す操作**：Chrome は押す操作を `setTimeout(0)` より先に届けることがあり、「ドラッグのあとの押した扱いを無視する」印が残って次の押す操作が捨てられた（GitHub Actions でだけ落ちた。phase3-v39）。印は次の pointerdown で消す

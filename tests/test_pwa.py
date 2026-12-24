@@ -7041,7 +7041,10 @@ class PwaTest(unittest.TestCase):
                   "sleep:2026-11-09": {"at": int(datetime(2026, 11, 9, 23, 30).timestamp() * 1000), "body": "y"}}
         init = ("localStorage.setItem('db.records', %s); localStorage.setItem('db.notify', %s);"
                 % (json.dumps(json.dumps(rec)), json.dumps(json.dumps(notify))))
-        page = self.clock_page(13, 0, init_script=init)
+        # 送信サーバーは、画面を開く前に偽物にする。開いたあとに差し替えると、Service Worker が動き出す瞬間の通信が素通りして、本物に向かって失敗する
+        worker = lambda r: (r.fulfill(status=204, headers=self.CORS) if r.request.method == "OPTIONS"
+                            else r.fulfill(status=200, content_type="application/json", headers=self.CORS, body='{"ok":true,"subscribed":true}'))
+        page = self.clock_page(13, 0, init_script=init, routes={self.WORKER + "/**": worker})
         st = json.loads(page.evaluate("localStorage.getItem('db.stats')"))
         self.assertEqual(st["closedThrough"], "2026-11-08")
         d6 = st["days"]["2026-11-06"]
@@ -7054,8 +7057,6 @@ class PwaTest(unittest.TestCase):
         self.assertNotIn("break", st["days"]["2026-11-08"]["missed"])  # 休憩は数えない
         # 声掛けの数：取り消されないまま時刻を過ぎた分（すり合わせのときに数える）
         page.evaluate("localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123' }));")
-        # 画面の route は Service Worker が動き出すと素通りすることがあるので、ブラウザ全体（context）で受ける
-        page.context.route(self.WORKER + "/**", lambda r: r.fulfill(status=200, content_type="application/json", headers=self.CORS, body='{"ok":true,"subscribed":true}') if r.request.method != "OPTIONS" else r.fulfill(status=204, headers=self.CORS))
         page.evaluate("Voice.sync()")
         page.wait_for_function("JSON.parse(localStorage.getItem('db.stats')).days['2026-11-09']", timeout=3_000)
         st = json.loads(page.evaluate("localStorage.getItem('db.stats')"))
