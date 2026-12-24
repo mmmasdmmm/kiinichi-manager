@@ -100,9 +100,67 @@ const Schedule = (() => {
     go.setAttribute('aria-hidden', 'true');
     go.textContent = '›';
     li.append(go);
-    const open = () => openForm(ev.ref);
-    li.addEventListener('click', open);
-    li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    refs.set(li, ev.ref);
+    li.addEventListener('click', () => { if (!li.classList.contains('memo-row')) { openForm(ev.ref); return; } openMemo(li, !openMemos.has(ev.ref.id)); showRow(li); });
+    li.addEventListener('keydown', (e) => { if (e.target === li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openForm(ev.ref); } });
+  }
+  // 長いメモ（D-205）：2行に入りきらないメモの行は、押すと編集の画面ではなく、その場で全文を開く。直すのは開いた中の「直す」から。
+  // 入りきるかは画面に出してから測る（render のあと）。入りきるメモ・メモのない行は、今までどおり押すと直す画面
+  const refs = new WeakMap();  // 行 → 予定
+  const openMemos = new Set(); // メモを開いている予定の id（アプリを開き直すとたたむ）
+  function foldMemos() {
+    for (const memo of document.querySelectorAll('#view-schedule .event-row:not(.memo-row) .event-memo')) {
+      const short = memo.getBoundingClientRect().height;
+      memo.classList.add('whole');
+      const cut = memo.getBoundingClientRect().height > short + 1;
+      memo.classList.remove('whole');
+      if (cut) memoRow(memo.closest('.event-row'), memo.textContent);
+    }
+  }
+  function memoRow(li, text) {
+    const ref = refs.get(li);
+    li.classList.add('memo-row');
+    for (const a of ['role', 'tabindex', 'aria-label']) li.removeAttribute(a); // 押す相手は中のボタン2つ（行のどこを押しても開くのは同じ）
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'memo-toggle';
+    const side = document.createElement('span'); // 「次 ・ あと◯」があれば、その下に置く（名前の幅を狭めない）
+    side.className = 'memo-side';
+    const rest = li.querySelector('.schedule-rest');
+    if (rest) side.append(rest);
+    side.append(toggle);
+    li.querySelector('.row-go').replaceWith(side);
+    const full = document.createElement('div');
+    full.className = 'memo-full';
+    const p = document.createElement('p');
+    p.textContent = text;
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'cut-btn chip quiet';
+    edit.textContent = '直す';
+    edit.setAttribute('aria-label', `${ref.title}を直す`);
+    edit.addEventListener('click', () => openForm(ref));
+    full.append(p, edit);
+    full.addEventListener('click', (e) => e.stopPropagation()); // 読んでいる所を押しても閉じない
+    li.append(full);
+    openMemo(li, openMemos.has(ref.id));
+  }
+  function openMemo(li, open) {
+    const ref = refs.get(li);
+    if (open) openMemos.add(ref.id); else openMemos.delete(ref.id);
+    li.classList.toggle('open', open);
+    li.querySelector('.memo-full').hidden = !open;
+    const toggle = li.querySelector('.memo-toggle');
+    toggle.textContent = open ? '閉じる ▴' : '開く ▾';
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.setAttribute('aria-label', `${ref.title}のメモを${open ? '閉じる' : '開く'}`);
+  }
+  // 開いた行が下のタブに隠れるときは、隠れる分だけページを送る（行の頭が上に消えない所まで）。scrollIntoView を使わないのは routine.js と同じ理由
+  function showRow(li) {
+    const r = li.getBoundingClientRect();
+    const hidden = r.bottom + 16 - document.querySelector('.tabbar').getBoundingClientRect().top;
+    const room = r.top - parseFloat(getComputedStyle(document.body).paddingTop);
+    if (hidden > 0 && room > 0) window.scrollTo(0, window.scrollY + Math.min(hidden, room));
   }
   // 生活の時刻の行は、押すとその日だけ変えられる（D-060 ⑭）。右の「›」は押せることを示す印（行のどこを押してもよい。予定の行とそろえた。D-169）
   function routineRow(li, ev) {
@@ -849,6 +907,7 @@ const Schedule = (() => {
     $('schedule-mode-month').setAttribute('aria-pressed', String(mode === 'month'));
     say(sayKey(now));
     if (mode === 'day') renderDay(now); else renderMonth(now);
+    foldMemos();
   }
   function setMode(next) {
     mode = next;

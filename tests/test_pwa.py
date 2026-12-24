@@ -5954,6 +5954,54 @@ class PwaTest(unittest.TestCase):
         page.keyboard.press("Enter")  # キーボードでも開く
         self.assertTrue(page.is_visible("#event-sheet"))
 
+    def test_long_memo_opens_in_place(self):
+        """長いメモ（D-205）：2行に入りきらない行だけ、押すと編集の画面ではなく、その場で全文が開く。直すのは開いた中の「直す」から。
+        入りきるメモの行は今までどおり押すと直す画面。月と1日の両方で同じ"""
+        long = "渋谷で手芸屋\n・アーマーの素材選定\n・布の見本をもらう\n・帰りに駅で昼を食べる"
+        events = [{**_ev(1, "2026-11-09", "さきおねー"), "memo": long}, {**_ev(2, "2026-11-09", "歯医者", "18:00", "18:30"), "memo": "保険証"},
+                  {**_ev(3, "2026-11-09", "打ち合わせ", "12:00", "13:00"), "memo": long}]
+        for size in ((393, 852), (375, 667)):
+            for mode, box in (("month", "#cal-day-list"), ("day", "#schedule-days")):
+                page = self.schedule_page(mode=mode, events=events, size=size)
+                rows = page.locator(box + " .event-row")
+                state = lambda i: rows.nth(i).evaluate("""(e) => { const f = e.querySelector('.memo-full'), t = e.querySelector('.memo-toggle');
+                  return [e.classList.contains('memo-row'), f ? !f.hidden : null, t ? t.textContent : e.querySelector('.row-go').textContent, t ? t.getAttribute('aria-expanded') : null]; }""")
+                self.assertEqual([state(i) for i in range(3)], [[True, False, "開く ▾", "false"], [True, False, "開く ▾", "false"], [False, None, "›", None]])
+                rows.nth(0).locator(".schedule-title").click()  # 行のどこを押しても開く
+                self.assertEqual(state(0), [True, True, "閉じる ▴", "true"])
+                self.assertFalse(page.is_visible("#event-sheet"))
+                self.assertEqual(rows.nth(0).locator(".memo-full p").inner_text(), long)
+                self.assertFalse(rows.nth(0).locator(".event-memo").is_visible())  # 同じ文を2回出さない
+                rows.nth(1).locator(".memo-toggle").press("Enter")  # キーボードでも開く。「次 ・ あと◯」の行も名前が残る
+                self.assertEqual(state(1)[1], True)
+                self.assertGreaterEqual(rows.nth(1).locator(".schedule-title").bounding_box()["width"], 80)
+                over = rows.nth(1).evaluate("(e) => e.getBoundingClientRect().bottom - document.querySelector('.tabbar').getBoundingClientRect().top")
+                self.assertLessEqual(over, 0)  # 下のタブに隠れない
+                self.assertEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                small = page.eval_on_selector_all(box + " .memo-toggle, " + box + " .memo-full button", "els => els.filter((e) => { const r = e.getBoundingClientRect(); return r.height && r.height < 44; }).length")
+                self.assertEqual(small, 0)
+                rows.nth(0).locator(".memo-full p").click()  # 読んでいる所を押しても閉じない
+                self.assertEqual(state(0)[1], True)
+                page.evaluate("Schedule.refresh()")  # 描き直しても開いたまま
+                self.assertEqual(state(0)[1], True)
+                rows.nth(0).locator(".schedule-title").click()
+                self.assertEqual(state(0), [True, False, "開く ▾", "false"])
+                rows.nth(1).locator(".memo-full button").click()
+                self.assertEqual([page.text_content("#event-form-title"), page.input_value("#event-title"), page.input_value("#event-memo")], ["予定を直す", "打ち合わせ", long])
+                page.click("#event-cancel")
+                page.wait_for_selector("#event-sheet", state="hidden", timeout=3_000)
+                rows.nth(2).click()  # 入りきるメモの行
+                self.assertEqual(page.input_value("#event-title"), "歯医者")
+        # ホームから開いたときも（画面に出てから測る）
+        page = self.clock_page(10, 0, day=9, init_script="localStorage.setItem('schedule.view', 'month'); localStorage.setItem('db.events', %s);" % json.dumps(json.dumps(events)))
+        page.click("nav.tabbar a[href='#schedule']")
+        page.wait_for_selector("#cal-day-list .memo-toggle", timeout=3_000)
+
+    def test_long_memo_sounds(self):
+        page = self.schedule_page(mode="month", events=[{**_ev(1, "2026-11-09", "さきおねー"), "memo": "一\n二\n三\n四"}])
+        self.press_sounds(page, [("#cal-day-list .schedule-title", ["open"]), ("#cal-day-list .memo-full p", []), ("#cal-day-list .memo-toggle", ["close"]),
+                                 ("#cal-day-list .memo-toggle", ["open"]), ("#cal-day-list .memo-full button", ["open"])])
+
     def test_event_save_failure_keeps_form(self):
         """保存できなかったら（容量がいっぱいなど）、知らせて入力を残す"""
         page = self.schedule_page(hour=10)

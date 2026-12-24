@@ -139,6 +139,9 @@ const SOUND_RULES = [
   // 「詳しく」・前の日報などのたたむ所
   ['summary', (el) => (el.parentElement && el.parentElement.open ? 'close' : 'open')],
   ['#routine-open, .routine-summary-btn, .prio-tag, .summary-day-btn, .sub-done-btn', toggleSound('aria-expanded')],
+  // 予定の長いメモ：行のどこを押しても開く・たたむ（D-205）。開いた中を押しても鳴らさない（「直す」は開く画面の音）
+  ['.memo-full', () => null],
+  ['.memo-row', (el) => toggleSound('aria-expanded')(el.querySelector('.memo-toggle'))],
   ['#records-sheet-edit', toggleSound('aria-pressed')],
   // 閉じる・やめる（保存して閉じるときは保存の音だけ）
   ['#records-sheet-close, #event-cancel, #event-scope-cancel, #slot-cancel, #routine-day-close, #routine-band-close, #task-actions-close, #task-cancel, #task-edit-cancel, #confirm-cancel, '

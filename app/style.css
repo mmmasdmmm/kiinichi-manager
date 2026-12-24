@@ -997,6 +997,17 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 .event-repeat-mark { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-accent); white-space: nowrap; }
 .event-repeat-mark svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .event-memo { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; }
+/* 長いメモ（D-205）：2行に入りきらない行だけ、右を「開く ▾」にし、押すと下に全文と「直す」を開く。文字の頭は名前とそろえる */
+.event-memo.whole { -webkit-line-clamp: none; }
+.memo-row.open .event-memo { display: none; }
+.schedule-row.memo-row { flex-wrap: wrap; row-gap: 0; }
+.memo-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
+.memo-toggle {
+  width: auto; min-height: var(--tap); margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent;
+  color: var(--color-text-secondary); font-size: var(--fs-footnote); font-weight: 400; white-space: nowrap;
+}
+.memo-full { flex: 0 0 100%; min-width: 0; padding: 0 0 var(--space-1) calc(var(--fs-title3) * 3.2 + var(--space-3)); cursor: auto; }
+.memo-full p { margin: 0 0 var(--space-2); font-size: var(--fs-footnote); line-height: var(--lh-body); color: var(--color-text-secondary); white-space: pre-line; overflow-wrap: anywhere; }
 .schedule-row.past .event-sub, .schedule-row.past .event-repeat-mark, .schedule-row.past .schedule-end { color: var(--color-text-tertiary); }
 /* くり返しの予定を直す・消す範囲（D-166 ③・D-168）：2つの選び方を説明つきの大きな行に。「やめる」は控えめに下 */
 .scope-name { margin: var(--space-1) 0 var(--space-2); font-size: var(--fs-subhead); color: var(--color-text-secondary); overflow-wrap: anywhere; }
