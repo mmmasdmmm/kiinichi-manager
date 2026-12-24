@@ -204,7 +204,7 @@ const Schedule = (() => {
     const time = document.createElement('span');
     time.className = 'schedule-time allday';
     const tag = document.createElement('small'); // 時刻・「終日」の場所に「タスク」の札（D-207）。いつも同じ位置にあり、名前の長さで動かない
-    tag.className = 'task-tag';
+    tag.className = `task-tag hue ${RingColors.of('task')}`; // 縁は、設定で選んだタスクの色。マスの札と同じ（D-208）
     tag.textContent = 'タスク';
     time.append(tag);
     const title = document.createElement('span');
@@ -435,11 +435,6 @@ const Schedule = (() => {
     }
     return li;
   }
-  function monthTaskRow(t) {
-    const li = taskRow(t);
-    li.classList.add('hue', RingColors.of('task'));
-    return li;
-  }
   function renderMonth(now) {
     $('cal-title').textContent = `${cursor.getFullYear()}年${cursor.getMonth() + 1}月`;
     const first = dayAt(cursor, -cursor.getDay()); // 日曜はじまり
@@ -452,7 +447,7 @@ const Schedule = (() => {
     const next = nextEvent(now);
     $('cal-day-title').textContent = dayLabel(selected);
     renderDayType();
-    const rows = [...dueTasks(selected).map(monthTaskRow), ...plansOn(selected).map((e) => monthRow(e, now, next))];
+    const rows = [...dueTasks(selected).map(taskRow), ...plansOn(selected).map((e) => monthRow(e, now, next))];
     $('cal-day-list').replaceChildren(...(rows.length ? rows : [noneRow()]));
   }
   // ---------- その日だけの区分（D-190） ----------

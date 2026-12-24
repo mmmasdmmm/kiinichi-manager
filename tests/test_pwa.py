@@ -3309,7 +3309,8 @@ class PwaTest(unittest.TestCase):
         """「タスク」の札は左の列のいつも同じ位置、完了の四角は予定・タスク・ミニタスクで同じ形と大きさ（D-207）。札と四角は縁の色で見分ける"""
         tasks = [{"id": "t1", "title": "運動", "due": "2026-11-09", "done": False, "createdAt": 1, "subtasks": [{"id": "s1", "title": "準備", "done": False}]},
                  {"id": "t2", "title": "コスプレ衣装の布を注文して、届く日も確かめておく", "due": "2026-11-09", "done": False, "createdAt": 2}]
-        init = "localStorage.setItem('db.tasks', %s);" % json.dumps(json.dumps(tasks))
+        event = {"id": "e1", "title": "歯医者", "date": "2026-11-09", "start": "14:00", "end": "15:00", "allDay": False, "memo": ""}
+        init = "localStorage.setItem('db.tasks', %s); localStorage.setItem('db.events', %s);" % (json.dumps(json.dumps(tasks)), json.dumps(json.dumps([event])))
         line, task_color, green = "rgb(100, 137, 123)", "rgb(150, 152, 75)", "rgb(185, 227, 95)"  # --color-line・--ring-c6・--color-success
         shape = "els => els.map((e) => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [r.width, r.height, c.backgroundColor, c.clipPath !== 'none', c.borderTopWidth]; })"
         for mode, box in (("month", "#cal-day-list"), ("day", "#schedule-days")):
@@ -3322,6 +3323,18 @@ class PwaTest(unittest.TestCase):
             lefts = page.eval_on_selector_all(box + " .schedule-row:not(.routine-row-item) .schedule-title", "els => els.map((e) => Math.round(e.getBoundingClientRect().left))")
             self.assertEqual(len(set(lefts)), 1)  # 名前の頭は、予定の行ともそろう
             self.assertEqual(page.eval_on_selector_all(box + " .task-check", shape), [[18, 18, line, True, "0px"]] * 2)
+            # 左の色の線は、色を選べる予定の行だけ。タスクの行には付けない（D-208）
+            bars = "els => els.map((e) => getComputedStyle(e, '::before').content !== 'none')"
+            self.assertEqual(page.eval_on_selector_all(box + " .task-due", bars), [False, False])
+            events = page.eval_on_selector_all(box + " .event-row", bars)
+            self.assertTrue(events)
+            self.assertEqual(set(events), {mode == "month"})
+            # 設定でタスクの色を変えたら、マスの札と一覧の札の縁が同じ色で付いていく
+            page.evaluate("() => { RingColors.set('task', 'c8'); Schedule.refresh(); }")
+            hue = page.eval_on_selector(box + " .task-tag", "e => getComputedStyle(e).backgroundColor")
+            self.assertNotEqual(hue, task_color)
+            if mode == "month":
+                self.assertEqual(page.eval_on_selector_all("#cal-grid .cal-tag.task", "els => els.map((e) => getComputedStyle(e).backgroundColor)")[0], hue)
             self.assertEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
         page = self.tasks_page(tasks=tasks)
         page.click("#task-list .task-item[data-id=t1] .sub-bar")
