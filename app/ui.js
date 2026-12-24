@@ -5,11 +5,13 @@ function setIfChanged(el, text) { if (el.textContent !== text) el.textContent = 
 
 // 削除の前の確認（I1-04, D-031）。「やめる」に最初のフォーカスを置く。枠の外を押す・Esc は「やめる」と同じ
 // danger を false にすると「OK」を赤にしない（消す操作でない確認。例：タスクを開始で動いているタイマーを置き換える）
-function confirmDialog(message, okLabel = '削除する', danger = true) {
+// cancelLabel は「やめる」だと意味が2つに取れるとき（例：タイマーを終了しますか → 「続ける」。D-206）
+function confirmDialog(message, okLabel = '削除する', danger = true, cancelLabel = 'やめる') {
   const dlg = document.getElementById('confirm');
   document.getElementById('confirm-text').textContent = message;
   document.getElementById('confirm-ok').textContent = okLabel;
   document.getElementById('confirm-ok').classList.toggle('danger', danger);
+  document.getElementById('confirm-cancel').textContent = cancelLabel;
   return new Promise((resolve) => {
     dlg.returnValue = '';
     dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });
@@ -79,6 +81,7 @@ function makeToast(el) {
 
 // 画面の一言（1 画面に 1 つ。C10-02）。状況（セリフ集のキー）が変わったときだけ選び直す。開くたびには変えない（D-031 ②）
 // say.react(key, vars) … 区切りのよい操作のあとの短い反応（D-059）。状況が変わるまで、反応のセリフを残す
+// say.fixed(id, text) … 決まった文を出す（通知と同じ文を画面にも出すとき。ポモドーロの区切り。D-207）。id が同じ間は書き換えない
 function makeSay(lineEl) {
   let shown = null;
   let reacting = false;
@@ -101,10 +104,16 @@ function makeSay(lineEl) {
       if (picked) lineEl.textContent = kinichOnly(fillLine(picked.text, vars));
     });
   };
+  say.fixed = (id, text) => {
+    if (id === shown) return;
+    shown = id;
+    reacting = true; // 前の状況のセリフが遅れて届いても、上書きしない
+    lineEl.textContent = text;
+  };
   return say;
 }
 
-// ごみ箱のボタン（タスク、利用者が作ったタイマー）
+// ごみ箱のボタン（タスクなど）
 function trashButton(label, onClick) {
   const del = document.createElement('button');
   del.type = 'button';
@@ -145,7 +154,7 @@ const SOUND_RULES = [
   ['#records-sheet-edit', toggleSound('aria-pressed')],
   // 閉じる・やめる（保存して閉じるときは保存の音だけ）
   ['#records-sheet-close, #event-cancel, #event-scope-cancel, #slot-cancel, #routine-day-close, #routine-band-close, #task-actions-close, #task-cancel, #task-edit-cancel, #confirm-cancel, '
-    + '#timer-new-cancel, #timer-close, #weekly-reply-cancel, #ring-color-close, #portrait-cancel, #portrait-editor-hide', 'close'],
+    + '#timer-new-cancel, #timer-close, #pomo-cancel, #weekly-reply-cancel, #ring-color-close, #portrait-cancel, #portrait-editor-hide', 'close'],
   // 開ける・戻す
   ['#report-more, #weekly-reply-open, #ring-color-reset, #portrait-center, #portrait-spot-clear, #portrait-editor-show, #portrait-reset, '
     + '#portrait-adjust, .sub-add-btn', 'open'],
@@ -154,7 +163,7 @@ const SOUND_RULES = [
   // 立ち絵の「写真から選ぶ」（写真を選ぶ画面へ移る。カーソル移動9。D-146）
   ['label.file-btn', 'cursor'],
   // 選ぶ（帯・スイッチのほかに。財布）
-  ['#ring-color-pick .swatch-btn, .slot-kinds [data-kind], #slot-tasks button, #slot-colors button, #event-colors button, #report-form .mood, .summary-fix, #portrait-spot-parts button', 'select'],
+  ['#ring-color-pick .swatch-btn, .slot-kinds [data-kind], #slot-tasks button, #slot-colors button, #event-colors button, #report-form .mood, .summary-fix, #portrait-spot-parts button, .step-btn', 'select'],
 ];
 document.addEventListener('click', (e) => {
   if (!e.target.closest) return;

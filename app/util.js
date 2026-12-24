@@ -53,12 +53,14 @@ const SAVE_FAILED = '保存できませんでした。もう一度試してく�
 // ---------- 保存の形（D-043。項目の一覧は docs/data_schema.md） ----------
 // データのキーは db.* にそろえ、db.meta.schema に形の版を持つ。形を変えるときは MIGRATIONS に 1 つ足す。
 const DB = {
-  meta: 'db.meta',               // { schema: 5 }
+  meta: 'db.meta',               // { schema: 6 }
   tasks: 'db.tasks',             // [ { id, title, due, priority, subtasks: [ { id, title, done, doneAt } ], done, doneAt, createdAt, updatedAt, toReport } ]
   reports: 'db.reports',         // { 'YYYY-MM-DD': { mood, log, concern, memo, tasks: [名前], left（旧）, savedAt } } … 欄は D-149
   reportDraft: 'db.reportDraft', // { date, mood, log, concern, memo } … 保存前の書きかけ（この端末だけ）
   records: 'db.records',         // { 'YYYY-MM-DD': { wake: { time: '07:12', at: 1794190000000 }, … } } … 日付は朝4時区切り
-  timer: 'db.timer',             // { custom: [ { id, name, minutes } ], builtin, running, done, cancelPending }
+  timer: 'db.timer',             // { list: [ { id, name, minutes } ], running, done, cancelPending } … list は一覧のテンプレート（初めの4つも利用者が足したものも同じ形。D-206）
+  pomodoro: 'db.pomodoro',       // { conf: { work, short, long, rounds, autoBreak, autoWork }, run } … ポモドーロの設定と、動いている回（D-207。この端末だけ）
+  pomoNotify: 'db.pomoNotify',   // { 予約したキー: 送る時刻 } … ポモドーロの切り替わりの通知の予約（D-207。この端末だけ・引っ越しで移さない）
   routineOverrides: 'db.routineOverrides', // { 'YYYY-MM-DD': { 項目: 'HH:MM' か null } } … 毎日の時刻をその日だけ変えたもの（D-060 ⑭）
   routine: 'db.routine',         // { weekday: { wake: '07:00', … }, holiday: { … }, holidays: [0, 6], updatedAt } … 毎日の時刻（D-048）
   prefs: 'db.prefs',             // { screenLines: true, voice: true, weekly: true, taskFolded: [], tone: 'client' } … 端末ごとの好み（D-047, D-049, D-082）
@@ -78,7 +80,7 @@ const DB = {
   lastSeen: 'db.lastSeen',       // { at } … 最後にアプリを使っていた時刻（休憩の声掛けの判定。D-194。この端末だけ・引っ越しで移さない）
   notify: 'db.notify',           // { 予約したキー: { at, body } } … 送信サーバーに予約した声掛け（D-049。この端末だけ）
 };
-const SCHEMA = 5;
+const SCHEMA = 6;
 // スプレッドシートに控えるデータ（D-050）
 const SYNCED = [DB.tasks, DB.reports, DB.records, DB.routine, DB.routineOverrides, DB.timer, DB.blocks, DB.timerLog, DB.events, DB.eventSeries]; // blocks：1日の輪に置いた時間（D-112）。timerLog：タイマーの記録（D-117）。events・eventSeries：予定とくり返し（D-165・D-166）
 // ---------- 毎日の時刻の形（D-155）：開始＋長さ ----------
@@ -121,6 +123,23 @@ function routineBandsFromPoints(p) {
 }
 // 版 3 までの形か（起床・仕事開始などの時刻を持つ）
 const isPointRoutine = (p) => Boolean(p && typeof p === 'object' && ['wake', 'work_start', 'work_end'].some((k) => k in p) || (p && typeof p.sleep === 'string'));
+
+// 初めから入っているタイマー（D-026 ③）。kind は終了のセリフ（timer_done.*）の種類
+const TIMER_FIRST = [
+  { id: 'work', name: '作業', minutes: 25, kind: 'work' },
+  { id: 'break', name: '休憩', minutes: 5, kind: 'break' },
+  { id: 'bath', name: '入浴', minutes: 20, kind: 'bath' },
+  { id: 'brush', name: '歯磨き', minutes: 3, kind: 'brush' },
+];
+// 保存した中身から、一覧のテンプレート [ { id, name, minutes } ] を作る（D-206）。list があればそれだけ（空なら空のまま）。
+// 前の形（custom＝作ったもの、builtin＝用途別で変えた分）なら、用途別（変えた時間で）→ 作ったもの の順に並べる
+function timerList(s) {
+  const ok = (n) => Number.isInteger(n) && n >= 1 && n <= 600;
+  const good = (list) => list.filter((t) => t && typeof t.name === 'string' && ok(t.minutes)).map(({ id, name, minutes }) => ({ id, name, minutes }));
+  if (s && Array.isArray(s.list)) return good(s.list);
+  const changed = (s && s.builtin) || {};
+  return [...TIMER_FIRST.map(({ id, name, minutes }) => ({ id, name, minutes: ok(changed[id]) ? changed[id] : minutes })), ...good(s && Array.isArray(s.custom) ? s.custom : [])];
+}
 
 const MIGRATIONS = {
   // 1（フェーズ1の仮の保存先）→ 2：キーを db.* に移す。記録は当日分だけだったものを、日付ごとの履歴にする
@@ -184,6 +203,13 @@ const MIGRATIONS = {
     Store.remove('db.calendar');
     Store.remove('db.calendarError');
     return true;
+  },
+  // 5 → 6：タイマーの一覧を1つにまとめる（D-206）。用途別も消せるようになったので、この先は list にあるものだけを出す（消したものは戻らない）
+  6() {
+    const s = Store.read(DB.timer);
+    if (!s || typeof s !== 'object' || Array.isArray(s) || Array.isArray(s.list)) return true; // まだ使っていない（timer.js が初めの4つを出す）
+    const { custom, builtin, ...rest } = s;
+    return Store.write(DB.timer, { ...rest, list: timerList(s) });
   },
 };
 // 起動のたびに呼ぶ。済んでいれば何もしない。途中で保存に失敗したら版を上げず、次に開いたときにやり直す（元のデータは消さない）

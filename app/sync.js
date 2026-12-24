@@ -57,11 +57,7 @@ const Sync = (() => {
     for (const [date, o] of Object.entries(Routine.overrides()).filter(([d, o]) => d >= today && ROUTINE_ITEMS.some(([id]) => id in o)).sort()) { // 長さだけ変えた日（D-129）は送らない
       routine.push([`${date} だけ`, ...ROUTINE_ITEMS.map(([id]) => (id in o ? o[id] || 'なし' : ''))]);
     }
-    const timer = Timer.load();
-    const timers = [
-      ...Timer.builtins(timer).map((t) => [t.name, t.minutes, t.minutes === t.base ? '用途別' : `用途別（初めは${t.base}分）`]),
-      ...timer.custom.map((t) => [t.name, t.minutes, '自分で作った']),
-    ];
+    const timers = Timer.rows();
     // 1日の輪に置いた時間（D-112）：端末の今の中身で書き直す
     const blocks = Blocks.load().sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
       .map((b) => [b.date, b.start, b.end, BLOCK_KINDS[b.kind], b.title, b.taskId || '']);

@@ -8,7 +8,7 @@ const Move = (() => {
   const KIND = 'kiinichi-move';
   const V = 1;
   const KEEP = ['push.device', DB.sync]; // この端末で登録・設定したものを残し、ファイルの中身は使わない（D-200 ①）
-  const SKIP = new Set([...KEEP, 'db.notify', 'phase0.appToken', 'push.server', 'db.lastSeen']); // 予約の控え・招待で登録した端末の鍵（移った先で登録し直す。D-171 ⑦）。前の送信サーバーの合言葉と印も入れない（D-185）。最後に使った時刻は移すと休憩の声掛けを誤るので入れない（D-194）
+  const SKIP = new Set([...KEEP, 'db.notify', 'db.pomoNotify', 'phase0.appToken', 'push.server', 'db.lastSeen']); // 予約の控え・招待で登録した端末の鍵（移った先で登録し直す。D-171 ⑦）。前の送信サーバーの合言葉と印も入れない（D-185）。最後に使った時刻は移すと休憩の声掛けを誤るので入れない（D-194）
   const $ = (id) => document.getElementById(id);
 
   function status(text, ok = true) {

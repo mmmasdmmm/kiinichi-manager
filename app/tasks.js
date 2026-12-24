@@ -717,7 +717,7 @@ const Tasks = (() => {
     const t = load().find((x) => x.id === actionId);
     if (!t) return;
     const running = Timer.runningName();
-    if (running && !(await confirmDialog(`動いているタイマー「${running}」を止めて、「${t.title}」を始めますか？`, '始める', false))) return;
+    if (running && !(await confirmDialog(`動いているタイマー「${running}」を終了して、「${t.title}」を始めますか？`, '始める', false))) return;
     if (Timer.startFor(t.title, t.id)) location.hash = '#timer'; // どのタスクかを覚え、実際の時間に数える（D-117）
   });
   $('task-act-delete').addEventListener('click', () => { $('task-actions').close(); remove(actionId); });
