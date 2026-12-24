@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v72';
+const APP_VERSION = 'phase3-v73';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -895,6 +895,12 @@ document.getElementById('pref-weekly').addEventListener('click', () => {
   setSwitch('pref-weekly', Prefs.get('weekly'));
 });
 setSwitch('pref-weekly', Prefs.get('weekly'));
+// 週報にタイマーの使用回数を含めるか（D-212）
+document.getElementById('pref-weekly-timer').addEventListener('click', () => {
+  Prefs.set('weeklyTimer', Prefs.get('weeklyTimer') === 'on' ? 'off' : 'on');
+  setSwitch('pref-weekly-timer', Prefs.get('weeklyTimer') === 'on');
+});
+setSwitch('pref-weekly-timer', Prefs.get('weeklyTimer') === 'on');
 // 効果音（R8。D-139・D-142）：音の大きさのつまみ（0〜100。0 は鳴らさない）と、選ぶときの音のオン・オフ
 const soundVolume = document.getElementById('sound-volume');
 function showSoundVolume(v) {

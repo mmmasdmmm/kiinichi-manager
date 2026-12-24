@@ -5088,6 +5088,100 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_hidden("#weekly-consent"))
         self.assertTrue(json.loads(page.evaluate("localStorage.getItem('push.device')"))["consent"])
 
+    TIMER_DAYS = "localStorage.setItem('db.stats', %s);" % json.dumps(json.dumps(
+        {"days": {"2026-11-09": {"timers": {"pomo": 2, "bath": 1}}, "2026-11-10": {"timers": {"pomo": 1, "other": 1}}, "2026-11-16": {"timers": {"work": 5}}}, "closedThrough": "2026-11-15"}))
+
+    def test_weekly_includes_timer_use_after_choosing(self):
+        """D-212：タイマーの使用回数は、本人が「含める」を選んだときだけ週報に渡す。使った分だけを、回数と曜日で書く。選んだあとは聞かず、設定で変えられる"""
+        prefs = lambda v: "localStorage.setItem('db.prefs', JSON.stringify({ voice: false%s }));" % (", weeklyTimer: '%s'" % v if v else "")
+        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=self.TIMER_DAYS)  # 前から週報を使っていて、まだ選んでいない
+        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+        self.assertNotIn("タイマー", calls[0]["input"])
+        self.assertNotIn("ポモドーロ", calls[0]["input"])
+        self.assertEqual(calls[0]["days"], ["月", "水", "金"])
+        ask = page.text_content("#weekly-timer-ask")
+        self.assertTrue(page.is_visible("#weekly-timer-ask"))
+        for text in ("外部のAIサービスへ送信します", "回数と曜日", "自分で付けた名前は送信しません", "あとから変更できます"):
+            self.assertIn(text, ask)
+        page.click("#weekly-timer-yes")
+        self.assertTrue(page.is_hidden("#weekly-timer-ask"))
+        self.assertEqual(page.text_content("#weekly-status"), "次の週報から含めます")
+        self.assertEqual(page.get_attribute("#pref-weekly-timer", "aria-checked"), "true")
+        page.evaluate("location.hash = '#settings'")
+        page.click("#pref-weekly-timer")  # 設定で外す
+        self.assertEqual(page.evaluate("Prefs.get('weeklyTimer')"), "off")
+        page.evaluate("location.hash = '#summary'")
+        self.assertTrue(page.is_hidden("#weekly-timer-ask"))  # もう聞かない
+        self.assertEqual(len(calls), 1)
+
+        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=self.TIMER_DAYS + prefs("on"))
+        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+        x = calls[0]["input"]
+        self.assertIn("最後まで進んだタイマー（使った分だけ）：ポモドーロの作業3回、入浴のタイマー1回、その他のタイマー1回", x)  # 今週の分（11/16）は入れない
+        self.assertIn("<life>ポモドーロの作業2回、入浴のタイマー1回</life>", x)
+        self.assertIn('<day w="火" date="11/10">\n<report>なし</report>\n<life>ポモドーロの作業1回、その他のタイマー1回</life>\n</day>', x)
+        self.assertEqual(calls[0]["days"], ["月", "火", "水", "金"])  # タイマーだけの日も、根拠の曜日にしてよい
+        self.assertTrue(page.is_hidden("#weekly-timer-ask"))
+
+        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=prefs("on"))  # 使わなかった週は、何も書かない
+        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+        self.assertNotIn("タイマー", calls[0]["input"])
+        page, calls = self.weekly_page(self.WEEK_REPORTS)  # タイマーを使っていない人には聞かない
+        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+        self.assertTrue(page.is_hidden("#weekly-timer-ask"))
+
+    def test_weekly_first_consent_covers_timer_use(self):
+        """D-212：初めての同意の文にはタイマーの使用回数も入っているので、同意したら続けて聞かない。先に設定で外していたら、外したまま"""
+        dev = "localStorage.setItem('push.device', %s);" % json.dumps(json.dumps({"id": "Dev0123456789abcdefABC", "secret": "S" * 43, "role": "member", "weekly": True}))
+        for before, after in (("", "on"), ("off", "off")):
+            page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev + self.TIMER_DAYS + "localStorage.setItem('db.prefs', JSON.stringify({ voice: false, weeklyTimer: '%s' }));" % before)
+            page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
+            self.assertIn("タイマーの使用回数", page.text_content("#weekly-consent"))
+            self.assertTrue(page.is_hidden("#weekly-timer-ask"))  # 聞く面は1つだけ
+            page.click("#weekly-consent-yes")
+            page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+            self.assertEqual(page.evaluate("Prefs.get('weeklyTimer')"), after)
+            self.assertEqual("ポモドーロの作業3回" in calls[0]["input"], after == "on")
+            self.assertTrue(page.is_hidden("#weekly-timer-ask"))
+
+    def test_weekly_counts_timer_finished_while_closed(self):
+        """D-212：日曜の夜に閉じている間に終わったタイマーも、月曜に開いて作る週報に入る"""
+        ms = lambda h, m: int(datetime(2026, 11, 15, h, m).timestamp() * 1000)
+        timer = {"running": {"name": "ひみつの名前", "minutes": 20, "kind": "bath", "startedAt": ms(22, 0), "endAt": ms(22, 20), "taskId": None, "line": None, "text": "時間だ。", "notify": "ok"}}
+        init = "if (!localStorage.getItem('db.timer')) localStorage.setItem('db.timer', %s);" % json.dumps(json.dumps(timer))
+        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=init + "localStorage.setItem('db.prefs', JSON.stringify({ voice: false, weeklyTimer: 'on' }));")
+        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+        self.assertIn('<day w="日" date="11/15">\n<report>なし</report>\n<life>入浴のタイマー1回</life>', calls[0]["input"])
+        self.assertNotIn("ひみつの名前", calls[0]["input"])
+
+    def test_timer_use_is_counted_only_when_finished(self):
+        """D-212：最後まで進んだ回数だけを、種類ごとに日ごとで残す。途中でやめた分・自分で付けた名前・分数は残さない"""
+        used = lambda page: {k: v["timers"] for k, v in json.loads(page.evaluate("localStorage.getItem('db.stats')") or "{}").get("days", {}).items() if "timers" in v}
+        state = {"list": [{"id": "bath", "name": "入浴", "minutes": 20}, {"id": "x1", "name": "ひみつの名前", "minutes": 7}]}
+        page = self.routed_timer_page([], state=state)
+        page.click(".timer-row[data-id=bath] .timer-start")
+        page.clock.run_for(60_000)
+        page.click("#timer-pause")
+        page.clock.run_for(2_000)
+        page.wait_for_timeout(600)  # 止めた直後の0.5秒は「終了」を受けない（D-208）
+        page.click("#timer-stop")
+        self.assertEqual(used(page), {})  # 途中でやめた
+        for row, minutes in (("bath", 20), ("x1", 7)):
+            page.click(f".timer-row[data-id={row}] .timer-start")
+            page.clock.run_for(minutes * 60_000 + 1_000)
+            page.wait_for_selector("#timer-done", state="visible", timeout=3_000)
+            page.click("#timer-close")
+        self.assertEqual(used(page), {"2026-11-09": {"bath": 1, "other": 1}})
+        self.assertNotIn("ひみつの名前", page.evaluate("localStorage.getItem('db.stats')"))
+        # ポモドーロ：作業だけを数える（休憩は数えない）。閉じている間に進んだ分も、日ごとに数える（朝4時区切り）
+        ms = lambda d, h, m: int(datetime(2026, 11, d, h, m).timestamp() * 1000)
+        pomo = {"conf": {"work": 25, "short": 5, "long": 15, "rounds": 4, "autoBreak": True, "autoWork": True}, "run": {"phase": "work", "state": "running", "minutes": 25, "endAt": ms(9, 9, 0), "done": 0, "ended": None, "endedAt": None, "ahead": 0}}
+        page.evaluate("s => { localStorage.setItem('db.pomodoro', s); Timer.render(); }", json.dumps(pomo))
+        first = used(page)["2026-11-09"]["pomo"]
+        self.assertGreaterEqual(first, 3)  # 9:00・9:30・10:00・（10:30 前後）
+        page.evaluate("Timer.render()")
+        self.assertEqual(used(page)["2026-11-09"], {"bath": 1, "other": 1, "pomo": first})  # 描き直しても増えない
+
     def test_weekly_comment_sends_chosen_tone(self):
         """週報を頼むとき、設定した話し方（D-082）を送信サーバーに伝える"""
         page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init="localStorage.setItem('db.prefs', JSON.stringify({ voice: false, tone: 'sweet' }));")
@@ -6843,7 +6937,7 @@ class PwaTest(unittest.TestCase):
         card = lambda sel: page.evaluate("s => document.querySelector(s).closest('section.card').textContent", sel)
         for sel in ("#tone-note", "#sound-volume", "#ring-colors", "#pref-weekly", "#pref-voice", "#portrait-state"):  # 保存先
             self.assertIn("端末内に保存し", card(sel), sel)
-        sends = "その週の日報・記録・タスク名・話し方と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。"
+        sends = "その週の日報・記録・タスク名・タイマーの使用回数・話し方と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。"
         for sel in ("#view-settings", "#weekly-consent", "#view-system [data-privacy]"):
             text = page.text_content(sel)
             for part in (sends, "送信サーバーには保存しません。", "原則30日ほど残ります。", "オフにすると、"):

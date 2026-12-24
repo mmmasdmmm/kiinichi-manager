@@ -204,10 +204,12 @@ const Timer = (() => {
   // 時刻が来ていたら「終了」に移す。画面を見ているなら、同じ知らせが後から届かないよう通知の予約を取り消す
   function settle(state, now) {
     let changed = false;
+    let ended = null;
     if (moving(state.running) && now >= state.running.endAt) {
       // アプリを開いて見ている間に時間になったときだけ、ぴっ・ぴっ・ぴっ（R8）。閉じている間に終わって、あとで開いたときは鳴らさない
       if (document.visibilityState === 'visible' && now - state.running.endAt < 2000) Sound.play('alarm');
       logRun(state.running, state.running.endAt, 'done');
+      ended = state.running;
       state.done = { ...state.running, cleared: false };
       state.running = null;
       changed = true;
@@ -219,7 +221,7 @@ const Timer = (() => {
       cancel = true;
       changed = true;
     }
-    if (changed) Store.write(KEY, state);
+    if (changed && Store.write(KEY, state) && ended) Stats.addTimer(ended.kind, ended.endAt); // 最後まで進んだ回数（D-212）。保存できなかったら次に数える
     if (cancel) sendCancel();
   }
 

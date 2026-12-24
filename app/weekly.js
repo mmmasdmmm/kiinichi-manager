@@ -4,7 +4,8 @@
 //   ・記録の量で3段階（W-2）：書いた日が0日 → 決まった一言（AI を呼ばない）／1〜2日か合わせて80字未満 → 短い版／それ以外 → 通常版
 //   ・作るのは、週次サマリーか日報の画面を開いたとき（と日曜の日報を保存した直後）。通知は増やさない
 //   ・控えは端末の db.weekly[週]（parts・話し方・版）。話し方を変えた週は「今の話し方で書き直す」を1回だけ（W-6）
-//   ・送らないもの：声掛けの通知の数・記録が無かった分・予定・タイマーの記録・毎日の時刻（spec §6-2）
+//   ・タイマーとポモドーロは、最後まで進んだ回数だけを、本人が選んでいれば送る（D-212。分数・途中でやめた回数・自分で付けた名前は送らない）
+//   ・送らないもの：声掛けの通知の数・記録が無かった分・予定・タスクにかかった時間・毎日の時刻（spec §6-2）
 // 古い送信サーバー（貼り替える前）は summary（前の形の文）を読んで text を返すので、両方を送り、text だけが返ってきたら1段落で出す。
 // util.js・dialogue.js・app.js（Records・RECORD_KINDS）・tasks.js・report.js の後、summary.js の前に読み込む。
 const Weekly = (() => {
@@ -57,6 +58,9 @@ const Weekly = (() => {
       return LIFE_NAMES[k.id] ? `${name} ${v.time}` : name;
     }).filter(Boolean).join('、');
   }
+  // 最後まで進んだタイマー（D-212）。使った分だけを書き、使っていないことは書かない
+  const timersText = (keys) => (Prefs.get('weeklyTimer') === 'on' ? Stats.timers(keys).map(([name, n]) => `${name}${n}回`).join('、') : '');
+  const lifeLine = (key, records) => [lifeOf(records[key]), timersText([key])].filter(Boolean).join('、');
   // 就寝が1時を過ぎた（朝4時より前の深夜）
   const lateSleep = (rec) => Boolean(rec && rec.sleep && rec.sleep.time && (([h]) => h >= 1 && h < DAY_STARTS_AT)(rec.sleep.time.split(':').map(Number)));
   const taskNames = (r) => (r && Array.isArray(r.tasks) ? r.tasks.filter((x) => typeof x === 'string' && x) : []);
@@ -85,6 +89,8 @@ const Weekly = (() => {
       `就寝の記録：${slept.length}日分。1時を過ぎた日：${late.length}日${late.length ? `（${late.map(wOf).join('・')}）` : ''}`,
       `完了したタスク：${doneN}件${named.length ? `（日報に入れたもの：${named.map((x) => flat(x, 40)).join('、')}）` : ''}`,
     ];
+    const timers = timersText(week.days.map(dateStr));
+    if (timers) lines.push(`最後まで進んだタイマー（使った分だけ）：${timers}`);
     // 前の週との違い（前の週に日報が1日でもあるときだけ）
     const prevDays = weekDays(addDays(week.days[0], -7));
     const prevWrote = prevDays.filter((d) => reports[dateStr(d)]).length;
@@ -96,7 +102,7 @@ const Weekly = (() => {
   }
   // 根拠の曜日にしてよい日（日報か記録がある日。prompt §5-2）
   function knownDays(week, reports, records) {
-    return week.days.filter((d) => reports[dateStr(d)] || lifeOf(records[dateStr(d)])).map(wOf);
+    return week.days.filter((d) => reports[dateStr(d)] || lifeLine(dateStr(d), records)).map(wOf);
   }
   // 前の週の週報（言い回しを変えるため毎回送る。P-08）
   function previousOf(week, all = load()) {
@@ -119,7 +125,7 @@ const Weekly = (() => {
     out.push('<days>');
     for (const d of week.days) {
       const r = reports[dateStr(d)];
-      const life = lifeOf(records[dateStr(d)]);
+      const life = lifeLine(dateStr(d), records);
       out.push(`<day w="${wOf(d)}" date="${d.getMonth() + 1}/${d.getDate()}">`);
       if (r) {
         out.push(`<mood>${MOODS[r.mood] || '未記入'}</mood>`);
@@ -309,6 +315,7 @@ const Weekly = (() => {
       renderReply(week.key, null, false);
     }
     $('weekly-consent').hidden = !(on && !saved && level !== 'none' && allow === 'consent' && !declined);
+    $('weekly-timer-ask').hidden = !(on && allow === 'ok' && !Prefs.get('weeklyTimer') && Object.values(Stats.load().days).some((d) => d.timers)); // タイマーを使った人にだけ、1回聞く
     if (!on || saved || level === 'none' || allow !== 'ok') return;
     const key = `${week.key}|${currentTone()}`;
     if (tried.has(key)) return;
@@ -318,12 +325,29 @@ const Weekly = (() => {
 
   // 使う前の同意（D-171 ⑤）。「作成しない」はこの画面を開いている間だけ（次に開いたときにまた聞く）
   let declined = false;
-  $('weekly-consent-yes').addEventListener('click', () => { Settings.consentWeekly(); render(); });
+  $('weekly-consent-yes').addEventListener('click', () => {
+    if (!Prefs.get('weeklyTimer')) setTimer('on'); // 同意の文に、タイマーの使用回数も入っている
+    Settings.consentWeekly();
+    render();
+  });
   $('weekly-consent-no').addEventListener('click', () => { declined = true; render(); });
+  // タイマーの使用回数も送るか（D-212）。前から週報を使っている人には、選ぶまで送らない。あとから設定で変えられる
+  function setTimer(v) {
+    Prefs.set('weeklyTimer', v);
+    setSwitch('pref-weekly-timer', v === 'on');
+  }
+  $('weekly-timer-yes').addEventListener('click', () => {
+    setTimer('on');
+    render();
+    $('weekly-status').className = 'status';
+    $('weekly-status').textContent = '次の週報から含めます';
+  });
+  $('weekly-timer-no').addEventListener('click', () => { setTimer('off'); render(); });
   window.addEventListener('pushserverchange', () => render());
   window.addEventListener('pushrolechange', () => render());
 
-  render(); // 起動時（report.js の最初の描画はこのファイルより前に走るため、ここで入口のチップと、まだなら作る）
+  // 起動時（report.js の最初の描画はこのファイルより前に走るため、ここで入口のチップと、まだなら作る）。閉じている間に終わったタイマーを数えたあとにする
+  document.addEventListener('DOMContentLoaded', () => render());
 
   return { target, levelOf, input, facts, lifeOf, clean, render, load };
 })();

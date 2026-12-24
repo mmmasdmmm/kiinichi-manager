@@ -68,7 +68,7 @@ const DB = {
   events: 'db.events',           // [ { id, title, memo, color, allDay, date, endDate, start, end, seriesId, createdAt, updatedAt } ] … 予定（D-164〜D-166。端末が正本。スプレッドシートに控え）
   eventSeries: 'db.eventSeries', // [ { id, title, memo, color, allDay, start, end, days, from, through, createdAt, updatedAt } ] … 予定のくり返しのもと（D-166）
   weekly: 'db.weekly',           // { 週の初めの日付: { parts, tone, v, level, at, reply, redone }（古いものは { text, at }） } … 週報（D-058・D-148）
-  stats: 'db.stats',             // { days: { 日付: { notified, missed, skipped, unused } }, closedThrough, lineShown } … 内部の記録（D-060 ⑩。この端末だけ・見せない）
+  stats: 'db.stats',             // { days: { 日付: { notified, missed, skipped, unused, timers } }, closedThrough, lineShown } … 内部の記録（D-060 ⑩。この端末だけ・見せない）
   portrait: 'db.portrait',     // { w, h, alpha, scale, x, y, ui, at } … 写真から選んだ立ち絵の置き方と部品の透け具合（D-066, D-067。画像は IndexedDB。この端末だけ）
   evening: 'db.evening',         // { date } … 夕方の提案をホームで出した日（その日1回だけにするため。D-073。この端末だけ）
   touch: 'db.touch',             // { mutedUntil, stoppedAt, muteLevel, lastAt } … 触る段階の打ち切りの黙る時間（D-087, D-088。閉じても覚える。この端末だけ）
@@ -230,7 +230,7 @@ migrateData();
 const CALL_DEFAULTS = { wake: 'off', breakfast: 'late', work_start: 'off', lunch: 'late', work_end: 'off', dinner: 'late', bath: 'off', sleep: 'on' };
 // routineView：予定の一覧での毎日の時刻の出し方（D-101）。D-169 で選ぶ所をなくし、いつも1行にまとめる（前に選んだ値は読まない）
 // ringColors：1日の輪の項目ごとの色（D-111。{ sleep: 'c1', … }。ないものははじめの色）
-const PREF_DEFAULTS = { screenLines: true, voice: true, weekly: true, taskFolded: [], tone: 'client', callModes: CALL_DEFAULTS, routineView: 'compact', ringColors: {}, sound: { select: true, volume: 60 }, daytime: 'work' }; // taskFolded：タスクのたたんだ優先度（D-070）。tone：話し方（D-082）。sound：効果音（D-139）
+const PREF_DEFAULTS = { screenLines: true, voice: true, weekly: true, weeklyTimer: '', taskFolded: [], tone: 'client', callModes: CALL_DEFAULTS, routineView: 'compact', ringColors: {}, sound: { select: true, volume: 60 }, daytime: 'work' }; // weeklyTimer：週報にタイマーの使用回数を含めるか（D-212）。'on'・'off'、まだ選んでいなければ ''。taskFolded：タスクのたたんだ優先度（D-070）。tone：話し方（D-082）。sound：効果音（D-139）
 const Prefs = {
   get(name) {
     const p = Store.read(DB.prefs, {});

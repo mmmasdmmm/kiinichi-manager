@@ -68,14 +68,16 @@ const Pomodoro = (() => {
     let { run } = state;
     if (!run) return state;
     let ring = false;
+    const worked = [];
     while (run.state === 'running' && now >= run.endAt) {
       if (seen() && now - run.endAt < 2000) ring = true;
+      if (run.phase === 'work') worked.push(run.endAt);
       run = after(run, state.conf);
     }
     if (seen() && run.ahead) run = { ...run, ahead: 0 };
     if (run !== state.run) {
       state.run = run;
-      save(state);
+      if (save(state)) worked.forEach((at) => Stats.addTimer('pomo', at)); // 最後まで進んだ作業の回数（D-212）
       sync();
     }
     if (ring) Sound.play('alarm');

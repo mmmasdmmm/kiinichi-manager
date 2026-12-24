@@ -50,10 +50,10 @@
 | `db.meta` | `{ schema, migratedAt }` 形の版 |
 | `db.reportDraft` | 日報の書きかけ（D-033） |
 | `db.evening` | 夕方の提案（D-073）をホームで出した日 `{ date }`。その日はもう出さない |
-| `db.prefs` | 端末ごとの好み。`screenLines`（キィニチの一言を出すか。既定 true。D-047）、`voice`（声掛けの通知。既定 true。D-049）、`weekly`（週次コメント。既定 true。D-058）、`taskFolded`（タスクのたたんだ優先度 `['high', 'none', …]`。既定 []。D-070）、`tone`（キィニチの話し方 `client`＝依頼人版・`friend`＝友人版・`sweet`＝甘やかし版。既定 `client`。D-082）、`callModes`（毎日の時刻の項目ごとの声掛け `{ wake: 'on' / 'late' / 'off', … }`。ない項目は既定：食事は late・就寝は on・ほかは off。D-098）、`routineView`（予定の一覧での毎日の時刻の出し方 `all`・`compact`・`hidden`。既定 `compact`。表示だけで、毎日の時刻のデータは変えない。D-101）、`ringColors`（1日の輪の項目ごとの色 `{ sleep: 'c1', … }`。ないものははじめの色。D-111）、`daytime`（日中の過ごし方 `work`＝仕事・`school`＝学校・`none`＝なし。既定 `work`。`school` は毎日の時刻の `work` の帯を「学校」、8つの時刻の `work_start`・`work_end` を「授業開始」「授業終わり」と呼ぶ。`none` は仕事の帯・時刻・記録・声掛けを出さないが、`db.routine` の `work` は消さない。D-187）、`sound`（効果音 `{ select, volume }`。`volume`＝音の大きさ 0〜100（0 は鳴らさない）、`select`＝選ぶときの音（帯・スイッチ・輪の目盛り）。既定 `{ select: true, volume: 60 }`。前の版の `{ on, volume: 'low' / 'mid' / 'high' }` は読み替える（on が false なら 0、小 35・中 60・大 90）。D-140・D-142） |
+| `db.prefs` | 端末ごとの好み。`screenLines`（キィニチの一言を出すか。既定 true。D-047）、`voice`（声掛けの通知。既定 true。D-049）、`weekly`（週次コメント。既定 true。D-058）、`weeklyTimer`（週報にタイマーの使用回数を含めるか `'on'`・`'off'`。まだ選んでいなければ `''`＝含めない。D-212）、`taskFolded`（タスクのたたんだ優先度 `['high', 'none', …]`。既定 []。D-070）、`tone`（キィニチの話し方 `client`＝依頼人版・`friend`＝友人版・`sweet`＝甘やかし版。既定 `client`。D-082）、`callModes`（毎日の時刻の項目ごとの声掛け `{ wake: 'on' / 'late' / 'off', … }`。ない項目は既定：食事は late・就寝は on・ほかは off。D-098）、`routineView`（予定の一覧での毎日の時刻の出し方 `all`・`compact`・`hidden`。既定 `compact`。表示だけで、毎日の時刻のデータは変えない。D-101）、`ringColors`（1日の輪の項目ごとの色 `{ sleep: 'c1', … }`。ないものははじめの色。D-111）、`daytime`（日中の過ごし方 `work`＝仕事・`school`＝学校・`none`＝なし。既定 `work`。`school` は毎日の時刻の `work` の帯を「学校」、8つの時刻の `work_start`・`work_end` を「授業開始」「授業終わり」と呼ぶ。`none` は仕事の帯・時刻・記録・声掛けを出さないが、`db.routine` の `work` は消さない。D-187）、`sound`（効果音 `{ select, volume }`。`volume`＝音の大きさ 0〜100（0 は鳴らさない）、`select`＝選ぶときの音（帯・スイッチ・輪の目盛り）。既定 `{ select: true, volume: 60 }`。前の版の `{ on, volume: 'low' / 'mid' / 'high' }` は読み替える（on が false なら 0、小 35・中 60・大 90）。D-140・D-142） |
 | `db.sync` | `{ url, token, lastAt, lastSig, dirty, error }` スプレッドシートへの控えの送り先・合言葉・最後に送った時点・まだ送っていない変更があるか（D-050）。引っ越しのファイルには入れず、ファイルに入っていても使わない（D-200） |
 | `db.weekly` | `{ 週の初め（月曜）の日付: { text, at, firstSeen, reply } }` 週次コメント（D-058）。`reply` は利用者の返事 `{ text, at, edits }`（300字まで。`edits` が 1 になったら書き直せない。D-063。下の節）。`firstSeen` は初めて日報画面で見せた日（朝4時区切り）。その日だけ日報の上に出す（R5、CR-G05。ないものはまだ見せていない。R5 の参考実装 `round5_app.patch` を当ててから使われる）。スプレッドシートにはまだ送らない |
-| `db.stats` | `{ days: { 日付: { notified, missed, skipped, unused } }, closedThrough, lineShown }` 内部の記録（D-060 ⑩, D-062）。利用者には見せない。詳しくは下の「R5 の利用者の決定で足すもの」 |
+| `db.stats` | `{ days: { 日付: { notified, missed, skipped, unused, timers } }, closedThrough, lineShown }` 内部の記録（D-060 ⑩, D-062）。利用者には見せない。詳しくは下の「R5 の利用者の決定で足すもの」 |
 | `db.portrait` | `{ w, h, alpha, scale, x, y, ui, spots, at }` 写真から選んだ立ち絵の置き方（D-066、D-067）。`w`・`h` は保存した画像の大きさ（長い辺 1,200px まで）、`alpha` は透過があるか（あれば枠なし）、`scale` は 0.5〜3、`x`・`y` はホームの画面の幅・高さに対する %（−100〜100）、`ui` はホームの部品（セリフの面・次の予定・下のタブ）の地の透け具合 %（0〜90。0 は今までどおり。D-067）、`spots` は触る場所の印 `{ head: [ { x, y, r } ], hand: [ …2つまで ], … }`（部位は head・face・neck・hand・body・foot。`x`・`y` は画像の上の位置 0〜1、`r` は画像の幅に対する半径。手と足は2つまで、ほかは1つ。画像を選び直すと消す。D-083、D-084）。**画像そのものは IndexedDB**（データベース `kiinichi`、置き場所 `images`、キー `portrait`。背景のある絵は JPEG、透過の絵は PNG）。送信サーバー・スプレッドシートには送らない |
 | `db.season` | `{ 'summer-2026': { answer, at, again } }` 夏と年末の連休を聞いた控え（D-191）。`answer` は `asked`（聞いたが答えなかった）・`later`（まだ決まっていない・日付を選ぶ）・`none`（今年はない）・`added`（候補を入れた）、`at` は答えた（聞いた）日、`again` は1週間後にもう一度聞いたか。この端末だけ（同期しない） |
 | `db.routineReview` | `{ week, kept: ['weekday|bath', …] }` 毎日の時刻の見直しの提案（D-159）で「このまま」を選んだもの。`week` はその週の月曜の日付で、週が変わったら読まない。区分（`weekday`・`holiday`）と項目（8つの時刻の名前）を `|` でつなぐ。この端末だけ（同期しない） |
@@ -107,7 +107,8 @@
       notified: { meal: 2, break: 1, night: 1, sleep: 1, event: 0 },  // 声掛けの通知の数（種類ごと）
       missed:   { lunch: 1, bath: 1 },                                 // 予定の時刻があったのに記録が無かった
       skipped:  { breakfast: 1 },                                      // 「今日はなし」にした
-      unused: true                                                     // その日、記録が1つも無い（アプリを使わなかった日）
+      unused: true,                                                    // その日、記録が1つも無い（アプリを使わなかった日）
+      timers:   { pomo: 3, work: 1, break: 1, bath: 1, brush: 1, other: 1 }  // タイマーが最後まで進んだ回数（D-212）
     }
   },
   closedThrough: 'YYYY-MM-DD',   // missed・skipped を数え終えた最後の日
@@ -120,6 +121,7 @@
 - **unused**：その日に記録が1つも無ければ、missed は数えず `unused: true` だけを残す（使わなかった日を「全部忘れた日」にしない。仮の答え。H-022 ①）
 - **使い道1・週次コメント**：`weekSummary` に、その週の合計を数だけで足す（例「声掛けの通知：食事3回、休憩2回」「記録が無かった分：昼食2日」「使わなかった日：1日」）。日報の中身と同じく送信サーバーを通して Claude に送る（D-058）
 - **使い道2・ホームのセリフ**：条件に当てはまったら、ホームを開いたときの時間帯の一言（`idle_greeting`）の代わりに、その条件のセリフを出す。最初の条件は「同じ食事の記録なしが3日続いた」（`pattern_check.<朝食|昼食|夕食>_missed`）。同じセリフは1日1回まで（`lineShown`）。文面は仮案（H-022 ③）
+- **timers**：タイマーが最後まで進んだときに、終わった時刻の日付（朝4時区切り）へ種類ごとに数える。`pomo` はポモドーロの作業（休憩は数えない）、`other` は初めの4つの名前ではないもの。途中でやめた分・名前・分数は残さない。`weeklyTimer` が `'on'` のときだけ週報の入力に入れる（D-212）
 - 400日より前の日付は消す
 - スプレッドシートには送らない（仮の答え。H-022 ②）
 

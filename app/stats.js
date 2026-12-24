@@ -1,5 +1,6 @@
 // 内部の記録（D-060 ⑩）：日ごとの、声掛けの通知の数・予定の時刻があったのに記録が無かった数・「今日はなし」の数。利用者には見せない。
 // 使い道：ホームのセリフの選び分け（同じ食事の記録なしが3日続いたら）。週報の材料にするのはやめた（D-148：押し忘れと区別がつかず、管理されている感じになるため。weekLines は調べもの用に残す）。
+// ほかに、タイマーを最後まで使った回数（種類ごと。D-212）を残し、本人が選んでいれば週報に使う（weekly.js）。
 // 形は docs/data_schema.md の db.stats。app.js（Records・RECORD_KINDS）、routine.js の後、notify.js の前に読み込む。
 
 const Stats = (() => {
@@ -26,6 +27,21 @@ const Stats = (() => {
     const d = dayOf(s, date);
     d.notified = { ...(d.notified || {}), [kind]: ((d.notified || {})[kind] || 0) + 1 };
     save(s);
+  }
+
+  // タイマーが最後まで進んだ（timer.js・pomodoro.js から呼ぶ。D-212）。残すのは種類と回数だけ。自分で付けた名前と分数は残さない
+  const TIMER_NAMES = { pomo: 'ポモドーロの作業', ...Object.fromEntries(TIMER_FIRST.map((t) => [t.kind, `${t.name}のタイマー`])), other: 'その他のタイマー' };
+  function addTimer(kind, at) {
+    const k = Object.hasOwn(TIMER_NAMES, kind) ? kind : 'other';
+    const s = load();
+    const d = dayOf(s, todayKey(new Date(at)));
+    d.timers = { ...(d.timers || {}), [k]: ((d.timers || {})[k] || 0) + 1 };
+    save(s);
+  }
+  // その日々に使った分 [ [名前, 回数] ]。使っていないものは入れない
+  function timers(keys) {
+    const { days } = load();
+    return Object.entries(TIMER_NAMES).map(([k, name]) => [name, keys.reduce((n, key) => n + (((days[key] || {}).timers || {})[k] || 0), 0)]).filter(([, n]) => n > 0);
   }
 
   // 終わった日の、記録が無かった分と「今日はなし」を数える（朝4時を過ぎてから。開いたときに呼ぶ）
@@ -97,5 +113,5 @@ const Stats = (() => {
 
   close();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') close(); });
-  return { load, countNotified, close, weekLines, patternLine, markShown };
+  return { load, countNotified, addTimer, timers, close, weekLines, patternLine, markShown };
 })();

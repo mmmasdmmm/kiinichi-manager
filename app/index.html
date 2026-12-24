@@ -61,8 +61,8 @@
   <!-- データの取り扱い（D-171 ⑪。D-175・D-176 で短く、固有名詞なし、設定画面の言葉づかいに）。初期設定と仕様関連の「詳しく」に写す（app.js） -->
   <template id="privacy-text">
     <p><b>送信サーバーに保存する情報：</b>端末ID、通知の送信先、通知の種類と送信時刻、週報の作成回数、最終利用日時、招待時のメモ（名前など）。通知の時刻から、おおよその生活時間を推測できます。</p>
-    <p><b>端末内に保存する情報：</b>予定、日報、記録、タスク、週報、通知の文面、立ち絵の画像、設定。機種変更や復元には、設定の「引っ越し」で書き出したファイルを使います。</p>
-    <p><b>週報：</b>作成時に、その週の日報・記録・タスク名・話し方と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。</p>
+    <p><b>端末内に保存する情報：</b>予定、日報、記録、タスク、タイマーの使用回数、週報、通知の文面、立ち絵の画像、設定。機種変更や復元には、設定の「引っ越し」で書き出したファイルを使います。</p>
+    <p><b>週報：</b>作成時に、その週の日報・記録・タスク名・タイマーの使用回数・話し方と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。</p>
     <ul class="note note-list">
       <li>送信サーバーには保存しません。AIサービス側には、原則30日ほど残ります。</li>
       <li>設定の「週報の作成」をオフにすると、送信しません。</li>
@@ -593,10 +593,15 @@
           <span id="pref-weekly-label">週報の作成</span>
           <button id="pref-weekly" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="pref-weekly-label">オン</button>
         </div>
+        <div class="pref-row">
+          <span id="pref-weekly-timer-label">タイマーの使用回数</span>
+          <button id="pref-weekly-timer" type="button" class="cut-btn quiet chip" role="switch" aria-checked="false" aria-labelledby="pref-weekly-timer-label">オフ</button>
+        </div>
         <p class="note">日報をもとに、キィニチが1週間を振り返ります。週に1回作成し、週次サマリーに出します。</p>
         <details class="more"><summary>詳しく</summary><ul class="note note-list">
           <li>日曜の日報を保存したときに作成します。保存しなかった週は、月曜以降に開いたときに作成します。</li>
-          <li>作成時に、その週の日報・記録・タスク名・話し方と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。</li>
+          <li>作成時に、その週の日報・記録・タスク名・タイマーの使用回数・話し方と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。</li>
+          <li>タイマーの使用回数は、最後まで進んだ回数と曜日だけです。自分で付けた名前は送信しません。</li>
           <li>送信サーバーには保存しません。AIサービス側には、原則30日ほど残ります。作成した週報は、端末内に保存します。</li>
           <li>オフにすると、作成も送信もしません。</li>
         </ul></details>
@@ -673,7 +678,7 @@
         <p id="weekly-status" class="status" role="status"></p>
         <!-- 週報を使う前の同意（D-171 ⑤）。招待で登録した端末で、週報の権限があり、まだ同意していないときだけ -->
         <div id="weekly-consent" class="weekly-consent" hidden>
-          <p class="note">週報の作成時に、その週の日報・記録・タスク名・話し方と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。</p>
+          <p class="note">週報の作成時に、その週の日報・記録・タスク名・タイマーの使用回数・話し方と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。</p>
           <ul class="note note-list">
             <li>送信サーバーには保存しません。AIサービス側には、原則30日ほど残ります。</li>
             <li>設定の「週報の作成」をオフにすると、送信しません。</li>
@@ -681,6 +686,15 @@
           <div class="form-actions">
             <button id="weekly-consent-no" type="button" class="cut-btn quiet">作成しない</button>
             <button id="weekly-consent-yes" type="button" class="cut-btn quiet">送信して作成</button>
+          </div>
+        </div>
+        <!-- タイマーの使用回数も週報に含めるか（D-212）。前から週報を使っていて、タイマーを使った端末でだけ、選ぶまで出す -->
+        <div id="weekly-timer-ask" class="weekly-consent" hidden>
+          <p>週報に、タイマーとポモドーロの使用回数も含めますか？</p>
+          <p class="note">含めると、最後まで進んだ回数と曜日を、外部のAIサービスへ送信します。自分で付けた名前は送信しません。設定の「週報」で、あとから変更できます。</p>
+          <div class="form-actions">
+            <button id="weekly-timer-no" type="button" class="cut-btn quiet">含めない</button>
+            <button id="weekly-timer-yes" type="button" class="cut-btn quiet">含める</button>
           </div>
         </div>
         <!-- 毎日の時刻の見直しの提案（D-159。2026-12-14 の依頼 2・Q7 A）：直近7日で同じ向きに1時間以上ずれた記録が3回以上ある項目だけ。「変える」「このまま」 -->
