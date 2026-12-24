@@ -446,16 +446,22 @@ const Tasks = (() => {
       toast.hide();
       return;
     }
-    const at = Date.now();
-    const subsBefore = (current.subtasks || []).map((x) => ({ ...x }));
-    // 親を完了にしたら、残りのミニタスクも済んだ扱い（D-070）
-    const before = update(id, (t) => { t.done = true; t.doneAt = at; t.subtasks = t.subtasks.map((x) => (x.done ? x : { ...x, done: true, doneAt: at })); }, { later: true });
-    if (!before) return;
-    Sound.play('decide'); // 完了は決定ボタン（D-146。きゅうすを閉めるは閉じる・たたむだけ）
+    const r = finish(id);
+    if (!r) return;
     showCheck(id);
     say.react('task_done.default'); // 区切りのよい操作への短い反応（D-059）
+    toast.show(r.text, r.undo);
+  }
+  // 完了にする（保存・音・日報）。知らせの文と、取り消す処理を返す。保存できなければ null。予定の画面の四角からも使う（D-206）
+  function finish(id) {
+    const at = Date.now();
+    const subsBefore = ((load().find((x) => x.id === id) || {}).subtasks || []).map((x) => ({ ...x }));
+    // 親を完了にしたら、残りのミニタスクも済んだ扱い（D-070）
+    const before = update(id, (t) => { t.done = true; t.doneAt = at; t.subtasks = t.subtasks.map((x) => (x.done ? x : { ...x, done: true, doneAt: at })); }, { later: true });
+    if (!before) return null;
+    Sound.play('decide'); // 完了は決定ボタン（D-146。きゅうすを閉めるは閉じる・たたむだけ）
     if (before.toReport) Report.addDone(before.title, new Date(at)); // 日報の「できたこと」に足す（D-059）
-    toast.show(`「${before.title}」を完了にしました${before.toReport ? '（日報に入れました）' : ''}`, () => reopen(id, subsBefore));
+    return { text: `「${before.title}」を完了にしました${before.toReport ? '（日報に入れました）' : ''}`, undo: () => reopen(id, subsBefore) };
   }
   async function remove(id) {
     const target = load().find((x) => x.id === id);
@@ -843,5 +849,5 @@ const Tasks = (() => {
     const list = load();
     return list[list.length - 1].id;
   }
-  return { load, dueInfo, sortOpen, tidy, render, dueLeft, postponeToTomorrow, onDay, estimateText, setPlan, place, addFor };
+  return { checkButton, finish, CHECK_HOLD_MS, load, dueInfo, sortOpen, tidy, render, dueLeft, postponeToTomorrow, onDay, estimateText, setPlan, place, addFor };
 })();

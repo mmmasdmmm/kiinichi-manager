@@ -104,7 +104,7 @@ const Schedule = (() => {
     li.addEventListener('click', () => { if (!li.classList.contains('memo-row')) { openForm(ev.ref); return; } openMemo(li, !openMemos.has(ev.ref.id)); showRow(li); });
     li.addEventListener('keydown', (e) => { if (e.target === li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openForm(ev.ref); } });
   }
-  // 長いメモ（D-205）：2行に入りきらないメモの行は、押すと編集の画面ではなく、その場で全文を開く。直すのは開いた中の「直す」から。
+  // 長いメモ（D-205）：2行に入りきらないメモの行は、押すと編集の画面ではなく、その場で全文を開く。直すのは開いた中の「編集 ›」から（D-206）。
   // 入りきるかは画面に出してから測る（render のあと）。入りきるメモ・メモのない行は、今までどおり押すと直す画面
   const refs = new WeakMap();  // 行 → 予定
   const openMemos = new Set(); // メモを開いている予定の id（アプリを開き直すとたたむ）
@@ -136,9 +136,9 @@ const Schedule = (() => {
     p.textContent = text;
     const edit = document.createElement('button');
     edit.type = 'button';
-    edit.className = 'cut-btn chip quiet';
-    edit.textContent = '直す';
-    edit.setAttribute('aria-label', `${ref.title}を直す`);
+    edit.className = 'memo-edit';
+    edit.textContent = '編集 ›';
+    edit.setAttribute('aria-label', `${ref.title}を編集`);
     edit.addEventListener('click', () => openForm(ref));
     full.append(p, edit);
     full.addEventListener('click', (e) => e.stopPropagation()); // 読んでいる所を押しても閉じない
@@ -211,7 +211,22 @@ const Schedule = (() => {
     tag.className = 'tag routine-tag';
     tag.textContent = 'タスク';
     title.append(tag);
-    li.append(time, title);
+    // 右の四角で完了（D-206）。タスクの画面の四角と同じ動き：印が入るのを見せてから行を消し、「取り消す」を出す
+    const check = Tasks.checkButton('task-done-btn', false, `「${t.title}」を完了にする`);
+    check.addEventListener('click', () => {
+      if (li.classList.contains('done')) return; // 印を見せている間の2度押し
+      const r = Tasks.finish(t.id);
+      if (!r) { toast.show(SAVE_FAILED); return; }
+      li.classList.add('done');
+      check.setAttribute('aria-pressed', 'true');
+      const box = check.querySelector('.task-check');
+      box.textContent = '✓';
+      box.classList.add('check-enter');
+      const redraw = () => render(new Date(), true);
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) redraw(); else setTimeout(redraw, Tasks.CHECK_HOLD_MS);
+      toast.show(r.text, () => { r.undo(); redraw(); });
+    });
+    li.append(time, title, check);
     return li;
   }
 
@@ -347,7 +362,7 @@ const Schedule = (() => {
         if (run) run.len++;
         else bands.push({ col: i, len: 1, text: e.title, color: RingColors.ofEvent(e.ref), allDay: e.allDay });
       }
-      for (const t of day.tasks) bands.push({ col: i, len: 1, text: '□ ' + t.title, color: RingColors.of('task'), task: true });
+      for (const t of day.tasks) bands.push({ col: i, len: 1, text: t.title, color: RingColors.of('task'), task: true });
     });
     bands.sort((a, b) => a.col - b.col || b.len - a.len); // 同じ日に始まるものは、長い帯を上の段に
     for (const x of bands) {

@@ -243,7 +243,7 @@ body[data-state="ready"] #main { display: block; }
 .view h1 { margin-top: var(--space-5); }
 .tag {
   font-size: var(--fs-caption); font-weight: 400; color: var(--color-text-tertiary);
-  border: 1px solid currentColor; border-radius: var(--radius-xs); padding: 0 var(--space-1); margin-left: var(--space-1);
+  border: 1px solid currentColor; border-radius: var(--radius-xs); padding: 0 var(--space-1); margin-left: var(--space-1); white-space: nowrap;
 }
 /* ホームは画面の高さに収める（V4-02） */
 #view-home:not([hidden]) {
@@ -698,7 +698,7 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 }
 .cal-tag.before { --cut-start: 0%; }
 .cal-tag.after { --cut-end: 0%; }
-/* タスクは塗らずに縁＋「□」。斜めの縁の描き方はボタンと同じ（CR-S02） */
+/* タスクは塗らずに縁だけ（「□」は押せる四角に見えるので付けない。D-206）。斜めの縁の描き方はボタンと同じ（CR-S02） */
 .cal-tag.task { padding-left: var(--space-1); background: var(--hue); font-weight: 500; }
 .cal-tag.task::before {
   content: ""; position: absolute; inset: 1px; z-index: -1; background: var(--color-surface-1);
@@ -997,17 +997,23 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 .event-repeat-mark { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-accent); white-space: nowrap; }
 .event-repeat-mark svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .event-memo { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; }
-/* 長いメモ（D-205）：2行に入りきらない行だけ、右を「開く ▾」にし、押すと下に全文と「直す」を開く。文字の頭は名前とそろえる */
+/* タスクの行の右の四角（D-206）：見える四角の右端を、ほかの行の「開く ▾」の右端とそろえる（押せる範囲は 44px のまま） */
+.task-due .task-done-btn { margin-right: calc((var(--tap) - var(--space-5)) / -2); }
+.task-due .schedule-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); } /* 札が次の行に送られても、頭は名前とそろう */
+.task-due .schedule-title .tag { margin-left: 0; }
+.schedule-row.done .schedule-title { color: var(--color-text-tertiary); text-decoration: line-through; }
+/* 長いメモ（D-205）：2行に入りきらない行だけ、右を「開く ▾」にし、押すと下に全文と「編集 ›」を開く。文字の頭は名前とそろえ、押す所は右端にそろえる（D-206） */
 .event-memo.whole { -webkit-line-clamp: none; }
 .memo-row.open .event-memo { display: none; }
 .schedule-row.memo-row { flex-wrap: wrap; row-gap: 0; }
 .memo-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
-.memo-toggle {
+.memo-toggle, .memo-edit {
   width: auto; min-height: var(--tap); margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent;
   color: var(--color-text-secondary); font-size: var(--fs-footnote); font-weight: 400; white-space: nowrap;
 }
-.memo-full { flex: 0 0 100%; min-width: 0; padding: 0 0 var(--space-1) calc(var(--fs-title3) * 3.2 + var(--space-3)); cursor: auto; }
-.memo-full p { margin: 0 0 var(--space-2); font-size: var(--fs-footnote); line-height: var(--lh-body); color: var(--color-text-secondary); white-space: pre-line; overflow-wrap: anywhere; }
+.memo-full { flex: 0 0 100%; min-width: 0; padding: 0 0 0 calc(var(--fs-title3) * 3.2 + var(--space-3)); cursor: auto; }
+.memo-edit { display: block; margin: calc(var(--space-2) * -1) 0 calc(var(--space-2) * -1) auto; padding-left: var(--space-4); } /* 押せる高さは 44px のまま、上下の空きだけ詰める */
+.memo-full p { margin: 0; font-size: var(--fs-footnote); line-height: var(--lh-body); color: var(--color-text-secondary); white-space: pre-line; overflow-wrap: anywhere; }
 .schedule-row.past .event-sub, .schedule-row.past .event-repeat-mark, .schedule-row.past .schedule-end { color: var(--color-text-tertiary); }
 /* くり返しの予定を直す・消す範囲（D-166 ③・D-168）：2つの選び方を説明つきの大きな行に。「やめる」は控えめに下 */
 .scope-name { margin: var(--space-1) 0 var(--space-2); font-size: var(--fs-subhead); color: var(--color-text-secondary); overflow-wrap: anywhere; }
