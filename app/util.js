@@ -226,8 +226,14 @@ function migrateData() {
 migrateData();
 
 // ---------- 端末ごとの好み（D-047）。決まっていないものは既定値 ----------
-// callModes：毎日の時刻の項目ごとの声掛け 'on'（時刻ちょうど）・'late'（30分後、まだ記録がなければ）・'off'（D-098）。はじめは今までと同じ
-const CALL_DEFAULTS = { wake: 'off', breakfast: 'late', work_start: 'off', lunch: 'late', work_end: 'off', dinner: 'late', bath: 'off', sleep: 'on' };
+// callModes：毎日の時刻の項目ごとの声掛け 'on'（時刻ちょうど）・'late'（30分後、まだ記録がなければ）・'off'（D-098）。
+// CALL_LEVELS：3つの量（D-213）。選ぶと callModes を丸ごと置き換える。今の量は callModes から決める（別には覚えない）
+const CALL_LEVELS = {
+  low: { wake: 'off', breakfast: 'late', work_start: 'off', lunch: 'late', work_end: 'off', dinner: 'late', bath: 'off', sleep: 'off' },
+  normal: { wake: 'on', breakfast: 'late', work_start: 'off', lunch: 'late', work_end: 'off', dinner: 'late', bath: 'off', sleep: 'on' },
+  high: { wake: 'on', breakfast: 'late', work_start: 'on', lunch: 'late', work_end: 'on', dinner: 'late', bath: 'on', sleep: 'on' },
+};
+const CALL_DEFAULTS = CALL_LEVELS.normal;
 // routineView：予定の一覧での毎日の時刻の出し方（D-101）。D-169 で選ぶ所をなくし、いつも1行にまとめる（前に選んだ値は読まない）
 // ringColors：1日の輪の項目ごとの色（D-111。{ sleep: 'c1', … }。ないものははじめの色）
 const PREF_DEFAULTS = { screenLines: true, voice: true, weekly: true, weeklyTimer: '', taskFolded: [], tone: 'client', callModes: CALL_DEFAULTS, routineView: 'compact', ringColors: {}, sound: { select: true, volume: 60 }, daytime: 'work' }; // weeklyTimer：週報にタイマーの使用回数を含めるか（D-212）。'on'・'off'、まだ選んでいなければ ''。taskFolded：タスクのたたんだ優先度（D-070）。tone：話し方（D-082）。sound：効果音（D-139）
@@ -246,4 +252,16 @@ const Prefs = {
     return m && ['on', 'late', 'off'].includes(m[id]) ? m[id] : CALL_DEFAULTS[id];
   },
   setCallMode(id, mode) { return this.set('callModes', { ...CALL_DEFAULTS, ...this.get('callModes'), [id]: mode }); },
+  // 今の量（D-213）。どの量とも違えば null（項目ごとの設定）。日中の過ごし方が「なし」なら仕事の2つは比べない
+  callLevel() {
+    const ids = Object.keys(CALL_DEFAULTS).filter((id) => DAYTIME.uses || !id.startsWith('work_'));
+    return Object.keys(CALL_LEVELS).find((k) => ids.every((id) => this.callMode(id) === CALL_LEVELS[k][id])) || null;
+  },
+  setCallLevel(level) { return this.set('callModes', { ...CALL_LEVELS[level] }); },
 };
+// 前から使っていて声掛けを選んだことのない端末は、今までの届き方（起床はなし）を保存して、通知を勝手に増やさない（D-213）。
+// 新しく始める人は、初期設定を終えたときに「ふつう」を保存する（app.js の saveSetupRoutine）
+{
+  const p = Store.read(DB.prefs, {});
+  if (Store.read('setup.done') !== null && !(p && typeof p === 'object' && p.callModes)) Prefs.setCallMode('wake', 'off');
+}

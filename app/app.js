@@ -805,43 +805,112 @@ applyScreenLines();
 document.getElementById('pref-voice').addEventListener('click', () => {
   Prefs.set('voice', !Prefs.get('voice'));
   setSwitch('pref-voice', Prefs.get('voice'));
+  renderCalls();
   window.dispatchEvent(new Event('routinechange'));
 });
 setSwitch('pref-voice', Prefs.get('voice'));
-// 毎日の時刻の項目ごとの声掛け（D-098）：ちょうど／30分後／なし
-const CALL_LABELS = [['on', 'ちょうど'], ['late', '30分後'], ['off', 'なし']];
+// 声掛けの量（D-213）：ふだんは3つから選ぶだけ。「項目ごとに選ぶ」を開くと、毎日の時刻の項目が1行ずつ並び、押した項目だけ ちょうど／30分後／なし を選ぶ（D-098）
+const CALL_LABELS = { on: 'ちょうど', late: '30分後', off: 'なし' };
+let callsOpen = false; // 「項目ごとに選ぶ」を開いているか（覚えない）
+let callKind = null;   // 選ぶ画面を開いている項目
+function callLevelText(level) {
+  if (level === 'low') return '朝食・昼食・夕食に、30分過ぎても記録がなければ声を掛けます。';
+  if (level === 'normal') return '起床と就寝は時刻になったら、食事は30分過ぎても記録がなければ声を掛けます。';
+  if (level === 'high') return `「ふつう」に加えて、${[...(DAYTIME.uses ? [DAYTIME.start, DAYTIME.end] : []), '入浴'].join('・')}も時刻になったら声を掛けます。`;
+  return '今は項目ごとの設定です。上の3つから選ぶと、その内容に変わります。';
+}
 function renderCalls() {
-  document.getElementById('call-list').replaceChildren(...ROUTINE_ITEMS.filter(([id]) => DAYTIME.uses || !id.startsWith('work_')).map(([id, label]) => {
+  const $ = (id) => document.getElementById(id);
+  const level = Prefs.callLevel();
+  $('call-options').hidden = !Prefs.get('voice'); // 声掛けをオフにしている間は、量を選ぶ所を出さない
+  for (const b of $('call-levels').children) b.setAttribute('aria-pressed', String(b.dataset.level === level));
+  $('call-level-note').textContent = callLevelText(level);
+  $('call-each').setAttribute('aria-expanded', String(callsOpen));
+  $('call-each-mark').textContent = callsOpen ? '閉じる ▴' : '開く ▾';
+  $('call-list').hidden = !callsOpen;
+  $('call-list').replaceChildren(...ROUTINE_ITEMS.filter(([id]) => DAYTIME.uses || !id.startsWith('work_')).map(([id, label]) => {
+    const mode = Prefs.callMode(id);
     const li = document.createElement('li');
-    li.className = 'routine-row call-row';
-    const name = document.createElement('span');
-    name.className = 'call-name';
-    name.id = 'call-name-' + id;
-    name.textContent = label;
-    const group = document.createElement('div');
-    group.className = 'call-modes seg'; // 帯（D-132）
-    group.setAttribute('role', 'group');
-    group.setAttribute('aria-labelledby', name.id);
-    group.append(...CALL_LABELS.map(([mode, text]) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'cut-btn quiet chip';
-      b.dataset.call = mode;
-      b.textContent = text;
-      b.setAttribute('aria-pressed', String(Prefs.callMode(id) === mode));
-      b.addEventListener('click', () => {
-        if (Prefs.callMode(id) === mode) return;
-        Prefs.setCallMode(id, mode);
-        renderCalls();
-        window.dispatchEvent(new Event('routinechange')); // 声掛けの予約を作り直す
-      });
-      return b;
-    }));
     li.dataset.id = id;
-    li.append(name, group);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'call-row-btn' + (mode === 'off' ? ' off' : '');
+    b.setAttribute('aria-label', `${label}の声掛け ${CALL_LABELS[mode]}。変える`);
+    for (const [cls, text] of [['call-name', label], ['call-value', CALL_LABELS[mode]], ['band-go', '›']]) {
+      const s = document.createElement('span');
+      s.className = cls;
+      s.textContent = text;
+      b.append(s);
+    }
+    b.addEventListener('click', () => openCall(id, label));
+    li.append(b);
     return li;
   }));
 }
+// 変えたあと：画面と予約を作り直す。保存できなければ知らせる
+function callsChanged(ok) {
+  document.getElementById('call-status').textContent = ok ? '' : SAVE_FAILED;
+  renderCalls();
+  if (ok) window.dispatchEvent(new Event('routinechange'));
+}
+// 選ぶ画面の説明：平日と休日の時刻から、実際に声が掛かる時刻を書く（同じなら1つ。使っていない区分は出さない。就寝は次の日の区分で決まる。D-155）
+function callTimes(id, plus) {
+  const r = Routine.load();
+  const at = (kind) => { const t = Routine.pointsOf(r[kind])[id]; return t ? clockHm(clockMin(t) + plus) : null; };
+  const w = at('weekday'), h = at('holiday');
+  if (w && w === h) return `${w} `;
+  const parts = [w && `平日 ${w}`, h && `休日 ${h}`].filter(Boolean);
+  return parts.length ? `${id === 'sleep' ? '翌朝が' : ''}${parts.join('・')} ` : plus ? `時刻の${plus}分後` : '時刻';
+}
+function openCall(id, label) {
+  Sound.play('open'); // 画面・欄を開ける（D-145）
+  callKind = id;
+  document.getElementById('call-heading').textContent = `${label}の声掛け`;
+  const now = Prefs.callMode(id);
+  const texts = { on: `${callTimes(id, 0)}になったら`, late: `${callTimes(id, 30)}になっても記録がなければ`, off: '声を掛けません' };
+  document.getElementById('call-pick').replaceChildren(...Object.keys(CALL_LABELS).map((mode) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'call-row-btn call-choice';
+    b.dataset.call = mode;
+    b.setAttribute('aria-pressed', String(mode === now));
+    const name = document.createElement('span');
+    name.className = 'call-name';
+    name.textContent = CALL_LABELS[mode];
+    const sub = document.createElement('small');
+    sub.textContent = texts[mode];
+    name.append(sub);
+    const check = document.createElement('span');
+    check.className = 'call-check';
+    check.setAttribute('aria-hidden', 'true');
+    check.textContent = mode === now ? '✓' : '';
+    b.append(name, check);
+    b.addEventListener('click', () => pickCall(mode));
+    li.append(b);
+    return li;
+  }));
+  document.getElementById('call-dialog').showModal();
+}
+function pickCall(mode) {
+  const id = callKind;
+  const changed = Prefs.callMode(id) !== mode;
+  document.getElementById('call-dialog').close();
+  Sound.play('select');
+  if (changed) callsChanged(Prefs.setCallMode(id, mode));
+  const row = document.querySelector(`#call-list li[data-id="${id}"] button`); // 一覧を作り直したので、押した行に戻す
+  if (row) row.focus({ preventScroll: true });
+}
+for (const b of document.getElementById('call-levels').children) {
+  b.addEventListener('click', () => { if (Prefs.callLevel() !== b.dataset.level) callsChanged(Prefs.setCallLevel(b.dataset.level)); });
+}
+document.getElementById('call-each').addEventListener('click', () => {
+  callsOpen = !callsOpen;
+  Sound.play(callsOpen ? 'open' : 'close');
+  renderCalls();
+});
+document.getElementById('call-close').addEventListener('click', () => document.getElementById('call-dialog').close());
+document.getElementById('call-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) { Sound.play('close'); e.currentTarget.close(); } });
 renderCalls();
 // 1日の輪の色（D-111）：項目ごとに8色から選ぶ。押すと選ぶ画面
 let ringColorKind = null;
@@ -1024,6 +1093,7 @@ function saveSetupRoutine() {
   const len = ((clockMin(wake) - clockMin(sleep)) % 1440 + 1440) % 1440;
   if (len < lo || len > hi) return `寝る時刻から起きる時刻までは、${lo / 60}〜${hi / 60}時間にしてください`;
   if (!Prefs.set('daytime', setupDaytime) || !Routine.save(Routine.defaults(wake, sleep, setupDaytime))) return SAVE_FAILED;
+  if (!Prefs.setCallLevel('normal')) return SAVE_FAILED; // 声掛けの量は「ふつう」から始める（D-213）
   return null;
 }
 

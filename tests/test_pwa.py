@@ -5929,49 +5929,140 @@ class PwaTest(unittest.TestCase):
                                  "Cron 1回の経過時間：直近 120 ms（2 件）、7日間の最大 340 ms（5 件）",
                                  "送信待ちの予約：4 件"])
 
+    CALLS_BEFORE = {"wake": "off", "breakfast": "late", "work_start": "off", "lunch": "late", "work_end": "off", "dinner": "late", "bath": "off", "sleep": "on"}
+    CALLS_NORMAL = {**CALLS_BEFORE, "wake": "on"}
+
+    # 項目ごとの声掛けのセリフは本物のセリフ集で確かめる（セリフのない項目は予約しないので）
+    REAL_LINES = {"**/data/dialogue.json": lambda r: r.fulfill(path=str(APP_DIR / "data" / "dialogue.json"))}
+
+    def call_plan(self, page):
+        return page.evaluate("Object.fromEntries(Object.entries(Voice.plan(new Date())).map(([k, v]) => [k, [new Date(v.at).toTimeString().slice(0, 5), v.body]]))")
+
+    def call_modes(self, page):
+        return json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["callModes"]
+
+    def pick_call(self, page, item, mode):
+        page.click(f"#call-list li[data-id={item}] button")
+        page.click(f"#call-pick [data-call={mode}]")
+        page.wait_for_selector("#call-dialog", state="hidden")
+
     def test_call_modes_per_item(self):
-        """毎日の時刻の項目ごとの声掛け（D-098）：ちょうど／30分後／なし。はじめは今までと同じ（食事は30分後・就寝はちょうど）。
-        文のない項目は送らない。記録したら送らない"""
-        page = self.clock_page(6, 0, "#settings")
-        plan = lambda: page.evaluate("Object.fromEntries(Object.entries(Voice.plan(new Date())).map(([k, v]) => [k, [new Date(v.at).toTimeString().slice(0, 5), v.body]]))")
-        pressed = lambda: page.eval_on_selector_all("#call-list li", "els => els.map((li) => [li.dataset.id, li.querySelector('[aria-pressed=true]').dataset.call])")
-        self.assertEqual(pressed(), [["wake", "off"], ["breakfast", "late"], ["work_start", "off"], ["lunch", "late"],
-                                     ["work_end", "off"], ["dinner", "late"], ["bath", "off"], ["sleep", "on"]])
-        before = plan()
+        """「項目ごとに選ぶ」（D-098・D-213）：閉じていて、開くと毎日の時刻の8項目が1行ずつ。押した項目だけ ちょうど／30分後／なし を選ぶ。
+        どの項目にもセリフがあり、選んだとおりの時刻に予約する。記録したら送らない"""
+        page = self.clock_page(6, 0, "#settings", routes=self.REAL_LINES)
+        self.assertTrue(page.is_hidden("#call-list"))
+        self.assertEqual(page.get_attribute("#call-each", "aria-expanded"), "false")
+        page.click("#call-each")
+        self.assertEqual([page.is_visible("#call-list"), page.get_attribute("#call-each", "aria-expanded")], [True, "true"])
+        rows = page.eval_on_selector_all("#call-list li", "els => els.map((li) => [li.dataset.id, li.querySelector('.call-value').textContent])")
+        self.assertEqual(rows, [["wake", "なし"], ["breakfast", "30分後"], ["work_start", "なし"], ["lunch", "30分後"],
+                                ["work_end", "なし"], ["dinner", "30分後"], ["bath", "なし"], ["sleep", "ちょうど"]])
+        before = self.call_plan(page)
         self.assertEqual(sorted(before), ["meal:2026-11-09:breakfast", "meal:2026-11-09:dinner", "meal:2026-11-09:lunch", "night:2026-11-09", "sleep:2026-11-09"])
-        self.assertEqual(before["meal:2026-11-09:breakfast"][0], "08:00")
-        self.assertEqual(before["sleep:2026-11-09"][0], "23:30")
-        # 起床をちょうどに（文がなければ送らない → 文を足すと送る）
-        page.click("#call-list li[data-id=wake] [data-call=on]")
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["callModes"]["wake"], "on")
-        self.assertNotIn("call:2026-11-09:wake", plan())
-        page.evaluate("""() => { dialogue.call_on_time = { conditions: [{ id: 'wake', lines: ['起床の時刻だ。'] }] };
-          dialogue.call_late = { conditions: [{ id: 'sleep', lines: ['まだ起きているのか。'] }, { id: 'bath', lines: ['風呂はまだか。'] }] };
-          dialogue.call_on_time.conditions.push({ id: 'breakfast', lines: ['朝食の時刻だ。'] }); }""")
-        self.assertEqual(plan()["call:2026-11-09:wake"], ["07:00", "起床の時刻だ。"])
-        # 朝食をちょうどに・入浴と就寝を30分後に
-        page.click("#call-list li[data-id=breakfast] [data-call=on]")
-        page.click("#call-list li[data-id=bath] [data-call=late]")
-        page.click("#call-list li[data-id=sleep] [data-call=late]")
-        got = plan()
-        self.assertEqual(got["meal:2026-11-09:breakfast"], ["07:30", "朝食の時刻だ。"])
-        self.assertEqual(got["call:2026-11-09:bath"], ["23:00", "風呂はまだか。"])
-        self.assertEqual(got["sleep:2026-11-09"], ["00:00", "まだ起きているのか。"])
-        # 夕食をなしに
-        page.click("#call-list li[data-id=dinner] [data-call=off]")
-        self.assertNotIn("meal:2026-11-09:dinner", plan())
-        sizes = page.eval_on_selector_all("#call-list button", "els => els.map((b) => b.getBoundingClientRect().height)")
+        self.assertEqual([before["meal:2026-11-09:breakfast"][0], before["sleep:2026-11-09"][0]], ["08:00", "23:30"])
+        # 選ぶ画面：実際に声が掛かる時刻を書き、今の選び方に印
+        page.click("#call-list li[data-id=lunch] button")
+        self.assertEqual(page.text_content("#call-heading"), "昼食の声掛け")
+        self.assertEqual(page.eval_on_selector_all("#call-pick small", "els => els.map((e) => e.textContent)"),
+                         ["12:00 になったら", "12:30 になっても記録がなければ", "声を掛けません"])
+        self.assertEqual(page.eval_on_selector_all("#call-pick [aria-pressed=true]", "els => els.map((e) => e.dataset.call)"), ["late"])
+        page.click("#call-close")
+        self.assertEqual(self.call_modes(page), self.CALLS_BEFORE)  # 閉じるだけなら変わらない
+        # 起床をちょうどに・朝食をちょうどに・入浴と就寝を30分後に・夕食をなしに
+        for item, mode in (("wake", "on"), ("breakfast", "on"), ("bath", "late"), ("sleep", "late"), ("dinner", "off")):
+            self.pick_call(page, item, mode)
+        self.assertEqual(self.call_modes(page), {**self.CALLS_BEFORE, "wake": "on", "breakfast": "on", "bath": "late", "sleep": "late", "dinner": "off"})
+        self.assertEqual(page.evaluate("document.activeElement.closest('li').dataset.id"), "dinner")  # 押した行に戻る
+        got = self.call_plan(page)
+        self.assertEqual({k: v[0] for k, v in got.items() if not k.startswith("night")},
+                         {"call:2026-11-09:wake": "07:00", "meal:2026-11-09:breakfast": "07:30", "meal:2026-11-09:lunch": "12:30",
+                          "call:2026-11-09:bath": "23:00", "sleep:2026-11-09": "00:00"})
+        lines = page.evaluate("[candidates('call_on_time.wake'), candidates('call_on_time.breakfast'), candidates('call_late.bath'), candidates('call_late.sleep')]")
+        for key, own in zip(("call:2026-11-09:wake", "meal:2026-11-09:breakfast", "call:2026-11-09:bath", "sleep:2026-11-09"), lines):
+            self.assertIn(got[key][1], own)
+        sizes = page.eval_on_selector_all("#call-options button", "els => els.map((b) => b.getBoundingClientRect().height)")
         self.assertTrue(all(h >= 44 for h in sizes), sizes)
         # 起床を記録したら送らない
         page.evaluate("location.hash = '#home'")
         page.click(".act[data-record=wake]")
-        self.assertNotIn("call:2026-11-09:wake", plan())
+        self.assertNotIn("call:2026-11-09:wake", self.call_plan(page))
+
+    def test_call_levels(self):
+        """声掛けの量（D-213）：ひかえめ・ふつう・しっかりから選ぶ。選ぶと8項目がまとめて変わり、1つでも変えると「項目ごと」になる。
+        どの量でも、予約する項目には必ずセリフがある（選んだのに届かないことがないように）"""
+        page = self.clock_page(5, 0, "#settings", routes=self.REAL_LINES, init_script="if (!localStorage.getItem('db.prefs')) localStorage.setItem('db.prefs', %s);" % json.dumps(json.dumps({"callModes": self.CALLS_NORMAL})))
+        pressed = lambda: page.eval_on_selector_all("#call-levels [aria-pressed=true]", "els => els.map((b) => b.textContent)")
+        note = lambda: page.text_content("#call-level-note")
+        calls = lambda: sorted(k.replace("2026-11-09", "").strip(":").replace("::", ":") for k in self.call_plan(page) if not k.startswith("night"))
+        self.assertEqual(pressed(), ["ふつう"])  # 起床＝ちょうど・食事＝30分後・就寝＝ちょうど は「ふつう」
+        self.assertEqual(note(), "起床と就寝は時刻になったら、食事は30分過ぎても記録がなければ声を掛けます。")
+        self.assertEqual(calls(), ["call:wake", "meal:breakfast", "meal:dinner", "meal:lunch", "sleep"])
+        page.click("#call-levels [data-level=low]")
+        self.assertEqual([pressed(), calls()], [["ひかえめ"], ["meal:breakfast", "meal:dinner", "meal:lunch"]])
+        self.assertEqual(note(), "朝食・昼食・夕食に、30分過ぎても記録がなければ声を掛けます。")
+        page.click("#call-levels [data-level=high]")
+        self.assertEqual([pressed(), calls()], [["しっかり"], ["call:bath", "call:wake", "call:work_end", "call:work_start", "meal:breakfast", "meal:dinner", "meal:lunch", "sleep"]])
+        self.assertEqual(note(), "「ふつう」に加えて、仕事開始・仕事終わり・入浴も時刻になったら声を掛けます。")
+        page.click("#call-each")
+        self.pick_call(page, "bath", "off")
+        self.assertEqual([pressed(), note()], [[], "今は項目ごとの設定です。上の3つから選ぶと、その内容に変わります。"])
+        page.click("#call-levels [data-level=normal]")
+        self.assertEqual([pressed(), self.call_modes(page)], [["ふつう"], self.CALLS_NORMAL])
+        page.reload()
+        page.wait_for_function("dialogue !== null", timeout=3_000)
+        self.assertEqual(pressed(), ["ふつう"])  # 覚えている
+        # 全体をオフにすると、量を選ぶ所は出ず、何も予約しない。オンに戻すと前の量のまま
+        page.click("#pref-voice")
+        self.assertEqual([page.is_hidden("#call-options"), self.call_plan(page)], [True, {}])
+        page.click("#pref-voice")
+        self.assertEqual([page.is_visible("#call-options"), pressed()], [True, ["ふつう"]])
+        # どの項目・どの選び方・どの話し方でも、送る文がある
+        missing = page.evaluate("""() => { const out = []; for (const tone of ['client', 'friend', 'sweet']) for (const [id] of ROUTINE_ITEMS) for (const mode of ['on', 'late']) {
+          const meal = ['breakfast', 'lunch', 'dinner'].includes(id);
+          const key = meal && mode === 'late' ? 'midday_check.meal_overdue' : id === 'sleep' && mode === 'on' ? 'before_sleep.default' : `call_${mode === 'on' ? 'on_time' : 'late'}.${id}`;
+          if (!candidates(key, tone)) out.push(`${tone} ${key}`); } return out; }""")
+        self.assertEqual(missing, [])
+
+    def test_call_level_keeps_existing_devices_and_starts_new_ones_at_normal(self):
+        """前から使っていて声掛けを選んだことのない端末は、今までの届き方のまま（起床の通知を勝手に足さない）。
+        初期設定を終えた新しい端末は「ふつう」から（D-213）"""
+        page = self.clock_page(5, 0, "#settings", routes=self.REAL_LINES)
+        self.assertEqual(self.call_modes(page), self.CALLS_BEFORE)
+        self.assertNotIn("call:2026-11-09:wake", self.call_plan(page))
+        self.assertEqual(page.text_content("#call-level-note"), "今は項目ごとの設定です。上の3つから選ぶと、その内容に変わります。")
+        new = self.new_page(permissions=["notifications"])
+        new.goto(self.base + "index.html?mode=standalone")
+        self.assertIsNone(new.evaluate("(JSON.parse(localStorage.getItem('db.prefs')) || {}).callModes || null"))
+        self.assertIsNone(new.evaluate("saveSetupRoutine()"))
+        self.assertEqual(self.call_modes(new), self.CALLS_NORMAL)
+        new.evaluate("localStorage.setItem('setup.done', '1')")
+        new.reload()
+        self.assertEqual(self.call_modes(new), self.CALLS_NORMAL)  # 次に開いても「ふつう」のまま
+
+    def test_call_levels_without_daytime_and_with_holiday_times(self):
+        """日中の過ごし方が「なし」なら、仕事の項目も説明も出さない。平日と休日で時刻が違えば両方を書く"""
+        prefs = {"daytime": "none", "callModes": self.CALLS_NORMAL}
+        wd = {"sleep": {"start": "23:00", "min": 450}, "breakfast": {"start": "07:00", "min": 30}, "work": None, "lunch": {"start": "12:00", "min": 30}, "dinner": {"start": "19:00", "min": 30}, "bath": {"start": "21:00", "min": 30}}
+        routine = {"weekday": wd, "holiday": {**wd, "sleep": {"start": "00:00", "min": 540}, "lunch": None}, "holidays": [0, 6], "publicHolidays": True, "breaks": [], "days": {}}
+        init = "".join("if (!localStorage.getItem('%s')) localStorage.setItem('%s', %s);" % (k, k, json.dumps(json.dumps(v))) for k, v in (("db.prefs", prefs), ("db.routine", routine), ("db.meta", {"schema": 6})))
+        page = self.clock_page(10, 0, "#settings", size=(375, 667), safe=(20, 0), init_script=init)
+        self.assertEqual(page.text_content("#call-levels [aria-pressed=true]"), "ふつう")
+        page.click("#call-levels [data-level=high]")
+        self.assertEqual(page.text_content("#call-level-note"), "「ふつう」に加えて、入浴も時刻になったら声を掛けます。")
+        page.click("#call-each")
+        self.assertEqual(page.eval_on_selector_all("#call-list li", "els => els.map((li) => li.dataset.id)"), ["wake", "breakfast", "lunch", "dinner", "bath", "sleep"])
+        for item, first in (("wake", "平日 06:30・休日 09:00 になったら"), ("lunch", "平日 12:00 になったら"), ("bath", "21:00 になったら"), ("sleep", "翌朝が平日 23:00・休日 00:00 になったら")):
+            page.click(f"#call-list li[data-id={item}] button")
+            self.assertEqual(page.text_content("#call-pick small"), first)
+            self.assertLessEqual(page.evaluate("document.getElementById('call-dialog').scrollWidth"), 375)
+            page.click("#call-close")
 
     def test_call_modes_fit_small_screen(self):
         page = self.clock_page(10, 0, "#settings", size=(375, 667), safe=(20, 0))
+        page.click("#call-each")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 375)
-        rows = page.eval_on_selector_all("#call-list li", "els => els.map((li) => li.scrollWidth <= li.clientWidth)")
-        self.assertTrue(all(rows))
+        rows = page.eval_on_selector_all("#call-list li, #call-levels button", "els => els.map((li) => li.scrollWidth <= li.clientWidth)")
+        self.assertTrue(len(rows) == 11 and all(rows), rows)
 
     def test_tap_notification_records_now(self):
         """通知を押して開くと、その項目を押した時刻で記録する（D-099）。取り消せる。開き直しても記録し直さない。別の日の通知では記録しない"""
@@ -7236,7 +7327,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.query_selector("#pref-sound"), None)  # オン・オフのスイッチはつまみに替えた
         page.click("#pref-weekly")  # 設定のスイッチ
         self.wait_played(page, 1)
-        page.click("#call-list .call-modes [data-call=late]")  # 声掛けの表の帯
+        page.click("#call-levels [data-level=high]")  # 声掛けの量の帯
         self.wait_played(page, 2)
         self.set_volume(page, 90)  # 離すと決定の音
         self.wait_played(page, 3)

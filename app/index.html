@@ -549,15 +549,25 @@
       <section class="card">
         <h2>声掛けの通知</h2>
         <div class="pref-row">
-          <span id="pref-voice-label">アプリを閉じている間の声掛け</span>
+          <span id="pref-voice-label">通知で声を掛ける</span>
           <button id="pref-voice" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="pref-voice-label">オン</button>
         </div>
         <p class="note">アプリを閉じていても声を掛けます。記録するか「今日はなし」にすると、取り消します。</p>
-        <h3 class="call-head" id="call-head">毎日の時刻ごとの声掛け</h3>
-        <p class="note">「ちょうど」は時刻になったら、「30分後」は時刻を30分過ぎてもまだ記録がないときに声を掛けます。</p>
-        <ul id="call-list" class="routine-list" aria-labelledby="call-head"></ul>
+        <!-- 声掛けの量（D-213）：3つから選ぶ。項目ごとの細かい選び方は、開いたときだけ出す -->
+        <div id="call-options">
+          <h3 class="call-head" id="call-head">声掛けの量</h3>
+          <div id="call-levels" class="call-levels seg" role="group" aria-labelledby="call-head">
+            <button type="button" class="cut-btn quiet chip" data-level="low" aria-pressed="false">ひかえめ</button>
+            <button type="button" class="cut-btn quiet chip" data-level="normal" aria-pressed="false">ふつう</button>
+            <button type="button" class="cut-btn quiet chip" data-level="high" aria-pressed="false">しっかり</button>
+          </div>
+          <p id="call-level-note" class="note">-</p>
+          <button id="call-each" type="button" class="call-row-btn call-each" aria-expanded="false" aria-controls="call-list"><span class="call-name">項目ごとに選ぶ</span><span id="call-each-mark" class="call-value" aria-hidden="true">開く ▾</span></button>
+          <ul id="call-list" class="call-list" aria-label="項目ごとの声掛け" hidden></ul>
+          <p id="call-status" class="status ng" role="status"></p>
+        </div>
         <details class="more"><summary>詳しく</summary><ul class="note note-list">
-          <li>就寝の1時間前（夕食・入浴・歯磨きが残っているとき）と、時刻のある予定の10分前にも通知します。</li>
+          <li>どの量でも、就寝の1時間前（夕食・入浴・歯磨きが残っているとき）と、時刻のある予定の10分前には通知します。</li>
           <li>毎日の時刻ごとの通知を押して開くと、開いた時刻で記録します（取り消せます）。</li>
           <li>休憩の声掛けは通知せず、仕事・学校の時間にしばらくぶりに開いたとき、ホームに出します。</li>
           <li>タイマーとポモドーロの通知は、この設定をオフにしても届きます。</li>
@@ -1084,6 +1094,15 @@
       </div>
       <p id="task-edit-status" class="status ng" role="status"></p>
     </form>
+  </dialog>
+
+  <!-- 項目ごとの声掛けを選ぶ（D-213） -->
+  <dialog id="call-dialog" class="sheet" aria-labelledby="call-heading">
+    <div class="sheet-head">
+      <h2 id="call-heading">声掛け</h2>
+      <button id="call-close" type="button" class="cut-btn quiet chip">閉じる</button>
+    </div>
+    <ul id="call-pick" class="call-list" aria-labelledby="call-heading"></ul>
   </dialog>
 
   <!-- 輪の色を選ぶ（D-111） -->
