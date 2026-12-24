@@ -1971,8 +1971,8 @@ class PwaTest(unittest.TestCase):
         # 予定の一覧：やる日に終日の予定として出す（期限の日には出さない。D-107）
         page.evaluate("location.hash = '#schedule'")
         rows = lambda d: [r[:2] for r in self.schedule_rows(page, d)]
-        self.assertEqual(rows("2026-11-12")[0], ["終日", "資料タスク"])
-        self.assertNotIn(["終日", "資料タスク"], rows("2026-11-10"))
+        self.assertEqual(rows("2026-11-12")[0], ["タスク", "資料"])
+        self.assertNotIn(["タスク", "資料"], rows("2026-11-10"))
         # 「決めない」に戻すと、やる日はなくなる（「期限の日」から名前を変えた。D-132）
         page.evaluate("location.hash = '#tasks'")
         page.click("#task-list .task-main")
@@ -3257,22 +3257,22 @@ class PwaTest(unittest.TestCase):
         page = self.clock_page(10, 0, "#schedule", init_script=init)
         page.wait_for_selector("#view-schedule", state="visible")
         rows = [r[:2] for r in self.schedule_rows(page, "2026-11-10")]
-        self.assertEqual(rows[0], ["終日", "見積もりタスク"])
-        self.assertEqual(sum(1 for r in rows if r[0] == "終日" and "タスク" in r[1]), 1)
+        self.assertEqual(rows[0], ["タスク", "見積もり"])  # 左の列に「タスク」の札（D-207）
+        self.assertEqual(sum(1 for r in rows if r[0] == "タスク"), 1)
         page.evaluate("""() => { const orig = SampleData.eventsOn;
           SampleData.eventsOn = (d) => d.getDate() === 12 ? [] : orig(d); Schedule.refresh(); }""")
-        self.assertEqual([r[:2] for r in self.schedule_rows(page, "2026-11-12")], [["終日", "請求書タスク"]])  # 予定なしの行は出さない
+        self.assertEqual([r[:2] for r in self.schedule_rows(page, "2026-11-12")], [["タスク", "請求書"]])  # 予定なしの行は出さない
         # ほかの画面で期限を変えてから開き直すと合う
         page.evaluate("location.hash = '#tasks'")
         page.evaluate("""() => { const l = JSON.parse(localStorage.getItem('db.tasks')); l[0].due = '2026-11-11'; localStorage.setItem('db.tasks', JSON.stringify(l)); }""")
         page.evaluate("location.hash = '#schedule'")
-        self.assertEqual(self.schedule_rows(page, "2026-11-11")[0][:2], ["終日", "見積もりタスク"])
+        self.assertEqual(self.schedule_rows(page, "2026-11-11")[0][:2], ["タスク", "見積もり"])
         page.click("#schedule-mode-month")
         cell = self.cal_cell(page, "2026-11-12")
         self.assertIn("請求書", cell["tags"])  # 「□」は押せる四角に見えるので付けない（D-206）
         self.assertIn("タスク1件", page.get_attribute("#cal-grid .cal-cell[data-date='2026-11-12']", "aria-label"))
         page.click("#cal-grid .cal-cell[data-date='2026-11-12']")
-        self.assertEqual(page.eval_on_selector_all("#cal-day-list .schedule-row", "els => els.map((e) => e.textContent)"), ["終日請求書タスク"])
+        self.assertEqual(page.eval_on_selector_all("#cal-day-list .schedule-row", "els => els.map((e) => e.textContent)"), ["タスク請求書"])
 
     def test_complete_task_from_schedule(self):
         """予定の画面のタスクの行の四角（D-206）：押すとタスクの画面と同じように完了になり、行とマスの札が消える。「取り消す」で戻る。月と1日の両方"""
@@ -3285,7 +3285,6 @@ class PwaTest(unittest.TestCase):
             check.scroll_into_view_if_needed()
             b = check.bounding_box()
             self.assertTrue(b["width"] >= 44 and b["height"] >= 44)
-            self.assertEqual(page.eval_on_selector(box + " .task-due .tag", "e => e.getClientRects().length"), 1)  # 名前が長くても「タスク」の札は途中で折れない
             self.assertEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
             page.evaluate("Sound.history.length = 0")
             check.evaluate("(e) => { e.click(); e.click(); }")  # 2度押しても1回だけ
@@ -3305,6 +3304,30 @@ class PwaTest(unittest.TestCase):
             self.assertIn("保存できませんでした", page.text_content("#schedule-toast"))
             self.assertEqual(stored(page)[0], False)
             self.assertEqual(page.locator(box + " .task-due").count(), 1)
+
+    def test_task_tag_and_check_shape(self):
+        """「タスク」の札は左の列のいつも同じ位置、完了の四角は予定・タスク・ミニタスクで同じ形と大きさ（D-207）。札と四角は縁の色で見分ける"""
+        tasks = [{"id": "t1", "title": "運動", "due": "2026-11-09", "done": False, "createdAt": 1, "subtasks": [{"id": "s1", "title": "準備", "done": False}]},
+                 {"id": "t2", "title": "コスプレ衣装の布を注文して、届く日も確かめておく", "due": "2026-11-09", "done": False, "createdAt": 2}]
+        init = "localStorage.setItem('db.tasks', %s);" % json.dumps(json.dumps(tasks))
+        line, task_color, green = "rgb(100, 137, 123)", "rgb(150, 152, 75)", "rgb(185, 227, 95)"  # --color-line・--ring-c6・--color-success
+        shape = "els => els.map((e) => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [r.width, r.height, c.backgroundColor, c.clipPath !== 'none', c.borderTopWidth]; })"
+        for mode, box in (("month", "#cal-day-list"), ("day", "#schedule-days")):
+            page = self.clock_page(10, 0, "#schedule", day=9, size=(375, 667), init_script="localStorage.setItem('schedule.view', '%s');" % mode + init)
+            tags = page.eval_on_selector_all(box + " .task-tag", """els => els.map((e) => { const r = e.getBoundingClientRect(), row = e.closest('li').getBoundingClientRect();
+              return [Math.round(r.left - row.left), r.height, getComputedStyle(e).backgroundColor, Math.abs((r.top + r.bottom) / 2 - (row.top + row.bottom) / 2) <= 1]; })""")
+            self.assertEqual(len(tags), 2)
+            self.assertEqual(tags[0], tags[1])  # 名前の長さで動かない
+            self.assertEqual(tags[0][1:], [19, task_color, True])
+            lefts = page.eval_on_selector_all(box + " .schedule-row:not(.routine-row-item) .schedule-title", "els => els.map((e) => Math.round(e.getBoundingClientRect().left))")
+            self.assertEqual(len(set(lefts)), 1)  # 名前の頭は、予定の行ともそろう
+            self.assertEqual(page.eval_on_selector_all(box + " .task-check", shape), [[18, 18, line, True, "0px"]] * 2)
+            self.assertEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+        page = self.tasks_page(tasks=tasks)
+        page.click("#task-list .task-item[data-id=t1] .sub-bar")
+        self.assertEqual(page.eval_on_selector_all("#task-list .task-check", shape), [[18, 18, line, True, "0px"]] * 3)
+        page.click("#task-list .task-item[data-id=t2] .task-done-btn")
+        self.assertEqual(page.eval_on_selector("#task-list .task-item[data-id=t2] .task-check", "e => getComputedStyle(e).backgroundColor"), green)
 
     def cal_cell(self, page, date):
         return page.eval_on_selector(f"#cal-grid .cal-cell[data-date='{date}']", """e => ({

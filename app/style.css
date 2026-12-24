@@ -78,7 +78,8 @@
   --size-mini-emblem: 40px; /* 各画面の一言の面に添える紋章（D-059） */
   --size-sub-track: 64px;  /* ミニタスクの進み具合の帯の長さ（D-134） */
   --size-sub-track-h: 3px; /* 同じ帯の太さ */
-  --size-check-s: 18px;    /* ミニタスクの完了の四角（見える大きさ。押せる範囲は 44px。D-134） */
+  --size-check: 18px;      /* タスクとミニタスクの完了の四角（見える大きさ。押せる範囲は 44px。D-134・D-207） */
+  --size-task-tag: 19px;   /* 予定の一覧の「タスク」の札の高さ（D-207） */
   /* 1日の輪（D-108）：差し色を薄くして面積の決まりを守る。何もない時間はごく薄い地 */
   --ring-free: rgba(244, 241, 232, 0.06);
   /* 輪の色の見本（D-111）。毎日のルーティンは青緑の濃淡（c1〜c4）、自分で入れたものは金の系統（c5〜c7）、c8 は空色 */
@@ -227,14 +228,14 @@ body[data-state="ready"] #main { display: block; }
 /* ========== 見た目の決まり v7「懸木の狩人」（D-021。CR-*） ==========
    静かな深緑と黒の面 ＋ 金は細線（塗りは主ボタン 1 つ）＋ 差し色は小さく ＋ 角は斜めに落とす。 */
 
-/* 斜めに角を落とした部品（記録ボタン・取り消しの表示・各画面のボタン。CR-S01〜02）。
+/* 斜めに角を落とした部品（記録ボタン・取り消しの表示・各画面のボタン・完了の四角・「タスク」の札。CR-S01〜02）。
    clip-path は border・影・outline を切り落とすので、外側を縁の色（--btn-line）で塗り、::before を 1px 内側に重ねて塗り（--btn-fill）にする。
    角の量は --btn-cut */
-.record-dock .act, .toast, .cut-btn {
+.record-dock .act, .toast, .cut-btn, .task-check, .task-tag {
   isolation: isolate; border: 0; border-radius: 0; background: var(--btn-line);
   clip-path: polygon(var(--btn-cut) 0, 100% 0, 100% calc(100% - var(--btn-cut)), calc(100% - var(--btn-cut)) 100%, 0 100%, 0 var(--btn-cut));
 }
-.record-dock .act::before, .toast::before, .cut-btn::before {
+.record-dock .act::before, .toast::before, .cut-btn::before, .task-check::before, .task-tag::before {
   content: ""; position: absolute; inset: 1px; z-index: -1; background: var(--btn-fill);
   clip-path: polygon(calc(var(--btn-cut) - var(--cut-fix)) 0, 100% 0, 100% calc(100% - var(--btn-cut) + var(--cut-fix)), calc(100% - var(--btn-cut) + var(--cut-fix)) 100%, 0 100%, 0 calc(var(--btn-cut) - var(--cut-fix)));
 }
@@ -534,15 +535,15 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 }
 .task-check {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: var(--space-5); height: var(--space-5); border: 1px solid var(--color-line);
-  color: var(--color-success); font-weight: 700; font-size: var(--fs-subhead);
+  width: var(--size-check); height: var(--size-check); position: relative;
+  --btn-line: var(--color-line); --btn-fill: var(--color-surface-1); --btn-cut: var(--cut-xs); /* ほかの部品と同じ斜めの角（D-207） */
+  color: var(--color-success); font-weight: 700; font-size: var(--fs-caption);
 }
 .task-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .task-title { font-size: var(--fs-body); overflow-wrap: anywhere; }
 .task-due { font-size: var(--fs-footnote); color: var(--color-text-secondary); }
 .task-due.overdue { color: var(--color-danger); }
 .task-row.done .task-title { color: var(--color-text-tertiary); text-decoration: line-through; }
-.task-row.done .task-check { border-color: var(--color-success); }
 .task-del {
   flex: none; width: var(--tap); margin: 0; padding: 0; background: transparent;
   color: var(--color-text-tertiary); border-radius: 0;
@@ -773,7 +774,7 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
   flex: none; display: flex; align-items: center; justify-content: center; width: var(--tap); min-height: var(--tap);
   margin: 0; padding: 0; background: transparent; border-radius: 0;
 }
-.task-done-btn[aria-pressed="true"] .task-check, .sub-check[aria-pressed="true"] .task-check { border-color: var(--color-success); }
+.task-done-btn[aria-pressed="true"] .task-check, .sub-check[aria-pressed="true"] .task-check { --btn-line: var(--color-success); }
 /* 優先度の見出し：記号＋文字の小さな札（見える高さは小さく、押せる高さは 44px）。色は記号に添えるだけで、見分けは記号と文字（V3-01） */
 .view.tasks .task-group { display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-4); padding: 0; letter-spacing: 0; }
 /* タスクがある優先度の見出しの右の小さな ＋（完了の四角の上にそろえる。押せる範囲は 44px） */
@@ -998,9 +999,14 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 .event-repeat-mark svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .event-memo { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; }
 /* タスクの行の右の四角（D-206）：見える四角の右端を、ほかの行の「開く ▾」の右端とそろえる（押せる範囲は 44px のまま） */
-.task-due .task-done-btn { margin-right: calc((var(--tap) - var(--space-5)) / -2); }
-.task-due .schedule-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); } /* 札が次の行に送られても、頭は名前とそろう */
-.task-due .schedule-title .tag { margin-left: 0; }
+.task-due .task-done-btn { margin-right: calc((var(--tap) - var(--size-check)) / -2); }
+/* 左の列の「タスク」の札（D-207）：時刻・「終日」（いつ）と形を分ける。縁はマスのタスクの札と同じタスクの色。押すものではないので、四角の縁（--color-line）とは色を分ける */
+.task-tag {
+  --btn-line: var(--ring-c6); --btn-fill: var(--color-surface-1); --btn-cut: var(--cut-xs);
+  position: relative; display: block; width: fit-content; padding: 0 calc(var(--space-2) - 2px);
+  font-size: var(--fs-caption); font-weight: 500; line-height: var(--size-task-tag); color: var(--color-text); white-space: nowrap;
+}
+.schedule-row.done .task-tag { color: var(--color-text-tertiary); }
 .schedule-row.done .schedule-title { color: var(--color-text-tertiary); text-decoration: line-through; }
 /* 長いメモ（D-205）：2行に入りきらない行だけ、右を「開く ▾」にし、押すと下に全文と「編集 ›」を開く。文字の頭は名前とそろえ、押す所は右端にそろえる（D-206） */
 .event-memo.whole { -webkit-line-clamp: none; }
@@ -1427,10 +1433,9 @@ p.form-hint { margin: var(--space-1) 0 0; }
 .sub-bar { justify-content: flex-start; margin-top: calc(var(--space-3) * -1); }
 .sub-track { flex: none; width: var(--size-sub-track); height: var(--size-sub-track-h); }
 .sub-caret { width: auto; }
-/* 子の一覧：暗い面と金の縦線。子は一段弱い文字、完了の四角は小さく */
+/* 子の一覧：暗い面と金の縦線。子は一段弱い文字 */
 .sub-list { margin: 0 0 var(--space-2); padding: var(--space-1) 0 var(--space-1) var(--space-3); background: var(--color-card); box-shadow: inset 2px 0 0 var(--color-gold-line); }
 .sub-title { color: var(--color-text-secondary); }
-.sub-row .task-check { width: var(--size-check-s); height: var(--size-check-s); font-size: var(--fs-caption); }
 .sub-meta { padding: var(--space-1) 0 0; font-size: var(--fs-caption); color: var(--color-text-tertiary); }
 .sub-add-btn { font-size: var(--fs-footnote); color: var(--color-text-tertiary); }
 /* 済みの子をたたんだ1行「✓ 済み◯件」（押すと見える） */

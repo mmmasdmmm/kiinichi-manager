@@ -203,14 +203,13 @@ const Schedule = (() => {
     li.className = 'schedule-row task-due';
     const time = document.createElement('span');
     time.className = 'schedule-time allday';
-    time.textContent = '終日';
+    const tag = document.createElement('small'); // 時刻・「終日」の場所に「タスク」の札（D-207）。いつも同じ位置にあり、名前の長さで動かない
+    tag.className = 'task-tag';
+    tag.textContent = 'タスク';
+    time.append(tag);
     const title = document.createElement('span');
     title.className = 'schedule-title';
     title.textContent = t.title;
-    const tag = document.createElement('small');
-    tag.className = 'tag routine-tag';
-    tag.textContent = 'タスク';
-    title.append(tag);
     // 右の四角で完了（D-206）。タスクの画面の四角と同じ動き：印が入るのを見せてから行を消し、「取り消す」を出す
     const check = Tasks.checkButton('task-done-btn', false, `「${t.title}」を完了にする`);
     check.addEventListener('click', () => {
