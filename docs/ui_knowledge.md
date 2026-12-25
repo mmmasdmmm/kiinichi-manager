@@ -388,7 +388,7 @@
 
   - 新しいセリフを表示したときは、それまでの状態に関わらず `idle` に戻す。
   - 金の塗り（`.ready`）は状態とは別に、C5-03 の間だけ付ける。
-- **C2-03 SHOULD** セリフデータに表情 ID を持たせる準備をする（将来：`expression: normal | smile | exasperated | worried | serious | sleepy` 等）。立ち絵が入るまでは無視してよい。→ 表情はセリフとは別に、時刻と記録から決めることにした（D-219。`app/face.js`）。セリフデータには持たせない。
+- **C2-03 SHOULD** セリフデータに表情 ID を持たせる準備をする（将来：`expression: normal | smile | exasperated | worried | serious | sleepy` 等）。立ち絵が入るまでは無視してよい。→ 2026-12-25 に実装（D-220）：セリフ集の `face`。書かないセリフは、時刻と記録から決める（D-219。`app/face.js`）。
 - **C2-04 MAY** 文字送り（1 文字ずつ表示）を入れる場合：全体 1 秒以内、タップで即全文、`prefers-reduced-motion` で無効、`role=status` には全文を一度に入れる。
 - **C2-05 SHOULD** 将来の「今日の調子（3 段階）」は、セリフの面の中の選択肢ボタンとして作る（専用フォームを作らない。C6）。
 - **C2-06 MUST NOT** 公式の立ち絵・UI 素材・ロゴ・フォントを使わない（CLAUDE.md 禁止事項）。参考にするのは配置の型のみ。
