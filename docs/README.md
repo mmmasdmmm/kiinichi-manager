@@ -54,7 +54,7 @@
 | `docs/research/2026-12-24_timer_pomodoro/` | タイマーの作り直しとポモドーロ（D-206〜D-208。phase3-v71）：`README.md`（調べたこと・先行事例と項目を減らした経緯・画面の組み立て・見た目の方針・確かめたこと）、`compare_*.jpg`（v70 と v71）、`v71_*.jpg`（ポモドーロの各場面。iPhone 15 と SE）、`v73_weekly_*.jpg`（週報に使用回数を含めるか聞く面と設定。D-212） |
 | `docs/research/2026-12-24_call_settings/` | 声掛けの通知の設定を「声掛けの量」に（D-213。phase3-v73）：`README.md`（前の画面の困りごと・ほかのサービスの調べ・案と決まったこと）、`ideas.jpg`（今と案A〜C）、`v73_calls_*.jpg`（iPhone 15 と SE）。声掛けの設定を直すときに読む |
 | `docs/research/2026-12-25_tasks_timer_report/` | 完了したタスクを予定に残す・タイマーから今日のタスクを選ぶ・日報の「今日」の重なり（D-215〜D-218。phase3-v75）：`README.md`（困りごと・案と決まったこと）、`ideas_*.jpg`（比べた案）、`v75_*.jpg`（iPhone 15 と SE） |
-| `docs/research/2026-12-25_faces/` | 表情差分のしくみ（D-219。phase3-v76）：`README.md`（表情と出す場面の表・資料から変えた所・まだ決めていないこと）、`v76_*.jpg`（iPhone 15 と SE。人形は撮影用の見本）。表情の条件を直すときに読む |
+| `docs/research/2026-12-25_faces/` | 表情差分のしくみ（D-219。phase3-v76）：`README.md`（表情と出す場面の表・資料から変えた所・まだ決めていないこと）、`v76_*.jpg`（iPhone 15 と SE。人形は撮影用の見本）、`line_face.md`・`pair.jpg`（表情をセリフに合わせる提案。食い違いの数・ほかの道具のやり方・案・割り当ての下書き。返事待ち：H-076）。表情の条件を直すときに読む |
 | `docs/research/2026-12-23_lines_final/` | セリフの決定版（D-198。phase3-v67）：`kiinichi_serifu_ketteiban.md`（利用者の決定版。837文と書き方のルール）、`README.md`（入れた数・相談すること・知っておくこと）。セリフを足す・直す前に読む |
 | `docs/research/2026-12-22_explanations_break_latenight/` | 説明文・気になる点の言い方・休憩の声掛け・深夜（D-192〜D-195。phase3-v65）：`README.md`（直したこと・直さなかったこと・仮に決めたこと）、`compare_settings_*.jpg`・`compare_summary_*.jpg`・`compare_home_break_*.jpg`・`compare_home_night_*.jpg`（今と案の比べ画像。`i15` は iPhone 15、`se` は SE） |
 | `docs/research/2026-12-15_schedule_fixes/` | 予定と毎日の時刻の気になる点を直す（D-169。phase3-v56）：`README.md`（気になる点と答え・変えないこと）、`compare_i16.jpg`・`compare_se.jpg`（今と新しい画面の比べ画像） |
