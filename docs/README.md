@@ -54,7 +54,7 @@
 | `docs/research/2026-12-24_timer_pomodoro/` | タイマーの作り直しとポモドーロ（D-206〜D-208。phase3-v71）：`README.md`（調べたこと・先行事例と項目を減らした経緯・画面の組み立て・見た目の方針・確かめたこと）、`compare_*.jpg`（v70 と v71）、`v71_*.jpg`（ポモドーロの各場面。iPhone 15 と SE）、`v73_weekly_*.jpg`（週報に使用回数を含めるか聞く面と設定。D-212） |
 | `docs/research/2026-12-24_call_settings/` | 声掛けの通知の設定を「声掛けの量」に（D-213。phase3-v73）：`README.md`（前の画面の困りごと・ほかのサービスの調べ・案と決まったこと）、`ideas.jpg`（今と案A〜C）、`v73_calls_*.jpg`（iPhone 15 と SE）。声掛けの設定を直すときに読む |
 | `docs/research/2026-12-25_tasks_timer_report/` | 完了したタスクを予定に残す・タイマーから今日のタスクを選ぶ・日報の「今日」の重なり（D-215〜D-218。phase3-v75）：`README.md`（困りごと・案と決まったこと）、`ideas_*.jpg`（比べた案）、`v75_*.jpg`（iPhone 15 と SE） |
-| `docs/research/2026-12-25_faces/` | 表情差分のしくみ（D-219・D-220。phase3-v77）：`README.md`（表情と出す場面の表・資料から変えた所・まだ決めていないこと）、`v76_*.jpg`・`v77_*.jpg`（iPhone 15 と SE。人形は撮影用の見本）、`line_face.md`・`pair.jpg`（表情をセリフに合わせる提案。食い違いの数・ほかの道具のやり方・案・割り当ての下書き）。表情の条件を直すときに読む |
+| `docs/research/2026-12-25_faces/` | 表情差分のしくみ（D-219・D-220。phase3-v77）：`README.md`（表情と出す場面の表・資料から変えた所・まだ決めていないこと）、`v76_*.jpg`〜`v78_*.jpg`（iPhone 15 と SE。人形は撮影用の見本）、`line_face.md`・`pair.jpg`（表情をセリフに合わせる提案。食い違いの数・ほかの道具のやり方・案・割り当ての下書き）。表情の条件を直すときに読む |
 | `docs/research/2026-12-23_lines_final/` | セリフの決定版（D-198。phase3-v67）：`kiinichi_serifu_ketteiban.md`（利用者の決定版。837文と書き方のルール）、`README.md`（入れた数・相談すること・知っておくこと）。セリフを足す・直す前に読む |
 | `docs/research/2026-12-22_explanations_break_latenight/` | 説明文・気になる点の言い方・休憩の声掛け・深夜（D-192〜D-195。phase3-v65）：`README.md`（直したこと・直さなかったこと・仮に決めたこと）、`compare_settings_*.jpg`・`compare_summary_*.jpg`・`compare_home_break_*.jpg`・`compare_home_night_*.jpg`（今と案の比べ画像。`i15` は iPhone 15、`se` は SE） |
 | `docs/research/2026-12-15_schedule_fixes/` | 予定と毎日の時刻の気になる点を直す（D-169。phase3-v56）：`README.md`（気になる点と答え・変えないこと）、`compare_i16.jpg`・`compare_se.jpg`（今と新しい画面の比べ画像） |
@@ -92,7 +92,8 @@
 | `app/stats.js` | 内部の記録（声掛けの数・記録が無かった分。利用者には見せない。週次コメントの材料とホームのセリフの選び分けに使う。D-060 ⑩） |
 | `app/notice.js` | 通知の本文の控え（D-171 ④・D-172）。画面と Service Worker の両方で読み込む。本文・題名・押したときの URL を IndexedDB（`kiinichi-notices`）にだけ置き、送信サーバーに渡す形（キーと時刻・汎用の一言・キーだけの URL）を作る。控えがないときの固定の3つの一言（D-171 ⑩） |
 | `app/notify.js` | 声掛けの通知予約（食事・休憩・夜・就寝前・予定の10分前。毎日の時刻と記録から、今日このあと送るものを作り直し、本文は `notice.js` の控えに、キーと時刻だけ送信サーバーに予約・取り消し。D-015, D-049, D-172） |
-| `app/portrait.js` | 立ち絵（設定で写真から1枚選び、ホームの画面いっぱいに敷く。位置・大きさ・部品の透け具合と、触る場所の印（頭・顔・首・手・体・足。D-083）はホームの上で合わせる（D-067）。画像は IndexedDB、置き方は `db.portrait`。なければ `img/portrait.webp`・`.png`、それもなければ紋章：D-066、D-022 ④） |
+| `app/portrait.js` | 立ち絵（設定で写真から1枚選び、ホームの画面いっぱいに敷く。位置・大きさ・部品の透け具合と、触る場所の印（頭・顔・首・手・体・足。D-083）はホームの上で合わせる（D-067）。画像は IndexedDB、置き方は `db.portrait`。なければ最初から入っている立ち絵（`portrait-default.js`。D-222）、それもなければ紋章：D-066、D-022 ④） |
+| `app/portrait-default.js` | 最初から入っている立ち絵と表情の一覧、最初の置き方（D-222）。絵がそろうまでは `null`（紋章を出す）。`sw.js` も読む |
 | `app/face.js` | 表情差分（D-219〜D-221）：出ているセリフの表情か、時刻と記録から今の表情を決めて、ホームの立ち絵を差し替える。セリフごとの割り当てはセリフ集の `face`。設定の「表情ごとの画像」の一覧と、ホームでの見比べも。時刻と記録の条件・優先順はここだけに置く |
 | `app/touch.js` | キィニチに触ったときの反応（段階・場所・時間帯・長押し）と、ホームを開いたときの場面（初回起動・翌日の再訪・疲れた日・節目・タスクの進み具合・レア）。優先順は D-083 ④ |
 | `app/sync.js` | スプレッドシートへの控え（端末のデータを GAS のウェブアプリに送る。送るだけ。設定の「スプレッドシートへの控え」。D-050） |
@@ -104,7 +105,7 @@
 | `app/manifest.webmanifest` | ホーム画面に追加したときの名前・色・アイコン |
 | `app/send.html`, `app/send.js` | 検証用の送信ページ（ntfy。Web Push の欄は段 8 で外した。D-185） |
 | `app/data/dialogue.json` | セリフ集（`data/dialogue_template.yaml` から生成。直接編集しない） |
-| `app/img/` | 装飾の SVG（紋章・吊り線・段々の帯・粒、各画面の一言の面の小さな紋章 `mini-emblem.svg`：D-059）。立ち絵を置く場所（`portrait.webp`） |
+| `app/img/` | 装飾の SVG（紋章・吊り線・段々の帯・粒、各画面の一言の面の小さな紋章 `mini-emblem.svg`：D-059）。最初から入っている立ち絵と表情は `portrait/` に置く（D-222） |
 | `app/icons/` | アプリのアイコン |
 | `app/sounds/` | 効果音（効果音ラボ。出典と使い方の決まりは `app/sounds/README.md`。R8 で利用者が選んだ5つ。`app/sound.js` が鳴らす） |
 
