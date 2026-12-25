@@ -58,6 +58,24 @@ class DialogueTest(unittest.TestCase):
                         self.assertIn(k, ("lines_friend", "lines_sweet"), f"{trigger}/{cond['id']} の {k}")
                         self.assertTrue(isinstance(v, list) and v and all(isinstance(x, str) and x for x in v), f"{trigger}/{cond['id']} の {k}")
 
+    def test_faces_are_known_and_match_the_lines(self):
+        """表情（D-220）：名前は決めたものだけ。文ごとに並べたときは、文の数と同じ"""
+        known = {"auto", "normal", "morning", "work", "worried", "soft", "late", "trouble", "shy", "guard", "fest"}
+        data = json.loads(build_dialogue.build())
+        for trigger, body in data.items():
+            for cond in body.get("conditions", []):
+                for k in cond:
+                    if not k.startswith("face"):
+                        continue
+                    where = f"{trigger}/{cond['id']} の {k}"
+                    self.assertIn(k, ("face", "face_friend", "face_sweet"), where)
+                    v = cond[k]
+                    if isinstance(v, list):
+                        self.assertEqual(len(v), len(cond[k.replace("face", "lines")]), where)
+                    self.assertLessEqual(set(v if isinstance(v, list) else [v]), known, where)
+                if isinstance(cond.get("face"), list):  # 並べるときは、関係性ごとに書く（文が違うため）
+                    self.assertTrue("face_friend" in cond and "face_sweet" in cond, f"{trigger}/{cond['id']}")
+
 
 if __name__ == "__main__":
     unittest.main()

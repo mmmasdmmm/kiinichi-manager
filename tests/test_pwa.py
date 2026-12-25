@@ -5775,11 +5775,11 @@ class PwaTest(unittest.TestCase):
     FACE_ALL = {k: {"w": 300, "h": 600, "alpha": True, "at": 1} for k in ("morning", "work", "worried", "soft", "late")}
     FACE_BASE = {"w": 300, "h": 600, "alpha": True, "scale": 1, "x": 0, "y": 0, "ui": 0, "at": 1}
 
-    def face_page(self, faces=None, extra=None, day=9, hour=10, minute=0):
+    def face_page(self, faces=None, extra=None, day=9, hour=10, minute=0, **kw):
         """表情の決め方だけを見るページ（画像そのものは入れない）。毎日の時刻は前からの既定（起床 7:00・仕事 9:00〜18:30・就寝 23:30）"""
         data = {"db.portrait": self.FACE_BASE, "db.faces": self.FACE_ALL if faces is None else faces, **(extra or {})}
         init = "".join("if (!localStorage.getItem('%s')) localStorage.setItem('%s', %s);" % (k, k, json.dumps(json.dumps(v, ensure_ascii=False))) for k, v in data.items())
-        return self.clock_page(hour, minute, "#home", day=day, init_script=init)
+        return self.clock_page(hour, minute, "#home", day=day, init_script=init, **kw)
 
     FACE_AT = """([when, data, keep]) => { for (const k of ['db.records', 'db.reports', 'db.tasks', ...(keep ? [] : ['db.faceNow'])]) if (!keep || k in data) localStorage.removeItem(k);
       for (const [k, v] of Object.entries(data)) localStorage.setItem(k, JSON.stringify(v)); return Face.update(new Date(when)); }"""
@@ -5847,10 +5847,74 @@ class PwaTest(unittest.TestCase):
         self.assertEqual([at("11:00", task, False), at("21:00", tired, False), at("00:30", {}, False)], ["work", None, None])
         # 日中の過ごし方が「なし」なら、仕事中の行も出さない
         page = self.face_page(extra={"db.prefs": {"daytime": "none"}}, day=10)
-        self.assertEqual(page.evaluate("Face.FACES.map((f) => f.name)"), ["朝", "心配", "柔らかい", "深夜"])
+        self.assertEqual(page.evaluate("Face.FACES.map((f) => f.name)"), ["朝", "心配", "柔らかい", "深夜", "困り", "照れ"])
         self.assertIsNone(at("11:00", {}, False))
         page = self.face_page(extra={"db.prefs": {"daytime": "school"}}, day=10)
         self.assertEqual(page.evaluate("Face.FACES[1]"), {"id": "work", "name": "授業中", "when": "授業開始から授業終わりまで"})
+
+    def test_face_follows_the_shown_line(self):
+        """セリフに表情が決めてあれば、そのセリフが出ている間はその表情。おまかせなら時刻と記録（D-220。本物のセリフ集の割り当てで）"""
+        every = {k: self.FACE_ALL["work"] for k in ("morning", "work", "worried", "soft", "late", "trouble", "shy")}
+        def open_home(faces, tone="client"):
+            page = self.face_page(faces=faces, extra={"db.prefs": {"tone": tone}}, day=10, hour=11, routes=self.REAL_LINES)
+            page.wait_for_function("dialogue !== null && document.getElementById('bubble-text').textContent !== ''", timeout=3_000)
+            return page
+        say = lambda page, key, index=0, press=True: page.evaluate("([k, i]) => { showLine(k, { index: i }); return Face.update(new Date()); }", [key, index])
+        page = open_home(every)
+        # おまかせ → 仕事の時間帯なので仕事中。決めてあるセリフ → その表情（10分待たずに、すぐ）。次がおまかせなら戻る
+        self.assertEqual([say(page, k) for k in ("touch.hand", "touch.rapid", "touch.hand", "record_done.sleep", "home.after_concern", "home.tasks_all", "touch.day")],
+                         ["work", "trouble", "work", "late", "worried", "soft", "work"])
+        # 時間がたっても、セリフが出ている間はそのまま
+        say(page, "touch.rapid")
+        page.clock.fast_forward(20 * 60_000)
+        self.assertEqual(page.evaluate("Face.update(new Date())"), "trouble")
+        # 「疲れた」のあとでも、褒めるセリフは柔らかい
+        page.evaluate("Report.setMoodFor('tired', new Date())")
+        self.assertEqual([say(page, "touch.hand"), say(page, "home.tasks_all"), say(page, "touch.hand")], ["worried", "soft", "worried"])
+        # 警戒・節目は、困り・柔らかいで代わりに出す
+        self.assertEqual([say(page, "touch.neck"), say(page, "rare.day7")], ["trouble", "soft"])
+        # 関係性・文ごとに違う
+        page = open_home(every, "friend")
+        self.assertEqual([say(page, "morning_wake.early", i) for i in range(3)], ["worried", "morning", "morning"])
+        self.assertEqual([say(page, "hold.hand", i) for i in range(3)], ["trouble", "worried", "work"])
+        page = open_home(every, "sweet")
+        self.assertEqual([say(page, k) for k in ("touch.rapid", "touch.neck", "touch.return")], ["work", "shy", "soft"])
+        # 画像がないとき：近い表情か通常。時刻と記録の表情で代わりにはしない
+        page = open_home({k: every[k] for k in ("work", "soft")})
+        self.assertEqual([say(page, k) for k in ("touch.hand", "touch.rapid", "touch.neck", "record_done.sleep", "rare.day7")], ["work", None, None, None, "soft"])
+        page = open_home({k: every[k] for k in ("work", "soft")}, "sweet")
+        self.assertEqual(say(page, "touch.neck"), "soft")
+        # 記録の返事を取り消したら、前のセリフと表情に戻る
+        page = open_home(every)
+        say(page, "touch.rapid")
+        page.evaluate("pressRecord('sleep')")
+        self.assertEqual(page.evaluate("Face.update(new Date())"), "late")
+        page.click("#toast button")
+        self.assertEqual([page.text_content("#bubble-text"), page.evaluate("Face.update(new Date())")], ["……何だ。", "trouble"])
+
+    def test_face_opens_with_the_lines_face_without_flash(self):
+        """開いたとき、時間帯の顔や通常の画像が一瞬出てから替わらない。触った返事では画像がすぐ替わる（D-220）"""
+        import base64
+        colors = {"portrait": (40, 120, 90, 255), "face:work": (50, 50, 200, 255), "face:worried": (200, 50, 50, 255), "face:trouble": (200, 200, 50, 255)}
+        b64 = {k: base64.b64encode(make_png(30, 60, c)).decode() for k, c in colors.items()}
+        faces = {k.split(":")[1]: self.FACE_ALL["work"] for k in b64 if ":" in k}
+        page = self.face_page(faces=faces, extra={"db.reports": {"2026-11-09": {"mood": "normal", "savedAt": 1, "concern": "x"}}, "db.records": {"2026-11-10": {"work_start": {"time": "09:00", "at": 1}}}},
+                              day=10, hour=9, minute=30, routes=self.REAL_LINES)
+        page.evaluate("async (all) => { const o = {}; for (const [k, b] of Object.entries(all)) o[k] = new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], { type: 'image/png' }); await Portrait.putAll(o); localStorage.removeItem('db.scenes'); }", b64)
+        page.add_init_script("window.seen = []; document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => { const s = document.getElementById('portrait-photo').getAttribute('src'); if (s && s !== seen[seen.length - 1]) seen.push(s); }).observe(document.getElementById('portrait-photo'), { attributes: true, attributeFilter: ['src'] }));")
+        page.evaluate("Object.keys(localStorage).filter((k) => !['setup.done', 'db.portrait', 'db.faces', 'db.reports', 'db.records'].includes(k)).forEach((k) => localStorage.removeItem(k))")
+        page.reload()
+        page.wait_for_function("window.seen.length > 0", timeout=5_000)
+        page.wait_for_timeout(500)
+        self.assertIn("昨日気にしていたこと", page.text_content("#bubble-text"))
+        self.assertEqual([page.evaluate(self.PIXEL), page.evaluate("seen.length")], [[200, 50, 50], 1])
+        # 同じ表情に戻ったときは、読み直さず同じ画像を使う
+        page.evaluate("showLine('touch.rapid')")
+        page.wait_for_function("seen.length === 2", timeout=3_000)
+        self.assertEqual(page.evaluate(self.PIXEL), [200, 200, 50])
+        page.evaluate("showLine('home.after_concern')")
+        page.wait_for_function("seen.length === 3", timeout=3_000)
+        self.assertEqual([page.evaluate(self.PIXEL), page.evaluate("seen[0] === seen[2]")], [[200, 50, 50], True])
 
     def set_face(self, page, name, png):
         """設定の「表情ごとの画像」を開いて、名前の行で画像を選ぶ → ホームで見比べる板が出る"""
@@ -5879,10 +5943,11 @@ class PwaTest(unittest.TestCase):
         page.click("#faces-open")
         page.wait_for_selector("#faces[open]", timeout=3_000)
         rows = page.eval_on_selector_all("#faces-list li", "els => els.map((e) => [e.querySelector('.sheet-name').textContent, e.querySelector('.sheet-state').textContent, e.querySelector('.face-act').textContent])")
-        self.assertEqual(rows, [["朝", "起床から1時間半", "選ぶ ›"], ["仕事中", "仕事開始から仕事終わりまで", "選ぶ ›"], ["心配", "「疲れた」から2時間と、次の朝", "選ぶ ›"],
-                                ["柔らかい", "日報の保存・タスクの完了から30分", "選ぶ ›"], ["深夜", "0〜4時と、就寝の30分後から", "選ぶ ›"]])
+        self.assertEqual(rows, [["朝", "起床から1時間半", "選ぶ ›"], ["仕事中", "仕事開始から仕事終わりまで", "選ぶ ›"], ["心配", "疲れた日と、気づかうセリフ", "選ぶ ›"],
+                                ["柔らかい", "完了・日報のあと、褒めるセリフ", "選ぶ ›"], ["深夜", "0〜4時と、寝る前のセリフ", "選ぶ ›"],
+                                ["困り", "触りすぎたときなどのセリフ", "選ぶ ›"], ["照れ", "照れるセリフ（主に甘やかし版）", "選ぶ ›"]])
         self.assertTrue(all(h >= 52 for h in page.eval_on_selector_all(".face-row", "els => els.map((e) => e.getBoundingClientRect().height)")))
-        self.assertEqual(page.evaluate("(() => { const d = document.getElementById('faces'); return [d.scrollWidth - d.clientWidth, d.scrollHeight - d.clientHeight]; })()"), [0, 0])
+        self.assertEqual(page.evaluate("(() => { const d = document.getElementById('faces'); return [d.scrollWidth - d.clientWidth, d.scrollHeight - d.clientHeight <= 52]; })()"), [0, True])  # iPhone SE では1行ぶんまでのスクロール（7行。D-220）
         # 選ぶ → ホームで見比べる → 保存すると一覧に戻る
         self.set_face(page, "深夜", make_png(300, 600, late))
         self.assertEqual([page.evaluate("location.hash"), page.is_hidden("#faces"), page.text_content("#face-check-title"), page.text_content("#face-check-status")], ["#home", True, "「深夜」の画像", ""])

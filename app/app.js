@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v76';
+const APP_VERSION = 'phase3-v77';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -217,6 +217,8 @@ function applyPeriod(now = new Date()) {
 // 自動で出す一言（press 以外）は、今出ている一言より重いか同じときだけ入れ替える。開き直したとき（読み込み・通知・10分以上裏にあった）は数え直す
 const LINE_WEIGHT = { press: 0, notice: 1, after: 2, carry: 3, idle: 4, normal: 5 };
 let homeWeight = null; // 今出ている一言の重さ（null：まだ何も出していない・開き直した）
+let homeFace = null;   // 今出ている一言の表情（null：おまかせ。D-220）。立ち絵に出すのは face.js
+function setHomeFace(face) { homeFace = face; window.dispatchEvent(new Event('homeline')); }
 function resetHomeLine() { homeWeight = null; }
 function canShowLine(weight) { return weight === LINE_WEIGHT.press || homeWeight === null || weight <= homeWeight; }
 // セリフを表示する（声の再生は見送り。D-023）。weight を渡さなければ押した操作への返事
@@ -228,6 +230,7 @@ function showLine(key, { index, hash, vars, extra, weight = LINE_WEIGHT.press } 
   const bubble = document.getElementById('bubble-text');
   const { kinich, ahau } = splitAhau(fillLine(picked.text, vars));
   bubble.textContent = kinich + (extra || '');
+  setHomeFace(lineFace(key, picked.index));
   showAhau(ahau);
   document.getElementById('bubble-choices').hidden = true; // 選択肢は、それを出したセリフのときだけ
   document.getElementById('bubble-mood').hidden = true;
@@ -254,6 +257,7 @@ function showIdle(now = new Date()) {
   if (showLine('idle_greeting.' + p, { weight: LINE_WEIGHT.normal })) return;
   if (p === 'latenight' && showLine('idle_greeting.night', { weight: LINE_WEIGHT.normal })) return; // 深夜の文がなければ夜の文（D-195。深夜の文は D-197）
   document.getElementById('bubble-text').textContent = '…';
+  setHomeFace(null);
 }
 
 // ---------- 主ボタン（金の塗り）は 1 つ（V3-02, C4-02） ----------
@@ -522,7 +526,7 @@ function applyRecords(now = new Date()) { renderDock(now, true); if (sheet.open)
 
 // 取り消しの表示（5秒）
 const homeToast = makeToast(document.getElementById('toast'));
-// info = { kind, prevLine, reactionLine } … prevLine は押した直後のときだけ
+// info = { kind, prevLine, prevFace, reactionLine } … prevLine・prevFace は押した直後のときだけ
 // 取り消しの表示の置き場所：夕方の提案の選択肢が出ているあいだは、セリフの面の中（選択肢の下）。ふだんは記録ボタンの上（D-060 ⑫）
 const toastHome = { parent: document.getElementById('toast').parentNode, next: document.getElementById('toast').nextSibling };
 function placeToast() {
@@ -543,11 +547,11 @@ function showRecordToast(info) {
   const nth = k.repeat && st.count > 1 ? `（${st.count}回目）` : '';
   homeToast.show(`「${k.label}」を記録しました${nth}`, () => undoRecord(info));
 }
-function undoRecord({ kind, prevLine, reactionLine }) {
+function undoRecord({ kind, prevLine, prevFace, reactionLine }) {
   Records.unset(kind);
   // 押した直後の取り消しで、セリフがまだ反応のままなら、押す前のセリフに戻す
   const bubble = document.getElementById('bubble-text');
-  if (prevLine !== undefined && bubble.textContent === reactionLine) { bubble.textContent = prevLine; showAhau(''); }
+  if (prevLine !== undefined && bubble.textContent === reactionLine) { bubble.textContent = prevLine; showAhau(''); setHomeFace(prevFace); }
   applyRecords();
 }
 // 記録する（ホームのボタン・一覧から）。反応のセリフを出す。保存できたら true
@@ -622,9 +626,9 @@ function pressRecord(kind) {
     showRecordToast({ kind });
     return false;
   }
-  const prevLine = document.getElementById('bubble-text').textContent;
+  const prevLine = document.getElementById('bubble-text').textContent, prevFace = homeFace;
   if (!recordNow(kind)) { homeToast.show(SAVE_FAILED); return false; } // 保存できなければ記録済みにしない
-  showRecordToast({ kind, prevLine, reactionLine: document.getElementById('bubble-text').textContent });
+  showRecordToast({ kind, prevLine, prevFace, reactionLine: document.getElementById('bubble-text').textContent });
   return true;
 }
 

@@ -21,6 +21,17 @@ function candidates(key, tone = currentTone()) {
   return Array.isArray(lines) && lines.length ? lines : null;
 }
 
+// そのセリフが出ている間の、ホームの立ち絵の表情（D-220）。null は「おまかせ」（時刻と記録で決める。face.js）
+function lineFace(key, index, tone = currentTone()) {
+  const [trigger, condId] = key.split('.');
+  const cond = ((dialogue && dialogue[trigger] && dialogue[trigger].conditions) || []).find((c) => c.id === condId);
+  if (!cond) return null;
+  const own = tone !== 'client' && cond['lines_' + tone] ? cond['face_' + tone] : undefined;
+  const set = own === undefined ? cond.face : own;
+  const face = Array.isArray(set) ? set[index] : set; // 並べてあれば文ごと
+  return face && face !== 'auto' ? face : null;
+}
+
 // "morning_wake.on_time" のようなキーからセリフを1つ選び、{ text, index } を返す
 // index が範囲内の整数ならその候補（通知の line 指定。C5-05）。それ以外は直前と違うものをランダムに（C1-02）
 // セリフの中の {title} などを差し込む（予定の名前など。D-054）

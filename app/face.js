@@ -1,7 +1,8 @@
-// 表情差分（D-219）。時刻と記録から今の表情を1つ決めて、ホームの立ち絵を差し替える。
-// ・表情はセリフとは別に決める（2026-12-14 の依頼 8）。条件と優先順はこのファイルだけに置く
+// 表情差分（D-219・D-220）。今の表情を1つ決めて、ホームの立ち絵を差し替える。
+// ・出ているセリフに表情が決めてあれば、そのセリフが出ている間はその表情（割り当てはセリフ集の face。data/dialogue_template.yaml）
+// ・「おまかせ」のセリフなら、時刻と記録から決める。その条件と優先順はこのファイルだけに置く
 // ・画像は設定の「立ち絵」→「表情ごとの画像」で写真から選ぶ。置き方・触る場所は通常の画像と共通（portrait.js）
-// ・画像のない表情は飛ばして、次に当てはまる表情を出す。どれもなければ通常の画像
+// ・画像がないとき：セリフの表情は近い表情（INSTEAD）か通常の画像。時刻と記録の表情は飛ばして、次に当てはまるもの
 // app.js（Records・todayMood・plannedMinutes）、tasks.js、report.js、routine.js、portrait.js の後に読み込む。
 const Face = (() => {
   const $ = (id) => document.getElementById(id);
@@ -16,11 +17,16 @@ const Face = (() => {
   const FACES = [
     { id: 'morning', name: '朝', when: '起床から1時間半' },
     ...(DAYTIME.uses ? [{ id: 'work', name: DAYTIME.kind === 'school' ? '授業中' : '仕事中', when: `${DAYTIME.start}から${DAYTIME.end}まで` }] : []),
-    { id: 'worried', name: '心配', when: '「疲れた」から2時間と、次の朝' },
-    { id: 'soft', name: '柔らかい', when: '日報の保存・タスクの完了から30分' },
-    { id: 'late', name: '深夜', when: '0〜4時と、就寝の30分後から' },
+    { id: 'worried', name: '心配', when: '疲れた日と、気づかうセリフ' },
+    { id: 'soft', name: '柔らかい', when: '完了・日報のあと、褒めるセリフ' },
+    { id: 'late', name: '深夜', when: '0〜4時と、寝る前のセリフ' },
+    { id: 'trouble', name: '困り', when: '触りすぎたときなどのセリフ' },
+    { id: 'shy', name: '照れ', when: '照れるセリフ（主に甘やかし版）' },
   ];
-  const ORDER = ['worried', 'soft', 'late', 'work', 'morning']; // 前ほど強い
+  // セリフの表情の画像がないときの代わり（なければ通常の画像）。警戒・節目は文が少ないので、画像の枠は作らない
+  const INSTEAD = { guard: ['trouble'], shy: ['soft'], fest: ['soft'] };
+  const START_MS = 1500;       // 開いたとき、最初の一言をこの時間まで待つ（時間帯の顔が一瞬出てから替わらないように）
+  const ORDER = ['worried', 'soft', 'late', 'work', 'morning']; // 時刻と記録で決めるときの強さ（前ほど強い）
 
   // ---------- 今の表情を決める ----------
   // 時刻は「朝4時を 240、深夜1時を 1500」と数える分（logicalMinutes・plannedMinutes と同じ）
@@ -75,9 +81,13 @@ const Face = (() => {
     const v = Store.read(DB.faces, null);
     return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   }
+  let started = false;
+  const put = (face) => { if (started) Portrait.setFace(face); return face; };
+  // セリフの表情（通常と決めてあるとき・画像も代わりもないときは null＝通常の画像）
+  const forLine = (id, have) => [id, ...(INSTEAD[id] || [])].find((x) => have[x]) || null;
   function update(now = new Date()) {
     const have = images();
-    if (!Portrait.conf() || !Object.keys(have).length) { Portrait.setFace(null); return null; }
+    if (!Portrait.conf() || !Object.keys(have).length) return put(null);
     const saved = Store.read(DB.faceNow, null) || {};
     const state = { ...saved };
     const next = pick(now, have, state);
@@ -86,9 +96,7 @@ const Face = (() => {
     const hold = rank(next) > rank(cur) && since >= 0 && since < HOLD_MS; // 強い表情へはすぐ、弱い表情へは10分たってから
     if (!hold && next !== cur) Object.assign(state, { face: next, at: now.getTime() });
     if (JSON.stringify(state) !== JSON.stringify(saved)) Store.write(DB.faceNow, state);
-    const face = hold ? cur : next;
-    Portrait.setFace(face);
-    return face;
+    return put(homeFace ? forLine(homeFace, have) : hold ? cur : next);
   }
 
   // ---------- 設定の「表情ごとの画像」 ----------
@@ -239,7 +247,7 @@ const Face = (() => {
   $('face-check-remove').addEventListener('click', removeCheck);
 
   // ---------- 決め直すとき ----------
-  // 記録・日報・調子が変わったとき、ホームに戻ったとき、アプリに戻ったとき、開いている間は30秒ごと
+  // セリフが替わったとき（すぐ）、記録・日報・調子が変わったとき、ホームに戻ったとき、アプリに戻ったとき、開いている間は30秒ごと
   for (const type of ['recordschange', 'reportsaved', 'moodchange', 'routinechange', 'pageshow']) window.addEventListener(type, () => update());
   window.addEventListener('hashchange', () => {
     if (check && location.hash !== '#home') endCheck(false); // 確かめている途中でほかの画面へ移ったら、保存せずにやめる
@@ -249,7 +257,10 @@ const Face = (() => {
   setInterval(() => { if (document.visibilityState === 'visible') update(); }, 30 * 1000);
   window.addEventListener('portraitchange', () => { renderEntry(); update(); });
 
+  function start() { started = true; update(); }
+  window.addEventListener('homeline', start);
+  setTimeout(() => { if (!started) start(); }, START_MS); // セリフ集が読めないときも、立ち絵は出す
+
   renderEntry();
-  update();
   return { FACES, update };
 })();

@@ -43,7 +43,9 @@ const Portrait = (() => {
   async function putAll(images) {
     const list = [];
     for (const [key, blob] of Object.entries(images)) list.push([key, blob && new Blob([await blob.arrayBuffer()], { type: blob.type || 'image/png' })]);
-    return idbDo('readwrite', (s) => { for (const [key, blob] of list) { if (blob) s.put(blob, key); else s.delete(key); } });
+    const done = await idbDo('readwrite', (s) => { for (const [key, blob] of list) { if (blob) s.put(blob, key); else s.delete(key); } });
+    for (const [key] of list) forget(key);
+    return done;
   }
 
   function conf() {
@@ -118,7 +120,6 @@ const Portrait = (() => {
   }
 
   // ---------- ホーム ----------
-  let homeUrl = null;
   let shown = null; // ホームに出している置き方
   function showEmblem(el) {
     el.dataset.art = 'none';
@@ -161,23 +162,35 @@ const Portrait = (() => {
   let face = null;    // 出す表情（null は通常）。どれにするかは face.js が決める（D-219）
   let preview = null; // 表情の画像を確かめている間に出している画像の URL
   let renderNo = 0;   // 続けて呼ばれたら、最後の1回だけを出す
-  // 表情の画像は、読めることを確かめてから出す。なければ・読めなければ null（通常の画像のまま）
-  async function faceUrl(id) {
-    const blob = await getBlob(faceKey(id));
+  let waiting = Object.keys(Store.read(DB.faces, null) || {}).length > 0; // 表情の画像があれば、最初の表情が決まる（setFace）まで出さない
+  // 読んだ画像は URL のまま持っておく（セリフのたびに表情が替わるので、毎回読み直して待たせない。D-220）。書き換えたら捨てる
+  const kept = new Map(); // 鍵 → { url, img }
+  let old = [];           // 捨てた画像の URL。次の画像に替えてから片づける
+  let writes = 0;
+  function forget(key) {
+    writes += 1;
+    if (kept.has(key)) old.push(kept.get(key).url);
+    kept.delete(key);
+  }
+  // なければ null。読めない画像は、表情なら null（通常の画像を出す）、通常の画像ならそのまま返す（下の error で選び直しを頼む）
+  async function imageUrl(key) {
+    if (kept.has(key)) return kept.get(key).url;
+    const no = writes;
+    const blob = await getBlob(key);
     if (!blob) return null;
     const url = URL.createObjectURL(blob);
-    try { await loadImage(url); return url; } catch (_) { URL.revokeObjectURL(url); return null; }
+    const img = await loadImage(url).catch(() => null);
+    if (img && no === writes && !kept.has(key)) { kept.set(key, { url, img }); return url; }
+    old.push(url);
+    return kept.has(key) ? kept.get(key).url : img || key === BASE ? url : null;
   }
   async function renderHome() {
     const el = $('portrait');
-    if (!el) return;
+    if (!el || waiting) return;
     const no = ++renderNo;
     const c = conf();
-    const blob = c ? await getBlob() : null;
-    const url = blob ? (face && await faceUrl(face)) || URL.createObjectURL(blob) : null;
-    if (no !== renderNo || draft || preview) { if (url) URL.revokeObjectURL(url); return; } // 新しい呼び出し・合わせている途中を上書きしない
-    const old = homeUrl;
-    homeUrl = url;
+    const url = c ? (face && await imageUrl(faceKey(face))) || await imageUrl(BASE) : null;
+    if (no !== renderNo || draft || preview) return; // 新しい呼び出し・合わせている途中を上書きしない
     if (!url) {
       showPhoto(null, null);
       showEmblem(el);
@@ -188,10 +201,12 @@ const Portrait = (() => {
       labelArt(el, '立ち絵（写真から選んだ画像）');
       showPhoto(url, c);
     }
-    if (old) URL.revokeObjectURL(old); // 次の画像に替えてから片づける
+    for (const u of old) if (u !== url) URL.revokeObjectURL(u); // 次の画像に替えてから片づける
+    old = old.filter((u) => u === url);
   }
   function setFace(id) {
-    if (face === id) return;
+    if (!waiting && face === id) return;
+    waiting = false;
     face = id;
     renderHome();
   }
@@ -470,6 +485,7 @@ const Portrait = (() => {
     // 保存した画像が読めなかったら、紋章に戻して選び直しを頼む（「？」の印のままにしない）
     $('portrait-photo').addEventListener('error', () => {
       if (editing() || !$('portrait-photo').getAttribute('src')) return;
+      for (const key of [...kept.keys()]) forget(key);
       showPhoto(null, null);
       showEmblem($('portrait'));
       loadBundled($('portrait'));

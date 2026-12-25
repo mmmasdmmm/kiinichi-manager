@@ -4,6 +4,7 @@
     "conditions": [
       {
         "id": "on_time",
+        "face": "morning",
         "when": "起床予定時刻との差が±15分以内",
         "lines": [
           "予定どおりだな。いい出だしだ。",
@@ -23,6 +24,17 @@
       },
       {
         "id": "early",
+        "face": "morning",
+        "face_friend": [
+          "worried",
+          "morning",
+          "morning"
+        ],
+        "face_sweet": [
+          "morning",
+          "morning",
+          "worried"
+        ],
         "when": "起床予定時刻より15分以上早い",
         "lines": [
           "予定より早いな。",
@@ -42,6 +54,12 @@
       },
       {
         "id": "late",
+        "face": "morning",
+        "face_sweet": [
+          "morning",
+          "morning",
+          "worried"
+        ],
         "when": "起床予定時刻より15分以上遅い",
         "lines": [
           "少し遅れたな。予定はまだ崩れていない。",
@@ -66,6 +84,7 @@
     "conditions": [
       {
         "id": "default",
+        "face": "work",
         "when": "常に",
         "lines": [
           "わかった。何かあったら声をかけてくれ。",
@@ -85,6 +104,7 @@
       },
       {
         "id": "school",
+        "face": "work",
         "when": "日中の過ごし方が「学校」で、「授業開始」を押した（D-187。文面は D-188 で確定）",
         "lines": [
           "わかった。授業中は、こちらからは声をかけない。",
@@ -166,6 +186,16 @@
       },
       {
         "id": "work_end",
+        "face_friend": [
+          "auto",
+          "auto",
+          "soft"
+        ],
+        "face_sweet": [
+          "soft",
+          "auto",
+          "soft"
+        ],
         "when": "仕事終わりを記録した",
         "lines": [
           "今日の仕事は終わりだな。",
@@ -185,6 +215,16 @@
       },
       {
         "id": "school_end",
+        "face_friend": [
+          "auto",
+          "auto",
+          "soft"
+        ],
+        "face_sweet": [
+          "soft",
+          "auto",
+          "soft"
+        ],
         "when": "日中の過ごし方が「学校」で、授業終わりを記録した（D-187。文面は D-188 で確定）",
         "lines": [
           "今日の授業は終わりだな。",
@@ -242,6 +282,7 @@
       },
       {
         "id": "brush",
+        "face": "late",
         "when": "歯磨きを記録した",
         "lines": [
           "歯は磨いたな。それでいい。",
@@ -261,6 +302,7 @@
       },
       {
         "id": "sleep",
+        "face": "late",
         "when": "就寝を記録した",
         "lines": [
           "わかった。おやすみ。",
@@ -371,6 +413,7 @@
       },
       {
         "id": "bath_late",
+        "face": "late",
         "when": "入浴を予定より1時間以上遅く記録した（D-162。仮案：利用者の確認待ち）",
         "lines": [
           "遅い入浴だったな。髪を乾かしたら、早めに休め。"
@@ -508,6 +551,11 @@
       },
       {
         "id": "kept",
+        "face_friend": [
+          "auto",
+          "auto",
+          "trouble"
+        ],
         "when": "「このまま」を押した",
         "lines": [
           "わかった。そのまま残しておく。",
@@ -527,6 +575,7 @@
       },
       {
         "id": "tired",
+        "face": "worried",
         "when": "今日の調子が「疲れた」で、今日までのタスクが残っている（確定。D-073、D-074）",
         "lines": [
           "疲れているなら、今日までの{n}件は明日に回していい。",
@@ -608,6 +657,7 @@
       },
       {
         "id": "ok",
+        "face": "soft",
         "when": "「元気」「ふつう」を選び、今日までのタスクは残っていない",
         "lines": [
           "わかった。",
@@ -627,6 +677,7 @@
       },
       {
         "id": "tired",
+        "face": "worried",
         "when": "「疲れた」を選び、今日までのタスクは残っていない",
         "lines": [
           "そうか。今日は早めに休んでくれ。",
@@ -699,6 +750,7 @@
     "conditions": [
       {
         "id": "breakfast_missed",
+        "face": "worried",
         "when": "朝食の記録なしが3日続いた",
         "lines": [
           "ここ3日、朝の食事の記録がない。",
@@ -718,6 +770,7 @@
       },
       {
         "id": "lunch_missed",
+        "face": "worried",
         "when": "昼食の記録なしが3日続いた",
         "lines": [
           "ここ3日、昼の食事の記録がない。",
@@ -737,6 +790,7 @@
       },
       {
         "id": "dinner_missed",
+        "face": "worried",
         "when": "夕食の記録なしが3日続いた",
         "lines": [
           "ここ3日、夜の食事の記録がない。",
@@ -1222,6 +1276,7 @@
     "conditions": [
       {
         "id": "all_done",
+        "face": "soft",
         "when": "未完了0件",
         "lines": [
           "今日の分は全部終わっている。",
@@ -1284,6 +1339,7 @@
     "conditions": [
       {
         "id": "default",
+        "face": "late",
         "when": "常に",
         "lines": [
           "そろそろ寝る時間だ。",
@@ -2142,6 +2198,8 @@
     "conditions": [
       {
         "id": "rapid",
+        "face": "trouble",
+        "face_sweet": "auto",
         "when": "3秒以内に3回触った（連続）",
         "lines": [
           "……何だ。",
@@ -2161,6 +2219,12 @@
       },
       {
         "id": "warn",
+        "face": "trouble",
+        "face_sweet": [
+          "trouble",
+          "trouble",
+          "shy"
+        ],
         "when": "連続のあとも触り続けた（注意）",
         "lines": [
           "さっきから何度目だ。",
@@ -2180,6 +2244,8 @@
       },
       {
         "id": "after_warn",
+        "face": "trouble",
+        "face_sweet": "shy",
         "when": "注意のあとも触り続けた",
         "lines": [
           "……聞こえていなかったのか。",
@@ -2199,6 +2265,7 @@
       },
       {
         "id": "stop",
+        "face": "trouble",
         "when": "さらに続けた（打ち切り。このあと3分は黙る）",
         "lines": [
           "しばらく黙る。",
@@ -2218,6 +2285,7 @@
       },
       {
         "id": "return",
+        "face_sweet": "soft",
         "when": "打ち切りから1時間以内にまた触った（再訪）",
         "lines": [
           "戻ったか。さっきのは何だったんだ。",
@@ -2332,6 +2400,8 @@
       },
       {
         "id": "head",
+        "face": "trouble",
+        "face_sweet": "shy",
         "when": "頭の印を触った",
         "lines": [
           "……頭に何か付いていたか。",
@@ -2351,6 +2421,8 @@
       },
       {
         "id": "face",
+        "face_friend": "trouble",
+        "face_sweet": "shy",
         "when": "顔の印を触った",
         "lines": [
           "何だ。",
@@ -2370,6 +2442,8 @@
       },
       {
         "id": "neck",
+        "face": "guard",
+        "face_sweet": "shy",
         "when": "首の印を触った",
         "lines": [
           "……そこは急所だ。",
@@ -2408,6 +2482,8 @@
       },
       {
         "id": "body",
+        "face": "trouble",
+        "face_sweet": "auto",
         "when": "体の印を触った",
         "lines": [
           "……何を確かめている。",
@@ -2427,6 +2503,8 @@
       },
       {
         "id": "foot",
+        "face": "trouble",
+        "face_sweet": "auto",
         "when": "足の印を触った（左右共通）",
         "lines": [
           "……足に何かあるのか。",
@@ -2451,6 +2529,8 @@
     "conditions": [
       {
         "id": "head",
+        "face": "trouble",
+        "face_sweet": "shy",
         "when": "頭を長押し",
         "lines": [
           "……長いな。",
@@ -2470,6 +2550,8 @@
       },
       {
         "id": "face",
+        "face": "trouble",
+        "face_sweet": "shy",
         "when": "顔を長押し",
         "lines": [
           "……近い。",
@@ -2489,6 +2571,8 @@
       },
       {
         "id": "neck",
+        "face": "guard",
+        "face_sweet": "shy",
         "when": "首を長押し",
         "lines": [
           "……それ以上は、警戒するだけだ。",
@@ -2508,6 +2592,13 @@
       },
       {
         "id": "hand",
+        "face": "trouble",
+        "face_friend": [
+          "trouble",
+          "worried",
+          "auto"
+        ],
+        "face_sweet": "shy",
         "when": "手を長押し",
         "lines": [
           "……握手なら、もう済ませたはずだ。",
@@ -2527,6 +2618,17 @@
       },
       {
         "id": "body",
+        "face": [
+          "trouble",
+          "trouble",
+          "worried"
+        ],
+        "face_friend": [
+          "trouble",
+          "trouble",
+          "worried"
+        ],
+        "face_sweet": "shy",
         "when": "体を長押し",
         "lines": [
           "……寄りかかっているのか。",
@@ -2546,6 +2648,8 @@
       },
       {
         "id": "foot",
+        "face": "trouble",
+        "face_sweet": "shy",
         "when": "足を長押し",
         "lines": [
           "……動けない。",
@@ -2613,6 +2717,7 @@
       },
       {
         "id": "tasks_some",
+        "face": "soft",
         "when": "タスクを完了してホームに戻った。今日までの残りあり",
         "lines": [
           "{done}件片づいた。残りは{left}件だ。",
@@ -2632,6 +2737,7 @@
       },
       {
         "id": "tasks_all",
+        "face": "soft",
         "when": "今日までの分が全部片づいた",
         "lines": [
           "今日までの分は、全部片づいた。",
@@ -2651,6 +2757,7 @@
       },
       {
         "id": "tired_today",
+        "face": "worried",
         "when": "今日の調子が「疲れた」でホームを開いた（1日1回）",
         "lines": [
           "今日は疲れている日だな。",
@@ -2670,6 +2777,7 @@
       },
       {
         "id": "after_tired",
+        "face": "worried",
         "when": "「疲れた」の日の次の日、最初に開いた（1日1回）",
         "lines": [
           "おはよう。昨日の疲れは抜けたか。",
@@ -2689,6 +2797,7 @@
       },
       {
         "id": "after_late",
+        "face": "worried",
         "when": "就寝の記録が予定より30分を超えて遅かった次の日（1日1回）",
         "lines": [
           "昨夜は寝るのが遅かったな。",
@@ -2708,6 +2817,7 @@
       },
       {
         "id": "after_report",
+        "face": "soft",
         "when": "日報を保存してホームに戻った（1回だけ）（D-162。仮案：利用者の確認待ち）。依頼人版は依頼の例文",
         "lines": [
           "今日のことは把握した。"
@@ -2734,6 +2844,7 @@
       },
       {
         "id": "after_concern",
+        "face": "worried",
         "when": "前の日の日報の「気になったこと」に何か書いてあった次の日。中身は読み上げない（D-162。仮案：利用者の確認待ち）",
         "lines": [
           "昨日気にしていたことは、少し落ち着いたか。"
@@ -2747,6 +2858,7 @@
       },
       {
         "id": "after_looking_forward",
+        "face": "soft",
         "when": "前の日の日報に「楽しみ」の言葉があり、今日予定がある（D-162。仮案：利用者の確認待ち）。依頼人版は依頼の例文",
         "lines": [
           "昨日、楽しみだと書いていたな。今日のことか。"
@@ -2808,6 +2920,17 @@
     "conditions": [
       {
         "id": "open",
+        "face": "soft",
+        "face_friend": [
+          "soft",
+          "shy",
+          "shy"
+        ],
+        "face_sweet": [
+          "soft",
+          "shy",
+          "soft"
+        ],
         "when": "ホームを開いたとき、低い確率",
         "lines": [
           "……この依頼は、悪くない。",
@@ -2827,6 +2950,7 @@
       },
       {
         "id": "day7",
+        "face": "fest",
         "when": "使い始めて7日目",
         "lines": [
           "7日目だ。続いている。",
@@ -2846,6 +2970,7 @@
       },
       {
         "id": "day30",
+        "face": "fest",
         "when": "使い始めて30日目",
         "lines": [
           "30日目だ。",
@@ -2865,6 +2990,7 @@
       },
       {
         "id": "day100",
+        "face": "fest",
         "when": "使い始めて100日目",
         "lines": [
           "100日目だ。……長い付き合いになったな。",

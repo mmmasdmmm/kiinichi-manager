@@ -7,6 +7,11 @@
 # 話し方（D-082）: lines は依頼人版（既定）。友人版・甘やかし版の文は同じ条件に lines_friend・lines_sweet として足す。
 #   その版の文がない場面は、lines（依頼人版）を出す。
 #
+# 表情（D-220）: face は、そのセリフが出ている間のホームの立ち絵の表情。書かない場面と auto は「おまかせ」（時刻と記録で決める。app/face.js）。
+#   使える名前: morning 朝・work 仕事中・worried 心配・soft 柔らかい・late 深夜・trouble 困り・shy 照れ・guard 警戒・fest 節目・normal 通常・auto おまかせ
+#   関係性で違うときは face_friend・face_sweet を足す（なければ face と同じ）。文ごとに違うときは [worried, morning, auto] のように文の順に並べる。
+#   文を足す・並べ替えるときは、並べた表情の数と順も直す（tests/test_dialogue.py が数を確かめる）
+#
 # 口調ルール（CLAUDE.md参照）:
 #   - 依頼人版は上司くらいの温度感。友人版・甘やかし版は D-082
 #   - 過剰な称賛・連続した励ましはしない（甘やかし版も励まし続けない）
@@ -16,6 +21,7 @@ morning_wake:
   description: 起床操作をトリガーに、起床予定時刻との差分で分岐する 【文面】利用者の文面（依頼人版・友人版・甘やかし版。D-085）
   conditions:
   - id: on_time
+    face: morning
     when: 起床予定時刻との差が±15分以内
     lines:
     - 予定どおりだな。いい出だしだ。
@@ -30,6 +36,9 @@ morning_wake:
     - 起きられたなら十分だ。今日の予定は、急がず確かめればいい。
     - 今日も起きてきたな。……待ってた。
   - id: early
+    face: morning
+    face_friend: [worried, morning, morning]
+    face_sweet: [morning, morning, worried]
     when: 起床予定時刻より15分以上早い
     lines:
     - 予定より早いな。
@@ -44,6 +53,8 @@ morning_wake:
     - 早起きした分、朝飯はゆっくり食べていい。
     - 眠れなかったのか。昼に少しでも目を閉じてくれ。
   - id: late
+    face: morning
+    face_sweet: [morning, morning, worried]
     when: 起床予定時刻より15分以上遅い
     lines:
     - 少し遅れたな。予定はまだ崩れていない。
@@ -61,6 +72,7 @@ work_start:
   description: 「仕事開始」操作への固定応答 【文面】利用者の文面（依頼人版・友人版・甘やかし版。D-085）
   conditions:
   - id: default
+    face: work
     when: 常に
     lines:
     - わかった。何かあったら声をかけてくれ。
@@ -75,6 +87,7 @@ work_start:
     - 困ったら、すぐ呼んでいい。手は空けておく。
     - 終わったら、どうだったか聞かせてくれ。
   - id: school
+    face: work
     when: 日中の過ごし方が「学校」で、「授業開始」を押した（D-187。文面は D-188 で確定）
     lines:
     - わかった。授業中は、こちらからは声をかけない。
@@ -134,6 +147,8 @@ record_done:
     - 戻る時間は気にしなくていい。タイマーを使うなら、俺が知らせる。
     - 俺が言う前に休んだな。その調子でいい。
   - id: work_end
+    face_friend: [auto, auto, soft]
+    face_sweet: [soft, auto, soft]
     when: 仕事終わりを記録した
     lines:
     - 今日の仕事は終わりだな。
@@ -148,6 +163,8 @@ record_done:
     - ここから先は、仕事のことは忘れていい。好きに過ごしてくれ。
     - お疲れ。今日の分は、これで終わりだ。
   - id: school_end
+    face_friend: [auto, auto, soft]
+    face_sweet: [soft, auto, soft]
     when: 日中の過ごし方が「学校」で、授業終わりを記録した（D-187。文面は D-188 で確定）
     lines:
     - 今日の授業は終わりだな。
@@ -190,6 +207,7 @@ record_done:
     - 髪はしっかり乾かしてくれ。湯冷めしたら、俺が困る。
     - 風呂上がりくらい、何も考えずにいていい。
   - id: brush
+    face: late
     when: 歯磨きを記録した
     lines:
     - 歯は磨いたな。それでいい。
@@ -204,6 +222,7 @@ record_done:
     - あとは寝るだけだ。明日の支度は、朝で間に合う。
     - ……こういう小さいことを欠かさないところ、嫌いじゃない。
   - id: sleep
+    face: late
     when: 就寝を記録した
     lines:
     - わかった。おやすみ。
@@ -274,6 +293,7 @@ record_done:
     lines_sweet:
     - 早めに済ませたな。あとはゆっくりしていい。
   - id: bath_late
+    face: late
     when: 入浴を予定より1時間以上遅く記録した（D-162。仮案：利用者の確認待ち）
     lines:
     - 遅い入浴だったな。髪を乾かしたら、早めに休め。
@@ -370,6 +390,7 @@ work_end_check:
     - 明日の朝、最初に見てくれればいい。今夜はもう忘れていい。
     - よく決めたな。休むと決めるのも、簡単じゃない。
   - id: kept
+    face_friend: [auto, auto, trouble]
     when: 「このまま」を押した
     lines:
     - わかった。そのまま残しておく。
@@ -384,6 +405,7 @@ work_end_check:
     - 続けるならタイマーを使ってくれ。時間が来たら、俺が知らせる。
     - 付き合う。ただし、日付が変わる前には止める。
   - id: tired
+    face: worried
     when: 今日の調子が「疲れた」で、今日までのタスクが残っている（確定。D-073、D-074）
     lines:
     - 疲れているなら、今日までの{n}件は明日に回していい。
@@ -443,6 +465,7 @@ work_end_mood:
     - どんな一日でもいい。調子だけ聞かせてくれ。
     - 一日の終わりに、お前の話を聞くのは悪くない。
   - id: ok
+    face: soft
     when: 「元気」「ふつう」を選び、今日までのタスクは残っていない
     lines:
     - わかった。
@@ -457,6 +480,7 @@ work_end_mood:
     - その調子のまま、今夜は好きに過ごしてくれ。
     - 崩れずに一日を終えたか。悪くない一日だ。
   - id: tired
+    face: worried
     when: 「疲れた」を選び、今日までのタスクは残っていない
     lines:
     - そうか。今日は早めに休んでくれ。
@@ -508,6 +532,7 @@ pattern_check:
   description: ホームを開いたときの時間帯の一言の代わりに、記録のくせに合わせて出す一言。同じ食事の記録なしが3日続いたら（その日1回だけ）。内部の記録（db.stats）から決める（確定。D-060 ⑩、H-022 ③、D-065） 【文面】利用者の文面（依頼人版・友人版・甘やかし版。D-085）
   conditions:
   - id: breakfast_missed
+    face: worried
     when: 朝食の記録なしが3日続いた
     lines:
     - ここ3日、朝の食事の記録がない。
@@ -522,6 +547,7 @@ pattern_check:
     - 押し忘れならいい。食べられていないなら、少しでいいから口に入れてくれ。
     - 朝の食事を抜くほど忙しいなら、忙しさのほうを一緒に見直そう。
   - id: lunch_missed
+    face: worried
     when: 昼食の記録なしが3日続いた
     lines:
     - ここ3日、昼の食事の記録がない。
@@ -536,6 +562,7 @@ pattern_check:
     - 押し忘れならいい。食べられていないなら、少しでいいから口に入れてくれ。
     - 昼の食事を抜くほど忙しいなら、忙しさのほうを一緒に見直そう。
   - id: dinner_missed
+    face: worried
     when: 夕食の記録なしが3日続いた
     lines:
     - ここ3日、夜の食事の記録がない。
@@ -848,6 +875,7 @@ night_check:
   description: 未完了の日課数に応じて反応を分岐 【文面】利用者の文面（依頼人版・友人版・甘やかし版。D-085）
   conditions:
   - id: all_done
+    face: soft
     when: 未完了0件
     lines:
     - 今日の分は全部終わっている。
@@ -893,6 +921,7 @@ before_sleep:
   description: 就寝予定時刻前後の挨拶 【文面】利用者の文面（依頼人版・友人版・甘やかし版。D-085）
   conditions:
   - id: default
+    face: late
     when: 常に
     lines:
     - そろそろ寝る時間だ。
@@ -1517,6 +1546,8 @@ touch:
   description: ホームのキィニチ（立ち絵・紋章）を触ったとき（D-083・D-084）。段階は場所を問わず共通、通常タッチは場所と時間帯を交互 【文面】利用者の文面（依頼人版・友人版・甘やかし版。D-085）
   conditions:
   - id: rapid
+    face: trouble
+    face_sweet: auto
     when: 3秒以内に3回触った（連続）
     lines:
     - ……何だ。
@@ -1531,6 +1562,8 @@ touch:
     - 聞こえてる。ゆっくりでいい。
     - 何度呼ばれても、ここにいる。 ／ アハウ：うげぇ、連打されてまんざらでもねぇのかよ！このマヌケ、オレに寄るな！
   - id: warn
+    face: trouble
+    face_sweet: [trouble, trouble, shy]
     when: 連続のあとも触り続けた（注意）
     lines:
     - さっきから何度目だ。
@@ -1545,6 +1578,8 @@ touch:
     - 構ってほしいなら、言葉で言えばいい。ちゃんと聞く。
     - ……それ以上は、照れる。
   - id: after_warn
+    face: trouble
+    face_sweet: shy
     when: 注意のあとも触り続けた
     lines:
     - ……聞こえていなかったのか。
@@ -1559,6 +1594,7 @@ touch:
     - 分かった、もう少しだけなら付き合う。
     - 呆れる……と言いたいところだが、悪い気はしてない。 ／ アハウ：げぇっ、デレデレすんな気色悪ぃ！このムッツリスケベ野郎！
   - id: stop
+    face: trouble
     when: さらに続けた（打ち切り。このあと3分は黙る）
     lines:
     - しばらく黙る。
@@ -1573,6 +1609,7 @@ touch:
     - 一度、手元のことに戻れ。終わったら、いくらでも相手をする。
     - 続きは、手元のことが片づいてからだ。待ってる。
   - id: return
+    face_sweet: soft
     when: 打ち切りから1時間以内にまた触った（再訪）
     lines:
     - 戻ったか。さっきのは何だったんだ。
@@ -1657,6 +1694,8 @@ touch:
     - もう休んでいい。目を閉じるまで、ここにいる。
     - 眠れないなら、無理に眠ろうとするな。横になるだけで十分だ。
   - id: head
+    face: trouble
+    face_sweet: shy
     when: 頭の印を触った
     lines:
     - ……頭に何か付いていたか。
@@ -1671,6 +1710,8 @@ touch:
     - バンダナがずれる。……まあ、直せばいいか。
     - 撫でられるのは慣れない。……好きにしていい。
   - id: face
+    face_friend: trouble
+    face_sweet: shy
     when: 顔の印を触った
     lines:
     - 何だ。
@@ -1685,6 +1726,8 @@ touch:
     - 触れたいなら、好きにすればいい。
     - ……顔に触れられると、困る。
   - id: neck
+    face: guard
+    face_sweet: shy
     when: 首の印を触った
     lines:
     - ……そこは急所だ。
@@ -1713,6 +1756,8 @@ touch:
     - 用がなくても、手くらいは貸す。
     - どこへ連れていく気だ。用が済んでからな。
   - id: body
+    face: trouble
+    face_sweet: auto
     when: 体の印を触った
     lines:
     - ……何を確かめている。
@@ -1727,6 +1772,8 @@ touch:
     - 用がなくても構わない。少し話していくか。
     - 何だ、構ってほしいのか。
   - id: foot
+    face: trouble
+    face_sweet: auto
     when: 足の印を触った（左右共通）
     lines:
     - ……足に何かあるのか。
@@ -1744,6 +1791,8 @@ hold:
   description: 部位の印を長押ししたとき（D-083） 【文面】利用者の文面（依頼人版・友人版・甘やかし版。D-085）
   conditions:
   - id: head
+    face: trouble
+    face_sweet: shy
     when: 頭を長押し
     lines:
     - ……長いな。
@@ -1758,6 +1807,8 @@ hold:
     - 気の済むまでいい。バンダナは後で直す。
     - こうしてると、落ち着くのか。……なら、もう少しだけだ。
   - id: face
+    face: trouble
+    face_sweet: shy
     when: 顔を長押し
     lines:
     - ……近い。
@@ -1772,6 +1823,8 @@ hold:
     - ……前が見えない。まあ、少しならいい。
     - 顔を覆われると、お前が見えない。
   - id: neck
+    face: guard
+    face_sweet: shy
     when: 首を長押し
     lines:
     - ……それ以上は、警戒するだけだ。
@@ -1786,6 +1839,9 @@ hold:
     - 首を押さえられると、落ち着かない。……少しの間だけにしてくれ。
     - ……お前だから、構えずにいられる。今だけだ。
   - id: hand
+    face: trouble
+    face_friend: [trouble, worried, auto]
+    face_sweet: shy
     when: 手を長押し
     lines:
     - ……握手なら、もう済ませたはずだ。
@@ -1800,6 +1856,9 @@ hold:
     - 話したくなるまで、このままでいい。
     - 手を握られると、仕事ができなくなる。
   - id: body
+    face: [trouble, trouble, worried]
+    face_friend: [trouble, trouble, worried]
+    face_sweet: shy
     when: 体を長押し
     lines:
     - ……寄りかかっているのか。
@@ -1814,6 +1873,8 @@ hold:
     - 寄りかかっていい。重くはない。
     - そうしてると、お前を仕事に戻せなくなる。
   - id: foot
+    face: trouble
+    face_sweet: shy
     when: 足を長押し
     lines:
     - ……動けない。
@@ -1862,6 +1923,7 @@ home:
     - 一番軽いものから一つだけ、一緒に選ぼう。
     - 最初の一つが終わったら、いちばんに褒める。
   - id: tasks_some
+    face: soft
     when: タスクを完了してホームに戻った。今日までの残りあり
     lines:
     - '{done}件片づいた。残りは{left}件だ。'
@@ -1876,6 +1938,7 @@ home:
     - 残りは{left}件。急がず、一つずつ片づければいい。
     - '{done}件か。残りが減っていくのを見るのは、気分がいい。'
   - id: tasks_all
+    face: soft
     when: 今日までの分が全部片づいた
     lines:
     - 今日までの分は、全部片づいた。
@@ -1890,6 +1953,7 @@ home:
     - 今日の仕事はここまでだ。あとは好きなだけ休んでいい。
     - ……よくやった。本当に。 ／ アハウ：ハッ、やるじゃねぇか！まあ全部、このオレ様のおかげだけどな！
   - id: tired_today
+    face: worried
     when: 今日の調子が「疲れた」でホームを開いた（1日1回）
     lines:
     - 今日は疲れている日だな。
@@ -1904,6 +1968,7 @@ home:
     - やることは一つだけでいい。残りは明日に回して構わない。
     - 今日は甘やかす日だ。文句は受け付けない。
   - id: after_tired
+    face: worried
     when: 「疲れた」の日の次の日、最初に開いた（1日1回）
     lines:
     - おはよう。昨日の疲れは抜けたか。
@@ -1918,6 +1983,7 @@ home:
     - 今朝はゆっくりでいい。昨日のことは、もう済んだ話だ。
     - 顔を見せてくれただけで、今朝はいい。
   - id: after_late
+    face: worried
     when: 就寝の記録が予定より30分を超えて遅かった次の日（1日1回）
     lines:
     - 昨夜は寝るのが遅かったな。
@@ -1932,6 +1998,7 @@ home:
     - 今日は、やることを一つ減らそう。眠い頭で全部やらなくていい。
     - 夜更かしの分は、昼に少し目を閉じて返せばいい。見張っておく。
   - id: after_report
+    face: soft
     when: 日報を保存してホームに戻った（1回だけ）（D-162。仮案：利用者の確認待ち）。依頼人版は依頼の例文
     lines:
     - 今日のことは把握した。
@@ -1948,6 +2015,7 @@ home:
     lines_sweet:
     - '昨日のタスクが{n}件残ってる。今日できる分だけでいい。'
   - id: after_concern
+    face: worried
     when: 前の日の日報の「気になったこと」に何か書いてあった次の日。中身は読み上げない（D-162。仮案：利用者の確認待ち）
     lines:
     - 昨日気にしていたことは、少し落ち着いたか。
@@ -1956,6 +2024,7 @@ home:
     lines_sweet:
     - 昨日気にしていたこと、少しは軽くなったか。
   - id: after_looking_forward
+    face: soft
     when: 前の日の日報に「楽しみ」の言葉があり、今日予定がある（D-162。仮案：利用者の確認待ち）。依頼人版は依頼の例文
     lines:
     - 昨日、楽しみだと書いていたな。今日のことか。
@@ -1998,6 +2067,9 @@ rare:
   description: まれな一言（D-083）。open は開いたとき 1/50（1日1回まで）、dayN は使い始めて N 日目（1回だけ） 【文面】利用者の文面（依頼人版・友人版・甘やかし版。D-085）
   conditions:
   - id: open
+    face: soft
+    face_friend: [soft, shy, shy]
+    face_sweet: [soft, shy, soft]
     when: ホームを開いたとき、低い確率
     lines:
     - ……この依頼は、悪くない。
@@ -2012,6 +2084,7 @@ rare:
     - ……何でもない。顔が見たかっただけだ。
     - お前のためなら、できる限りのことをする。……今のは本気だ。 ／ アハウ：ギャー！キィニチのヤロー、真顔で何言ってやがる！背中がかゆい！
   - id: day7
+    face: fest
     when: 使い始めて7日目
     lines:
     - 7日目だ。続いている。
@@ -2026,6 +2099,7 @@ rare:
     - 一週間、よく続けた。これからも、続けられる分だけでいい。
     - 7日分のお前を見てきた。……毎日、少しずつ楽しみになってる。
   - id: day30
+    face: fest
     when: 使い始めて30日目
     lines:
     - 30日目だ。
@@ -2040,6 +2114,7 @@ rare:
     - ひと月、よく続けたな。段取りも、もうお前の体が覚えてる。
     - 30日、顔を見せてくれた。……それだけで、引き受けた甲斐があった。
   - id: day100
+    face: fest
     when: 使い始めて100日目
     lines:
     - 100日目だ。……長い付き合いになったな。
