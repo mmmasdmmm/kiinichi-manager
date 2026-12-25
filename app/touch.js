@@ -90,7 +90,7 @@ const Touch = (() => {
       muteLevel += 1;
       stoppedAt = now; taps = []; stage = -1;
     }
-    const said = say('touch.' + name);
+    const said = showLine('touch.' + name, name === 'stop' ? { faceUntil: mutedUntil } : {}); // 黙っている間は、打ち切りの文の表情のまま。明けたら戻す（D-221）
     if (name === 'stop') stopIndex = said ? lastLineIndex['touch.stop'] : null;
     return said ? 'touch.' + name : null;
   }
@@ -98,7 +98,7 @@ const Touch = (() => {
   // ほかのどの一言よりも先に呼ぶ（D-089）
   function showMuted(now = Date.now()) {
     if (now >= mutedUntil) return false;
-    return showLine('touch.stop', { index: stopIndex === null ? undefined : stopIndex });
+    return showLine('touch.stop', { index: stopIndex === null ? undefined : stopIndex, faceUntil: mutedUntil });
   }
 
   // ---------- どこを触ったか ----------

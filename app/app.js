@@ -217,12 +217,13 @@ function applyPeriod(now = new Date()) {
 // 自動で出す一言（press 以外）は、今出ている一言より重いか同じときだけ入れ替える。開き直したとき（読み込み・通知・10分以上裏にあった）は数え直す
 const LINE_WEIGHT = { press: 0, notice: 1, after: 2, carry: 3, idle: 4, normal: 5 };
 let homeWeight = null; // 今出ている一言の重さ（null：まだ何も出していない・開き直した）
-let homeFace = null;   // 今出ている一言の表情（null：おまかせ。D-220）。立ち絵に出すのは face.js
+// 今出ている一言の表情 { id, until }（null：おまかせ。D-220）。until を過ぎたら、同じ一言が出ていてもおまかせに戻す（D-221）。立ち絵に出すのは face.js
+let homeFace = null;
 function setHomeFace(face) { homeFace = face; window.dispatchEvent(new Event('homeline')); }
 function resetHomeLine() { homeWeight = null; }
 function canShowLine(weight) { return weight === LINE_WEIGHT.press || homeWeight === null || weight <= homeWeight; }
 // セリフを表示する（声の再生は見送り。D-023）。weight を渡さなければ押した操作への返事
-function showLine(key, { index, hash, vars, extra, weight = LINE_WEIGHT.press } = {}) {
+function showLine(key, { index, hash, vars, extra, weight = LINE_WEIGHT.press, faceUntil = Infinity } = {}) {
   if (!canShowLine(weight)) return false;
   const picked = pickLine(key, { index, hash });
   if (!picked) return false;
@@ -230,7 +231,8 @@ function showLine(key, { index, hash, vars, extra, weight = LINE_WEIGHT.press } 
   const bubble = document.getElementById('bubble-text');
   const { kinich, ahau } = splitAhau(fillLine(picked.text, vars));
   bubble.textContent = kinich + (extra || '');
-  setHomeFace(lineFace(key, picked.index));
+  const face = lineFace(key, picked.index);
+  setHomeFace(face && { id: face, until: faceUntil });
   showAhau(ahau);
   document.getElementById('bubble-choices').hidden = true; // 選択肢は、それを出したセリフのときだけ
   document.getElementById('bubble-mood').hidden = true;

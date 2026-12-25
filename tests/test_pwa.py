@@ -5871,19 +5871,22 @@ class PwaTest(unittest.TestCase):
         # 「疲れた」のあとでも、褒めるセリフは柔らかい
         page.evaluate("Report.setMoodFor('tired', new Date())")
         self.assertEqual([say(page, "touch.hand"), say(page, "home.tasks_all"), say(page, "touch.hand")], ["worried", "soft", "worried"])
-        # 警戒・節目は、困り・柔らかいで代わりに出す
-        self.assertEqual([say(page, "touch.neck"), say(page, "rare.day7")], ["trouble", "soft"])
+        # 警戒・節目は、仕事中・柔らかいで代わりに出す（D-221）
+        self.assertEqual([say(page, "touch.neck"), say(page, "rare.day7")], ["work", "soft"])
         # 関係性・文ごとに違う
         page = open_home(every, "friend")
         self.assertEqual([say(page, "morning_wake.early", i) for i in range(3)], ["worried", "morning", "morning"])
         self.assertEqual([say(page, "hold.hand", i) for i in range(3)], ["trouble", "worried", "work"])
         page = open_home(every, "sweet")
         self.assertEqual([say(page, k) for k in ("touch.rapid", "touch.neck", "touch.return")], ["work", "shy", "soft"])
+        self.assertEqual([say(page, "rare.open", i) for i in range(3)], ["soft", "shy", "work"])
         # 画像がないとき：近い表情か通常。時刻と記録の表情で代わりにはしない
         page = open_home({k: every[k] for k in ("work", "soft")})
-        self.assertEqual([say(page, k) for k in ("touch.hand", "touch.rapid", "touch.neck", "record_done.sleep", "rare.day7")], ["work", None, None, None, "soft"])
+        self.assertEqual([say(page, k) for k in ("touch.hand", "touch.rapid", "touch.neck", "record_done.sleep", "rare.day7")], ["work", None, "work", None, "soft"])
         page = open_home({k: every[k] for k in ("work", "soft")}, "sweet")
         self.assertEqual(say(page, "touch.neck"), "soft")
+        page = open_home({"trouble": every["trouble"]})
+        self.assertEqual([say(page, "touch.neck"), say(page, "touch.rapid")], [None, "trouble"])  # 警戒を困りでは代わりにしない
         # 記録の返事を取り消したら、前のセリフと表情に戻る
         page = open_home(every)
         say(page, "touch.rapid")
@@ -5891,6 +5894,35 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate("Face.update(new Date())"), "late")
         page.click("#toast button")
         self.assertEqual([page.text_content("#bubble-text"), page.evaluate("Face.update(new Date())")], ["……何だ。", "trouble"])
+
+    def test_face_stays_while_muted_and_returns_after(self):
+        """触りすぎて黙っている間は、打ち切りの文の表情のまま。黙る時間（5分）が明けたら、同じ文が出ていても時刻と記録に戻す（D-221）"""
+        every = {k: self.FACE_ALL["work"] for k in ("work", "soft", "trouble")}
+        page = self.face_page(faces=every, day=10, hour=11, routes=self.REAL_LINES)
+        page.wait_for_function("dialogue !== null && document.getElementById('bubble-text').textContent !== ''", timeout=3_000)
+        now = lambda: page.evaluate("Face.update(new Date())")
+        page.evaluate("() => { for (let i = 0; i < 12; i++) if (Touch.touch(null, false, Date.now()) === 'touch.stop') return; throw new Error('打ち切りにならない'); }")
+        text = page.text_content("#bubble-text")
+        real = json.loads((APP_DIR / "data" / "dialogue.json").read_text(encoding="utf-8"))
+        self.assertIn(text, next(c for c in real["touch"]["conditions"] if c["id"] == "stop")["lines"])
+        self.assertEqual(now(), "trouble")
+        # 黙っている間：タスクを終えても、ほかの画面から戻っても、開き直しても、そのまま
+        page.evaluate("localStorage.setItem('db.tasks', JSON.stringify([{ id: 'a', title: 'x', done: true, doneAt: Date.now(), createdAt: 1 }]))")
+        self.assertEqual(now(), "trouble")
+        page.evaluate("location.hash = '#tasks'")
+        page.evaluate("location.hash = '#home'")
+        page.wait_for_timeout(100)
+        self.assertEqual([page.text_content("#bubble-text"), now()], [text, "trouble"])
+        page.reload()
+        page.wait_for_function("dialogue !== null && document.getElementById('bubble-text').textContent !== ''", timeout=3_000)
+        self.assertEqual([page.text_content("#bubble-text"), now()], [text, "trouble"])
+        left = page.evaluate("JSON.parse(localStorage.getItem('db.touch')).mutedUntil - Date.now()")
+        self.assertTrue(200_000 < left <= 300_000, left)
+        at = lambda ms: page.evaluate("(ms) => Face.update(new Date(JSON.parse(localStorage.getItem('db.touch')).mutedUntil + ms))", ms)
+        self.assertEqual([at(-1000), at(0)], ["trouble", "soft"])  # 明けたら、今の記録（タスクの完了から30分）で決まる
+        page.clock.fast_forward(left + 31_000)  # 画面を開いたままでも、30秒ごとの見直しで戻る
+        page.wait_for_timeout(200)
+        self.assertEqual([page.text_content("#bubble-text"), page.evaluate("JSON.parse(localStorage.getItem('db.faceNow')).face"), page.evaluate("homeFace.until <= Date.now()")], [text, "soft", True])
 
     def test_face_opens_with_the_lines_face_without_flash(self):
         """開いたとき、時間帯の顔や通常の画像が一瞬出てから替わらない。触った返事では画像がすぐ替わる（D-220）"""

@@ -24,7 +24,7 @@ const Face = (() => {
     { id: 'shy', name: '照れ', when: '照れるセリフ（主に甘やかし版）' },
   ];
   // セリフの表情の画像がないときの代わり（なければ通常の画像）。警戒・節目は文が少ないので、画像の枠は作らない
-  const INSTEAD = { guard: ['trouble'], shy: ['soft'], fest: ['soft'] };
+  const INSTEAD = { guard: ['work'], shy: ['soft'], fest: ['soft'] }; // 警戒は、目をそらす「困り」ではなく、まっすぐ見る「仕事中」（D-221）
   const START_MS = 1500;       // 開いたとき、最初の一言をこの時間まで待つ（時間帯の顔が一瞬出てから替わらないように）
   const ORDER = ['worried', 'soft', 'late', 'work', 'morning']; // 時刻と記録で決めるときの強さ（前ほど強い）
 
@@ -96,7 +96,8 @@ const Face = (() => {
     const hold = rank(next) > rank(cur) && since >= 0 && since < HOLD_MS; // 強い表情へはすぐ、弱い表情へは10分たってから
     if (!hold && next !== cur) Object.assign(state, { face: next, at: now.getTime() });
     if (JSON.stringify(state) !== JSON.stringify(saved)) Store.write(DB.faceNow, state);
-    return put(homeFace ? forLine(homeFace, have) : hold ? cur : next);
+    const line = homeFace && now.getTime() < homeFace.until ? homeFace.id : null;
+    return put(line ? forLine(line, have) : hold ? cur : next);
   }
 
   // ---------- 設定の「表情ごとの画像」 ----------
