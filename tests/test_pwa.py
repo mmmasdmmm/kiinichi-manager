@@ -1364,22 +1364,124 @@ class PwaTest(unittest.TestCase):
                                    "e => e.matches(':focus-visible') ? getComputedStyle(e).backgroundColor : 'not-focus-visible'")
         self.assertEqual(bg, "rgb(232, 196, 92)")
 
-    def test_portrait_shows_when_image_is_placed(self):
-        import base64
-        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=")
-        ctx = self.browser.new_context(permissions=["notifications"])
-        self.addCleanup(ctx.close)
-        ctx.add_init_script(READY)
-        # 画面の route だと、Service Worker が先に動き出したときにその取得を素通りする。ブラウザ全体（ctx）で差し替える
-        ctx.route("**/img/portrait.webp", lambda r: r.fulfill(status=200, content_type="image/png", body=png))
-        page = ctx.new_page()
-        page.goto(self.base + "index.html?mode=standalone")
-        page.wait_for_function("document.getElementById('portrait').dataset.art === 'ready'", timeout=3_000)
-        self.assertEqual(page.get_attribute("#portrait", "role"), "img")
-        self.assertIsNone(page.get_attribute("#portrait", "aria-hidden"))
-        bgimg = page.eval_on_selector("#portrait", "e => getComputedStyle(e).backgroundImage")
-        self.assertIn("portrait.webp", bgimg)
-        self.assertNotIn("emblem", bgimg)
+    # 最初から入っている立ち絵（D-222）。色の付いた四角を絵の代わりにして、portrait-default.js と画像を差し替える
+    START_COLORS = {"base": (40, 120, 90, 255), "work": (50, 50, 200, 255), "trouble": (200, 200, 50, 255)}
+
+    def start_routes(self, missing=(), **conf):
+        item = lambda k: {"src": f"img/portrait/{k}-1.png", "w": 300, "h": 600, "alpha": False}
+        data = {"base": item("base"), "faces": {k: item(k) for k in self.START_COLORS if k != "base"}, "scale": 1.2, "x": 5, "y": -3, "ui": 20, "spots": {"head": [{"x": 0.5, "y": 0.1, "r": 0.1}]}, **conf}
+        def image(route):
+            k = route.request.url.split("/")[-1].split("-")[0]
+            if k in missing:
+                route.fulfill(status=404, body="")
+            else:
+                route.fulfill(status=200, content_type="image/png", body=make_png(30, 60, self.START_COLORS[k]))
+        js = "const PORTRAIT_DEFAULT = %s;" % json.dumps(data)
+        return {**self.REAL_LINES, "**/portrait-default.js": lambda r: r.fulfill(status=200, content_type="text/javascript", body=js), "**/img/portrait/*": image}
+
+    def start_page(self, routes=None, extra=None, hour=11):
+        init = "".join("if (!localStorage.getItem('%s')) localStorage.setItem('%s', %s);" % (k, k, json.dumps(json.dumps(v, ensure_ascii=False))) for k, v in (extra or {}).items())
+        page = self.clock_page(hour, 0, "#home", day=10, init_script=init, routes=routes or self.start_routes())
+        page.wait_for_function("document.getElementById('bubble-text').textContent !== ''", timeout=3_000)
+        return page
+
+    def shown_color(self, page, color):
+        # 色を読む途中で次の画像に替わると読めないことがあるので、そのときは読み直す
+        page.wait_for_function("(want) => document.getElementById('portrait-photo').naturalWidth > 0 && (%s)().then((c) => String(c) === want, () => false)" % self.PIXEL,
+                               arg=",".join(map(str, color[:3])), timeout=5_000)
+
+    def test_start_portrait_shows_from_the_beginning(self):
+        """何もしなくても、最初から立ち絵と表情が出る。位置・大きさ・透け具合・触る場所も決めてある（D-222）"""
+        page = self.start_page()
+        page.evaluate("showLine('touch.hand')")
+        self.shown_color(page, self.START_COLORS["work"])  # おまかせ：仕事の時間帯
+        self.assertEqual([page.get_attribute("#portrait", "role"), page.get_attribute("#portrait", "aria-label")], ["img", "キィニチの立ち絵"])
+        style = page.get_attribute("#portrait-photo", "style")
+        self.assertIn("left: 55%; top: 47%; transform: translate(-50%, -50%) scale(1.2)", style)
+        self.assertEqual(page.evaluate("getComputedStyle(document.body).getPropertyValue('--ui-clear')"), "0.2")
+        self.assertEqual(page.evaluate("Portrait.spots()"), {"head": [{"x": 0.5, "y": 0.1, "r": 0.1}]})
+        page.evaluate("showLine('touch.rapid')")
+        self.shown_color(page, self.START_COLORS["trouble"])
+        page.evaluate("showLine('home.tasks_all')")  # 柔らかいの絵がなければ、通常の絵
+        self.shown_color(page, self.START_COLORS["base"])
+        # 設定：自分の写真に替えられることを書く。表情ごとの画像・初期設定に戻すは、変えたあとだけ
+        page.evaluate("location.hash = '#settings'")
+        self.assertIn("最初から入っている立ち絵", page.text_content("#portrait-state"))
+        self.assertEqual([page.is_visible(s) for s in ("#portrait-adjust", "#faces-open", "#portrait-reset")], [True, False, False])
+        self.assertIsNone(page.evaluate("localStorage.getItem('db.portrait')"))
+
+    def test_start_portrait_can_be_adjusted_and_reset(self):
+        """最初の立ち絵も、位置と大きさを合わせられる。「最初の位置」「初期設定に戻す」で、決めてある置き方に戻る（D-222）"""
+        page = self.start_page()
+        page.evaluate("location.hash = '#settings'")
+        page.click("#portrait-adjust")
+        page.wait_for_selector("#portrait-editor", state="visible")
+        self.assertEqual([page.input_value("#portrait-scale"), page.input_value("#portrait-clear")], ["120", "20"])
+        page.fill("#portrait-scale", "200")
+        page.click("#portrait-center")
+        self.assertEqual(page.input_value("#portrait-scale"), "120")
+        page.fill("#portrait-scale", "150")
+        page.click("#portrait-save")
+        page.wait_for_selector("#portrait-editor", state="hidden")
+        saved = page.evaluate("JSON.parse(localStorage.getItem('db.portrait'))")
+        self.assertEqual([saved["builtin"], saved["scale"], saved["x"], saved["spots"]], ["img/portrait/base-1.png", 1.5, 5, {"head": [{"x": 0.5, "y": 0.1, "r": 0.1}]}])
+        page.reload()
+        page.wait_for_function("document.body.classList.contains('has-photo')", timeout=5_000)
+        self.assertIn("scale(1.5)", page.get_attribute("#portrait-photo", "style"))
+        page.evaluate("showLine('touch.rapid')")
+        self.shown_color(page, self.START_COLORS["trouble"])  # 合わせたあとも、表情はそのまま替わる
+        # 絵が差し替わったら、前の絵に合わせた置き方は使わない
+        self.assertEqual(page.evaluate("(() => { const c = JSON.parse(localStorage.getItem('db.portrait')); localStorage.setItem('db.portrait', JSON.stringify({ ...c, builtin: 'img/portrait/base-0.png' })); const s = Portrait.conf().scale; localStorage.setItem('db.portrait', JSON.stringify(c)); return [s, Portrait.conf().scale]; })()"), [1.2, 1.5])
+        page.evaluate("location.hash = '#settings'")
+        page.click("#portrait-reset")
+        self.assertNotIn("外して", page.text_content("dialog[open]"))
+        page.click("dialog[open] button:text-is('初期設定に戻す')")
+        page.wait_for_function("localStorage.getItem('db.portrait') === null", timeout=3_000)
+        self.assertTrue(page.is_hidden("#portrait-reset"))
+        page.wait_for_function("document.getElementById('portrait-photo').style.transform.includes('scale(1.2)')", timeout=3_000)
+
+    def test_own_photo_wins_over_the_start_portrait(self):
+        """写真を選んだ人はその画像だけ（最初の絵の表情は混ざらない）。外せば最初の立ち絵に戻る（D-222）"""
+        page = self.start_page()
+        page.evaluate("location.hash = '#settings'")
+        self.choose_photo(page, make_png(300, 600, (200, 50, 50, 255)))
+        page.click("#portrait-save")
+        page.wait_for_selector("#portrait-editor", state="hidden")
+        page.evaluate("showLine('touch.rapid')")
+        self.shown_color(page, (200, 50, 50))
+        self.assertIsNone(page.evaluate("Face.update(new Date())"))
+        page.evaluate("location.hash = '#settings'")
+        self.assertIn("写真から選んだ画像", page.text_content("#portrait-state"))
+        self.assertEqual([page.is_visible(s) for s in ("#portrait-adjust", "#faces-open", "#portrait-reset")], [True, True, True])
+        # 自分で表情を足せば、それが出る
+        self.set_face(page, "困り", make_png(300, 600, (100, 100, 100, 255)))
+        page.click("#face-check-save")
+        page.wait_for_selector("#faces[open]", timeout=5_000)
+        page.click("#faces-close")
+        page.evaluate("location.hash = '#home'")
+        page.evaluate("showLine('touch.rapid')")
+        self.shown_color(page, (100, 100, 100))
+        page.evaluate("location.hash = '#settings'")
+        page.click("#portrait-reset")
+        page.click("dialog[open] button:text-is('初期設定に戻す')")
+        page.wait_for_function("localStorage.getItem('db.portrait') === null", timeout=3_000)
+        page.evaluate("location.hash = '#home'")
+        page.evaluate("showLine('touch.rapid')")
+        self.shown_color(page, self.START_COLORS["trouble"])
+
+    def test_start_portrait_when_images_cannot_be_read(self):
+        """写真が読めないときは最初の立ち絵。最初の立ち絵も読めなければ紋章。表情だけ読めなければ通常の絵（D-222）"""
+        page = self.start_page(extra={"db.portrait": self.FACE_BASE, "db.faces": {}})  # 置き方はあるのに、画像がない
+        page.evaluate("showLine('touch.rapid')")
+        self.shown_color(page, self.START_COLORS["trouble"])
+        self.assertIn("もう一度「写真から選ぶ」", page.text_content("#portrait-status"))
+        self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('db.portrait')).w"), 300)  # 自分の置き方は消さない
+        page = self.start_page(routes=self.start_routes(missing=("trouble",)))
+        page.evaluate("showLine('touch.rapid')")
+        self.shown_color(page, self.START_COLORS["base"])
+        page = self.start_page(routes=self.start_routes(missing=("base", "work", "trouble")))
+        page.wait_for_timeout(500)
+        self.assertEqual([page.get_attribute("#portrait", "data-art"), page.is_hidden("#portrait-layer")], ["none", True])
 
     def test_emblem_shows_without_portrait(self):
         page = self.clock_page(7, 12)
@@ -8093,6 +8195,19 @@ class PwaTest(unittest.TestCase):
         for f in list(APP_DIR.glob("*.js")) + list(APP_DIR.glob("*.html")) + list(APP_DIR.glob("*.css")):
             if f.name != "sw.js":
                 self.assertIn(f.name, assets, f.name)
+
+    def test_start_portrait_list_matches_files(self):
+        """最初から入っている立ち絵（D-222）：書いた画像が全部あり、大きさも合っている。書いていない画像が残っていない"""
+        page = self.clock_page(11, 0, "#home")
+        got = page.evaluate("""async () => { const d = PORTRAIT_DEFAULT; if (!d) return null;
+          const size = async (x) => { const i = new Image(); i.src = x.src; await i.decode(); return [i.naturalWidth, i.naturalHeight]; };
+          const all = [d.base, ...Object.values(d.faces || {})];
+          return { ids: Object.keys(d.faces || {}).filter((k) => !['morning', 'work', 'worried', 'soft', 'late', 'trouble', 'shy'].includes(k)),
+            files: all.map((x) => x.src), want: all.map((x) => [x.w, x.h]), have: await Promise.all(all.map(size)), ratio: all.map((x) => Math.abs((x.w / x.h) / (d.base.w / d.base.h) - 1) < 0.01) }; }""")
+        files = sorted("img/portrait/" + f.name for f in (APP_DIR / "img" / "portrait").glob("*")) if (APP_DIR / "img" / "portrait").is_dir() else []
+        self.assertEqual(sorted(got["files"]) if got else [], files)
+        if got:
+            self.assertEqual([got["ids"], got["have"], all(got["ratio"])], [[], got["want"], True])
 
 
 if __name__ == "__main__":

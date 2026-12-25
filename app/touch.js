@@ -102,7 +102,7 @@ const Touch = (() => {
   }
 
   // ---------- どこを触ったか ----------
-  // 写真の立ち絵：画像の上の位置（0〜1）で、部位の印（db.portrait.spots）に入っていればその部位。印の大きさは画像の幅に対する割合
+  // 立ち絵：画像の上の位置（0〜1）で、部位の印（db.portrait.spots）に入っていればその部位。印の大きさは画像の幅に対する割合
   function partAt(fx, fy, rect) {
     const spots = Portrait.spots();
     let best = null;
@@ -128,7 +128,7 @@ const Touch = (() => {
       if (!(fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1)) return null;
       return { part: partAt(fx, fy, r) };
     }
-    const r = $('portrait').getBoundingClientRect(); // 紋章（または同梱の立ち絵）：場所なし
+    const r = $('portrait').getBoundingClientRect(); // 紋章：場所なし
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? { part: null } : null;
   }
 

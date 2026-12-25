@@ -1,8 +1,11 @@
 // Service Worker。オフラインでも画面が開けるよう静的ファイルをキャッシュし、通知の表示とタップを受け持つ。
 // ファイルを更新したら CACHE_VERSION を上げること（古いキャッシュが残るのを防ぐ）。
-const CACHE_VERSION = 'phase3-v77';
+const CACHE_VERSION = 'phase3-v78';
 // 通知の本文の控え（D-171 ④）。プッシュにはキーしか入っていないので、ここで端末の控えを引く
 importScripts('notice.js');
+// 最初から入っている立ち絵と表情の一覧（D-222）
+importScripts('portrait-default.js');
+const PORTRAITS = PORTRAIT_DEFAULT ? [PORTRAIT_DEFAULT.base, ...Object.values(PORTRAIT_DEFAULT.faces || {})].map((x) => './' + x.src) : [];
 const ASSETS = [
   './',
   './index.html',
@@ -25,6 +28,7 @@ const ASSETS = [
   './timer.js',
   './schedule.js',
   './sync.js',
+  './portrait-default.js',
   './portrait.js',
   './face.js',
   './move.js',
@@ -50,6 +54,7 @@ const ASSETS = [
   './sounds/kyusu_open.mp3',
   './sounds/saifu_close.mp3',
   './sounds/cursor9.mp3',
+  ...PORTRAITS,
 ];
 
 self.addEventListener('install', (event) => {
@@ -77,6 +82,11 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   if (new URL(event.request.url).origin !== self.location.origin) return; // 送信サーバー等の外部APIはキャッシュしない
   const cached = () => caches.match(event.request, { ignoreSearch: true });
+  // 立ち絵は、開くたびに出るのが遅れないよう、取ってある画像を先に出す（絵を差し替えるときはファイル名が変わる。D-222）
+  if (PORTRAITS.some((p) => new URL(p, self.location).href === event.request.url)) {
+    event.respondWith(cached().then((hit) => hit || fetch(event.request)));
+    return;
+  }
   // 画面を開くときは、URL の ? 以降を付けずに取りに行く。通知から開いた URL には予定の名前や記録の項目が入っていて、
   // 付けたままだと公開元のサーバーに届くため（D-200 ③）。画面の側は、今までどおり自分の URL から読む
   const target = event.request.mode === 'navigate' ? event.request.url.replace(/[?#].*$/, '') : event.request.url;

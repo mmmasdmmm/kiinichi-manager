@@ -23,7 +23,10 @@ function fakeIndexedDB(notices = {}, broken = false) {
   };
 }
 
-function loadSw({ windows = [], fetchImpl = () => {}, cachesImpl = {}, timers = {}, notices = {}, idbBroken = false } = {}) {
+// Service Worker の中では、相対の URL は sw.js の場所から数える
+class SwRequest extends Request { constructor(u, o) { super(new URL(u, SCOPE + 'sw.js'), o); } }
+
+function loadSw({ windows = [], fetchImpl = () => {}, cachesImpl = {}, timers = {}, notices = {}, idbBroken = false, portraits = null } = {}) {
   const handlers = {};
   const shown = [];
   const opened = [];
@@ -38,8 +41,10 @@ function loadSw({ windows = [], fetchImpl = () => {}, cachesImpl = {}, timers = 
     skipWaiting: () => {},
     addEventListener: (type, fn) => { handlers[type] = fn; },
   };
-  const ctx = vm.createContext({ self, caches: cachesImpl, fetch: fetchImpl, URL, Request, setTimeout: timers.setTimeout || setTimeout, clearTimeout, indexedDB: fakeIndexedDB(notices, idbBroken), Math });
-  ctx.importScripts = (...files) => { for (const f of files) vm.runInContext(readFileSync(new URL('../app/' + f, import.meta.url), 'utf8'), ctx); };
+  const ctx = vm.createContext({ self, caches: cachesImpl, fetch: fetchImpl, URL, Request: SwRequest, setTimeout: timers.setTimeout || setTimeout, clearTimeout, indexedDB: fakeIndexedDB(notices, idbBroken), Math });
+  // portraits：最初から入っている立ち絵の一覧（portrait-default.js）を差し替える
+  const source = (f) => (portraits && f === 'portrait-default.js' ? `const PORTRAIT_DEFAULT = ${JSON.stringify(portraits)};` : readFileSync(new URL('../app/' + f, import.meta.url), 'utf8'));
+  ctx.importScripts = (...files) => { for (const f of files) vm.runInContext(source(f), ctx); };
   vm.runInContext(readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8'), ctx);
   return { handlers, shown, opened };
 }
@@ -110,6 +115,21 @@ test('画面を開くときは URL の ? 以降を付けずに取りに行く（
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(calls, [SCOPE + 'index.html']);
   assert.deepEqual(put, [SCOPE + 'index.html']); // 端末のキャッシュにも、通知ごとの URL を増やさない
+});
+
+test('最初から入っている立ち絵と表情は、入れるときに取っておき、取ってある画像を先に出す（D-222）', async () => {
+  const portraits = { base: { src: 'img/portrait/base-1.webp' }, faces: { late: { src: 'img/portrait/late-1.webp' } } };
+  const added = [], calls = [];
+  let hit = 'CACHED';
+  const cachesImpl = { open: async () => ({ addAll: async (list) => added.push(...list.map((r) => r.url)), put() {} }), match: async () => hit };
+  const { handlers } = loadSw({ portraits, cachesImpl, fetchImpl: async (req) => { calls.push(req.url || req); return 'NETWORK'; } });
+  await fire(handlers.install, {});
+  assert.deepEqual(added.filter((u) => u.includes('/portrait/')), [SCOPE + 'img/portrait/base-1.webp', SCOPE + 'img/portrait/late-1.webp']);
+  const get = async () => { let r; handlers.fetch({ request: { method: 'GET', url: SCOPE + 'img/portrait/late-1.webp' }, respondWith: (p) => { r = p; } }); return r; };
+  assert.equal(await get(), 'CACHED');
+  assert.deepEqual(calls, []); // 通信を待たない
+  hit = undefined;
+  assert.equal(await get(), 'NETWORK'); // まだ取っていなければ通信する
 });
 
 test('外部（送信サーバー）へのリクエストには手を出さない', () => {

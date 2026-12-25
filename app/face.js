@@ -77,17 +77,14 @@ const Face = (() => {
     return ORDER.find((id) => images[id] && on[id]) || null;
   }
   const rank = (id) => (id ? ORDER.indexOf(id) : ORDER.length);
-  function images() {
-    const v = Store.read(DB.faces, null);
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-  }
+  const images = () => Portrait.ownFaces(); // 自分で入れた分（設定の一覧で使う）
   let started = false;
   const put = (face) => { if (started) Portrait.setFace(face); return face; };
   // セリフの表情（通常と決めてあるとき・画像も代わりもないときは null＝通常の画像）
   const forLine = (id, have) => [id, ...(INSTEAD[id] || [])].find((x) => have[x]) || null;
   function update(now = new Date()) {
-    const have = images();
-    if (!Portrait.conf() || !Object.keys(have).length) return put(null);
+    const have = Portrait.faces(); // 出せる分（写真を選んでいなければ、最初から入っている分。D-222）
+    if (!Object.keys(have).length) return put(null);
     const saved = Store.read(DB.faceNow, null) || {};
     const state = { ...saved };
     const next = pick(now, have, state);
@@ -106,7 +103,7 @@ const Face = (() => {
   let thumbs = []; // 一覧の小さな画像の URL（閉じたら片づける）
   const drop = (urls) => { for (const u of urls) URL.revokeObjectURL(u); };
   function renderEntry() {
-    $('faces-open').hidden = !Portrait.conf(); // 通常の画像を選んでから
+    $('faces-open').hidden = !Portrait.own(); // 通常の画像を写真から選んでから
     $('faces-count').textContent = `${FACES.filter((f) => images()[f.id]).length}枚`;
   }
   function fileInput(label, onPick) {
@@ -175,7 +172,7 @@ const Face = (() => {
   let check = null; // { id, blob, w, h, alpha, fresh, url, baseUrl }
   // 通常の画像と形が違うと位置がずれるので、先に知らせる
   function mismatch(p) {
-    const c = Portrait.conf();
+    const c = Portrait.own();
     if (c.alpha && !p.alpha) return 'この画像には背景があります。通常の画像は背景が透明です。';
     if (!c.alpha && p.alpha) return 'この画像は背景が透明です。通常の画像には背景があります。';
     return Math.abs((p.w / p.h) / (c.w / c.h) - 1) > 0.01 ? '通常の画像と縦横比が違います。顔や触る場所がずれることがあります。' : '';

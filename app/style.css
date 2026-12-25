@@ -281,8 +281,6 @@ body[data-state="ready"] #main { display: block; }
   background: url("img/canopy-emblem.svg") center 42% / auto min(78%, var(--size-emblem)) no-repeat;
   -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; /* P1-07 */
 }
-/* 立ち絵が入ったら紋章の代わりに立ち絵を出す（CR-P04, D-022 ④）。--portrait-art は app.js が読み込めた画像で設定する */
-.portrait[data-art="ready"] { background: var(--portrait-art) center bottom / contain no-repeat; }
 /* 写真から選んだ立ち絵（D-066、D-067）。ホームの画面いっぱいに、部品の後ろ（z-index: -1：地より手前、部品より奥）に敷く。
    位置と大きさは portrait.js が img に付ける（画面の幅・高さに対する %） */
 .portrait[data-art="photo"] { background: none; }

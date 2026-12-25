@@ -1,6 +1,6 @@
-// 立ち絵（D-022 ④、D-066、D-067）。
-// ①写真から選んだ画像（この端末の IndexedDB。置き方は db.portrait）②app/img/portrait.webp・.png ③紋章、の順に出す。
-// 写真の画像はホームの画面いっぱいに、部品（時計・セリフの面・記録など）の後ろに敷く。
+// 立ち絵（D-066、D-067、D-222）。
+// ①写真から選んだ画像（この端末の IndexedDB。置き方は db.portrait）②最初から入っている立ち絵（portrait-default.js）③紋章、の順に出す。
+// 画像はホームの画面いっぱいに、部品（時計・セリフの面・記録など）の後ろに敷く。
 // 位置と大きさ・部品の透け具合は、ホームの画面そのものの上で合わせる（部品と重なる見えかたを確かめながら。D-067）。
 // 表情ごとの画像（D-219）は、置き方と触る場所を通常の画像と共通にして、画像だけを差し替える（どれを出すかは face.js）。
 // 写真の画像は送信サーバー・スプレッドシートには送らない。
@@ -9,7 +9,6 @@ const Portrait = (() => {
   const SCALE_MIN = 0.5, SCALE_MAX = 3;
   const SHIFT_MAX = 100;      // 位置のずれ（画面の幅・高さに対する %）
   const CLEAR_MAX = 90;       // 部品の地の透け具合（%）の上限。0 は今までどおり
-  const BUNDLED = ['img/portrait.webp', 'img/portrait.png'];
   const $ = (id) => document.getElementById(id);
 
   // ---------- 保存（画像は IndexedDB、置き方は localStorage） ----------
@@ -48,10 +47,30 @@ const Portrait = (() => {
     return done;
   }
 
-  function conf() {
-    const c = Store.read(DB.portrait, null);
-    return c && typeof c === 'object' && c.w > 0 && c.h > 0 ? { ui: 0, ...c } : null;
+  let lost = false; // 写真から選んだ画像が読めないので、この起動の間は、最初から入っている立ち絵を出す
+  const saved = () => { const c = Store.read(DB.portrait, null); return c && typeof c === 'object' ? c : null; };
+  // 写真から選んだ画像の置き方（選んでいなければ null）
+  function own() {
+    const c = saved();
+    return c && !c.builtin && c.w > 0 && c.h > 0 ? { ui: 0, ...c } : null;
   }
+  // 最初から入っている立ち絵の置き方（D-222）。自分で合わせてあれば、その置き方（絵が替わっていたら使わない）
+  const START = PORTRAIT_DEFAULT && { scale: 1, x: 0, y: 0, ui: 0, spots: {}, ...PORTRAIT_DEFAULT };
+  function startPlace() { const { scale, x, y } = START; return { scale, x, y }; }
+  function builtin() {
+    if (!START) return null;
+    const { w, h, alpha, src } = START.base;
+    const c = saved();
+    const mine = c && c.builtin === src ? { scale: c.scale, x: c.x, y: c.y, ui: c.ui, spots: c.spots } : { ...startPlace(), ui: START.ui, spots: START.spots };
+    return { ...mine, w, h, alpha: Boolean(alpha), builtin: src };
+  }
+  const conf = () => (lost ? null : own()) || builtin();
+  // 表情ごとの画像 { id: … }。写真を選んだ人は自分で入れた分だけ（別の絵が混ざらないように）、ほかは最初から入っている分
+  function ownFaces() {
+    const v = Store.read(DB.faces, null);
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  }
+  const faces = () => { const c = conf(); return !c ? {} : c.builtin ? START.faces || {} : ownFaces(); };
 
   // ---------- 画像を縮めて、透過があるかを調べる ----------
   function loadImage(src) {
@@ -123,7 +142,6 @@ const Portrait = (() => {
   let shown = null; // ホームに出している置き方
   function showEmblem(el) {
     el.dataset.art = 'none';
-    el.style.removeProperty('--portrait-art');
     el.removeAttribute('role');
     el.removeAttribute('aria-label');
     el.setAttribute('aria-hidden', 'true');
@@ -132,18 +150,6 @@ const Portrait = (() => {
     el.setAttribute('role', 'img');
     el.setAttribute('aria-label', label);
     el.removeAttribute('aria-hidden');
-  }
-  function loadBundled(el, sources = BUNDLED) {
-    if (!sources.length) return;
-    const img = new Image();
-    img.onload = () => {
-      if (el.dataset.art === 'photo') return; // 先に写真が出ていれば、そちらのまま
-      el.style.setProperty('--portrait-art', `url("${sources[0]}")`);
-      el.dataset.art = 'ready';
-      labelArt(el, 'キィニチの立ち絵');
-    };
-    img.onerror = () => loadBundled(el, sources.slice(1));
-    img.src = sources[0];
   }
   // 画面いっぱいの層に画像を出す（c が null なら消す）
   function showPhoto(url, c) {
@@ -162,7 +168,7 @@ const Portrait = (() => {
   let face = null;    // 出す表情（null は通常）。どれにするかは face.js が決める（D-219）
   let preview = null; // 表情の画像を確かめている間に出している画像の URL
   let renderNo = 0;   // 続けて呼ばれたら、最後の1回だけを出す
-  let waiting = Object.keys(Store.read(DB.faces, null) || {}).length > 0; // 表情の画像があれば、最初の表情が決まる（setFace）まで出さない
+  let waiting = Object.keys(faces()).length > 0; // 表情の画像があれば、最初の表情が決まる（setFace）まで出さない
   // 読んだ画像は URL のまま持っておく（セリフのたびに表情が替わるので、毎回読み直して待たせない。D-220）。書き換えたら捨てる
   const kept = new Map(); // 鍵 → { url, img }
   let old = [];           // 捨てた画像の URL。次の画像に替えてから片づける
@@ -172,11 +178,18 @@ const Portrait = (() => {
     if (kept.has(key)) old.push(kept.get(key).url);
     kept.delete(key);
   }
+  // 出す画像の鍵（id は表情。なければ通常の画像）。最初から入っている立ち絵は builtin: で始め、アプリのファイルから読む
+  const imageKey = (c, id) => (c.builtin ? `builtin:${id || ''}` : id ? faceKey(id) : BASE);
+  function readImage(key) {
+    if (!key.startsWith('builtin:')) return getBlob(key);
+    const item = key === 'builtin:' ? START.base : (START.faces || {})[key.slice('builtin:'.length)];
+    return item ? fetch(item.src).then((res) => (res.ok ? res.blob() : null)).catch(() => null) : null;
+  }
   // なければ null。読めない画像は、表情なら null（通常の画像を出す）、通常の画像ならそのまま返す（下の error で選び直しを頼む）
   async function imageUrl(key) {
     if (kept.has(key)) return kept.get(key).url;
     const no = writes;
-    const blob = await getBlob(key);
+    const blob = await readImage(key);
     if (!blob) return null;
     const url = URL.createObjectURL(blob);
     const img = await loadImage(url).catch(() => null);
@@ -189,20 +202,28 @@ const Portrait = (() => {
     if (!el || waiting) return;
     const no = ++renderNo;
     const c = conf();
-    const url = c ? (face && await imageUrl(faceKey(face))) || await imageUrl(BASE) : null;
+    const url = c ? (face && await imageUrl(imageKey(c, face))) || await imageUrl(imageKey(c)) : null;
     if (no !== renderNo || draft || preview) return; // 新しい呼び出し・合わせている途中を上書きしない
+    if (!url && c && !c.builtin && START) { losePhoto(); return; }
     if (!url) {
       showPhoto(null, null);
       showEmblem(el);
-      loadBundled(el);
     } else {
-      el.style.removeProperty('--portrait-art');
       el.dataset.art = 'photo';
-      labelArt(el, '立ち絵（写真から選んだ画像）');
+      labelArt(el, c.builtin ? 'キィニチの立ち絵' : '立ち絵（写真から選んだ画像）');
       showPhoto(url, c);
     }
     for (const u of old) if (u !== url) URL.revokeObjectURL(u); // 次の画像に替えてから片づける
     old = old.filter((u) => u === url);
+  }
+  // 写真から選んだ画像が読めないときは、選び直しを頼み、最初から入っている立ち絵（なければ紋章）を出す（「？」の印のままにしない）
+  function losePhoto() {
+    lost = Boolean(START);
+    for (const key of [...kept.keys()]) forget(key);
+    $('portrait-status').textContent = '保存した画像を読み込めませんでした。もう一度「写真から選ぶ」で選んでください';
+    if (!START) { showPhoto(null, null); showEmblem($('portrait')); return; }
+    window.dispatchEvent(new Event('portraitchange')); // 表情を決め直す（face.js）
+    renderHome();
   }
   function setFace(id) {
     if (!waiting && face === id) return;
@@ -239,10 +260,12 @@ const Portrait = (() => {
 
   // ---------- 設定 ----------
   function renderSettings() {
-    const has = Boolean(conf());
-    $('portrait-state').textContent = has ? '写真から選んだ画像を出しています' : '初期設定の紋章を出しています（画像を選ぶと、ホームの画面いっぱいに出ます）';
-    $('portrait-adjust').hidden = !has;
-    $('portrait-reset').hidden = !has;
+    const mine = own(), start = builtin();
+    $('portrait-state').textContent = mine ? '写真から選んだ画像を出しています'
+      : start ? '最初から入っている立ち絵です。自分の画像にも替えられます。'
+        : '初期設定の紋章を出しています（画像を選ぶと、ホームの画面いっぱいに出ます）';
+    $('portrait-adjust').hidden = !mine && !start;
+    $('portrait-reset').hidden = !mine && !(start && saved() && saved().builtin === start.builtin); // 初期設定から変えたときだけ
     window.dispatchEvent(new Event('portraitchange')); // 「表情ごとの画像」の行（face.js）
   }
 
@@ -374,16 +397,20 @@ const Portrait = (() => {
       } catch (err) { $('portrait-status').textContent = err.message; }
     });
     $('portrait-adjust').addEventListener('click', async () => {
-      const c = conf();
-      const blob = c && await getBlob();
+      const c = own() || builtin();
+      const blob = c && await readImage(imageKey(c));
       if (!blob) { $('portrait-status').textContent = '画像が見つかりませんでした。もう一度選んでください'; return; }
       startEdit({ ...c, blob });
     });
     $('portrait-reset').addEventListener('click', async () => {
-      const faces = Object.keys(Store.read(DB.faces, null) || {});
-      if (!(await confirmDialog(`選んだ画像を外して、初期設定に戻しますか？（位置・大きさ・透け具合・触る場所の設定${faces.length ? 'と、表情ごとの画像' : ''}も消えます）`, '初期設定に戻す'))) return;
-      try { await putAll(Object.fromEntries([BASE, ...faces.map(faceKey)].map((k) => [k, null]))); } catch (_) {}
+      const ids = Object.keys(ownFaces());
+      const ask = own() ? `選んだ画像を外して、初期設定に戻しますか？（位置・大きさ・透け具合・触る場所の設定${ids.length ? 'と、表情ごとの画像' : ''}も消えます）`
+        : '位置・大きさ・透け具合・触る場所を、初期設定に戻しますか？';
+      if (!(await confirmDialog(ask, '初期設定に戻す'))) return;
+      try { await putAll(Object.fromEntries([BASE, ...ids.map(faceKey)].map((k) => [k, null]))); } catch (_) {}
       for (const key of [DB.portrait, DB.faces, DB.faceNow]) Store.remove(key);
+      lost = false;
+      $('portrait-status').textContent = '';
       renderSettings();
       renderHome();
     });
@@ -399,7 +426,7 @@ const Portrait = (() => {
     });
     $('portrait-center').addEventListener('click', () => {
       if (!draft) return;
-      Object.assign(draft, defaults(draft));
+      Object.assign(draft, draft.builtin ? startPlace() : defaults(draft));
       renderDraft();
     });
     // 位置と大きさ／触る場所（D-083 ②）
@@ -473,23 +500,21 @@ const Portrait = (() => {
       }
       const r = (v) => Math.round(v * 10) / 10;
       const ok = Store.write(DB.portrait, {
-        w: draft.w, h: draft.h, alpha: draft.alpha, scale: r(draft.scale), x: r(draft.x), y: r(draft.y), ui: Math.round(draft.ui), at: Date.now(),
+        ...(draft.builtin ? { builtin: draft.builtin } : { w: draft.w, h: draft.h, alpha: draft.alpha }), scale: r(draft.scale), x: r(draft.x), y: r(draft.y), ui: Math.round(draft.ui), at: Date.now(),
         spots: Object.fromEntries(Object.entries(draft.spots).map(([k, list]) => [k, list.map((s) => ({ x: Math.round(s.x * 1000) / 1000, y: Math.round(s.y * 1000) / 1000, r: s.r }))])),
       });
       if (!ok) { $('portrait-editor-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
       Sound.play('decide'); // 保存（D-145）
+      if (draft.fresh) lost = false;
       endEdit();
       renderSettings();
       renderHome();
     });
-    // 保存した画像が読めなかったら、紋章に戻して選び直しを頼む（「？」の印のままにしない）
     $('portrait-photo').addEventListener('error', () => {
       if (editing() || !$('portrait-photo').getAttribute('src')) return;
-      for (const key of [...kept.keys()]) forget(key);
+      if (shown && !shown.builtin) { losePhoto(); return; }
       showPhoto(null, null);
       showEmblem($('portrait'));
-      loadBundled($('portrait'));
-      $('portrait-status').textContent = '保存した画像を読み込めませんでした。もう一度「写真から選ぶ」で選んでください';
     });
     // 合わせている途中でほかの画面へ移ったら（戻る操作など）、保存せずにやめる
     window.addEventListener('hashchange', () => {
@@ -500,5 +525,5 @@ const Portrait = (() => {
   bind();
   renderSettings();
   renderHome();
-  return { renderHome, baseSize, defaults, spots, conf, prepare, getBlob, putBlob, putAll, faceKey, setFace, setPreview }; // getBlob・putAll は引っ越し（move.js。D-152）でも使う
+  return { renderHome, baseSize, defaults, spots, conf, own, faces, ownFaces, prepare, getBlob, putBlob, putAll, faceKey, setFace, setPreview }; // getBlob・putAll は引っ越し（move.js。D-152）でも使う
 })();
