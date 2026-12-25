@@ -1409,7 +1409,22 @@ input:is([type="date"], [type="time"]):is(:focus, :focus-visible) { box-shadow: 
 .ring-color-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--size-record); box-shadow: inset 0 -1px 0 var(--color-gold-faint); }
 .ring-color-row .ring-color-name { flex: 1; }
 .ring-color-row .swatch-btn { flex: none; }
+.schedule-row.block-row { padding: 0; } /* 余白は中のボタンが持つ（予定の行と左をそろえる） */
 .block-row .tag { white-space: nowrap; }
+/* 時間を決めたタスクの行（D-223）：時間を決めていないタスクの行と同じ形。名前の下に時刻 */
+.task-due .block-btn { flex: 1; min-width: 0; min-height: var(--tap); padding: 0; color: inherit; }
+.task-when { display: inline-block; width: 100%; } /* 完了の線を時刻にかけない */
+/* 輪に入れる画面の「やるタスク」（D-223）：1行に1つ。選んでいる行は、ほかの選ぶボタンと同じ白い縁＋太字（CR-F02） */
+.slot-task-row {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: var(--tap); margin: 0; padding: var(--space-2) var(--space-3);
+  border: 0; border-radius: 0; background: transparent; box-shadow: inset 0 -1px 0 var(--color-gold-faint); color: var(--color-text); font: inherit; font-size: var(--fs-body); text-align: left;
+}
+.slot-task-row[aria-pressed="true"] { background: var(--color-surface-2); box-shadow: inset 0 0 0 1px var(--color-text); }
+.slot-task-row[aria-pressed="true"] .slot-task-name { font-weight: 700; }
+.slot-task-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.slot-task-when { flex: none; font-size: var(--fs-footnote); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.slot-task-more { justify-content: center; font-size: var(--fs-footnote); color: var(--color-text-secondary); }
+#slot-task .add-slot { width: 100%; }
 
 /* ---------- 週次サマリー（D-102） ---------- */
 .summary-facts { font-size: var(--fs-subhead); }

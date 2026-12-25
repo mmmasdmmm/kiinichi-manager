@@ -3849,6 +3849,73 @@ class PwaTest(unittest.TestCase):
         self.assertNotIn("lunch", overrides()["2026-11-30"])
         self.assertNotIn("lunch_min", overrides()["2026-11-30"])
 
+    def test_day_list_shows_each_task_once_together(self):
+        """「1日」の一覧（D-223）：時間を置いたタスクも1回だけ。毎日の時刻の行をはさまず続けて並べ、同じ形（左に札・右に四角）で名前の下に時刻"""
+        task = lambda i, t, **k: {"id": i, "title": t, "due": None, "plan": "2026-11-30", "done": False, "createdAt": 1, **k}
+        block = lambda i, s, e, t, tid, kind="task": {"id": i, "date": "2026-11-30", "start": s, "end": e, "kind": kind, "title": t, "taskId": tid, "color": None, "createdAt": 1, "updatedAt": 1}
+        data = {"db.tasks": [task("a", "絵"), task("b", "資料"), task("c", "読書", plan="2026-12-05")],
+                "db.blocks": [block("1", "21:00", "22:00", "絵", "a"), block("2", "10:00", "10:30", "読書", "c"), block("3", "19:00", "19:30", "消したタスク", "gone"), block("4", "22:00", "22:30", "自由時間", None, "free")],
+                "db.events": [{"id": "e", "title": "電話", "allDay": False, "date": "2026-11-30", "start": "20:00", "end": "20:30"}]}
+        init = "".join("localStorage.getItem('%s') || localStorage.setItem('%s', %s);" % (k, k, json.dumps(json.dumps(v))) for k, v in data.items())
+        page = self.clock_page(9, 41, "#schedule", day=30, init_script=init)
+        page.click("#schedule-mode-day")
+        rows = lambda: page.eval_on_selector_all("#schedule-days .schedule-row", """els => els.map((e) => [e.querySelector('.schedule-time').textContent, e.querySelector('.schedule-title, .routine-summary-main').firstChild.textContent,
+          (e.querySelector('.task-when') || { textContent: '' }).textContent, Boolean(e.querySelector('.task-done-btn'))])""")
+        want = [["タスク", "資料", "", True], ["タスク", "読書", "10:00〜10:30", True], ["タスク", "消したタスク", "19:00〜19:30", False], ["タスク", "絵", "21:00〜22:00", True]]
+        self.assertEqual(rows()[:4], want)
+        self.assertEqual([[r[0], r[1]] for r in rows()[4:]], [["毎日", rows()[4][1]], ["20:00", "電話"], ["22:00", "自由時間"]])
+        # 札・名前・四角の位置が、時間を決めていないタスクの行と同じ
+        at = page.eval_on_selector_all("#schedule-days .task-due", "els => els.map((e) => ['.task-tag', '.schedule-title', '.task-done-btn'].map((s) => e.querySelector(s)).map((x) => x && Math.round(x.getBoundingClientRect().left)))")
+        self.assertEqual([at[1], at[3], at[2][:2]], [at[0], at[0], at[0][:2]])
+        left = page.eval_on_selector_all("#schedule-days .event-row .schedule-time, #schedule-days .block-row .schedule-time", "els => els.map((e) => Math.round(e.getBoundingClientRect().left))")
+        self.assertEqual(left, [at[0][0]] * 2)
+        # 四角で完了：線を引いて同じ場所に残る。時刻には線をかけない。行を押すと時間を直す
+        page.click("#schedule-days .task-due:has-text('絵') .task-done-btn")
+        page.wait_for_selector("#schedule-days .task-due.done:has-text('絵') .task-done-btn[aria-pressed=true]", timeout=3_000)
+        page.clock.run_for(1000)
+        self.assertEqual(rows()[:4], want)
+        self.assertTrue(page.evaluate("JSON.parse(localStorage.getItem('db.tasks')).find((t) => t.id === 'a').done"))
+        self.assertTrue(page.is_hidden("#slot"))
+        page.click("#schedule-days .block-btn:has-text('読書')")
+        self.assertEqual([page.text_content("#slot-heading"), page.input_value("#slot-start")], ["11/30(月)のタスクを直す", "10:00"])
+        self.assertEqual(page.text_content("#slot-tasks [aria-pressed=true] .slot-task-name"), "読書")
+
+    def test_slot_task_list_one_per_line(self):
+        """輪に入れる画面の「やるタスク」（D-223）：1行に1つ。その日のタスクが先、あとは期限の近い順。7件からは5件＋「ほか◯件」。新しいタスクの欄は押してから"""
+        task = lambda i, t, due=None, plan=None: {"id": i, "title": t, "due": due, "plan": plan, "done": False, "createdAt": int(i)}
+        tasks = [task("1", "期限なし"), task("2", "先の期限", "2026-12-20"), task("3", "近い期限", "2026-12-02"), task("4", "今日やる", None, "2026-11-30"), task("5", "今日まで", "2026-11-30"), task("6", "六"), task("7", "七")]
+        page = self.clock_page(9, 41, "#schedule", day=30, init_script="localStorage.getItem('db.tasks') || localStorage.setItem('db.tasks', %s)" % json.dumps(json.dumps(tasks)))
+        page.click("#schedule-mode-day")
+        tap = """() => { const svg = document.querySelector('#day-ring svg'); const r = svg.getBoundingClientRect(); const a = (14 / 24) * 2 * Math.PI - Math.PI / 2, rr = 114 / 320 * r.width;
+          svg.dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width / 2 + rr * Math.cos(a), clientY: r.top + r.height / 2 + rr * Math.sin(a), bubbles: true })); }"""
+        page.evaluate(tap)
+        page.click("#slot .slot-kinds [data-kind=task]")
+        rows = lambda: page.eval_on_selector_all("#slot-tasks button", "els => els.map((e) => [...e.childNodes].map((n) => n.textContent))")
+        first = [["今日まで", "今日"], ["今日やる", "今日"], ["近い期限", "12/2(水)まで"], ["先の期限", "12/20(日)まで"], ["期限なし", ""]]
+        self.assertEqual(rows(), first + [["ほか2件 ▾"]])
+        box = page.eval_on_selector_all("#slot-tasks .slot-task-name", "els => els.map((e) => Math.round(e.getBoundingClientRect().left))")
+        self.assertEqual(len(set(box)), 1)
+        self.assertGreaterEqual(min(page.eval_on_selector_all("#slot-tasks button, #slot-task-add", "els => els.map((e) => e.getBoundingClientRect().height)")), 44)
+        self.assertEqual(page.evaluate("(() => { const d = document.getElementById('slot'); return d.scrollHeight - d.clientHeight; })()"), 0)  # iPhone 15 ではスクロールせずに「入れる」まで見える
+        page.click("#slot-tasks .slot-task-more")
+        self.assertEqual(rows(), first + [["六", ""], ["七", ""]])
+        # 選ぶ → 新しいタスクの欄を開くと選びが外れ、選び直すと欄が閉じる
+        page.click("#slot-tasks button:has-text('七')")
+        self.assertEqual(page.text_content("#slot-tasks [aria-pressed=true] .slot-task-name"), "七")
+        self.assertTrue(page.is_hidden("#slot-task-new"))
+        page.click("#slot-task-add")
+        self.assertEqual([page.evaluate("document.activeElement.id"), page.locator("#slot-tasks [aria-pressed=true]").count(), page.is_hidden("#slot-task-add")], ["slot-task-new", 0, True])
+        page.click("#slot-save")
+        self.assertIn("新しく作って", page.text_content("#slot-status"))
+        page.fill("#slot-task-new", "途中")
+        page.click("#slot-tasks button:has-text('期限なし')")
+        self.assertEqual([page.input_value("#slot-task-new"), page.is_hidden("#slot-task-new"), page.is_visible("#slot-task-add")], ["", True, True])
+        # 開き直すと、また5件から
+        page.click("#slot-cancel")
+        page.evaluate(tap)
+        page.click("#slot .slot-kinds [data-kind=task]")
+        self.assertEqual(len(rows()), 6)
+
     def test_ring_slot_task_free_other_and_colors(self):
         """輪の空きに入れる（D-112）：タスク（選ぶ・新しく作る。やる日をその日に、見込み時間が空なら長さにそろえる）・自由時間・そのほか（名前と色）。
         この端末に置き、輪と一覧に出る。押すと直す・消す。色は設定で項目ごとに変えられる（D-111）"""
@@ -3861,7 +3928,7 @@ class PwaTest(unittest.TestCase):
         tap(14, 10)  # 仕事の時間の中：押すとすぐ入れる画面（D-129）
         self.assertTrue(page.is_visible("#slot .slot-kinds [data-kind=event]"))  # 予定はいつでも足せる（D-164。前はカレンダーをつなぐまで出さなかった）
         page.click("#slot-save")
-        self.assertIn("選んで", page.text_content("#slot-status"))
+        self.assertEqual(page.text_content("#slot-status"), "種類を選んでください")
         page.click("#slot .slot-kinds [data-kind=task]")
         page.click("#slot-tasks button:has-text('資料')")
         page.fill("#slot-end", "15:30")
@@ -3875,6 +3942,7 @@ class PwaTest(unittest.TestCase):
         # 新しいタスクを作って置く
         tap(20, 40)
         page.click("#slot .slot-kinds [data-kind=task]")
+        page.click("#slot-task-add")
         page.fill("#slot-task-new", "読書")
         page.click("#slot-save")
         new = [x for x in json.loads(page.evaluate("localStorage.getItem('db.tasks')")) if x["title"] == "読書"][0]
@@ -3895,8 +3963,8 @@ class PwaTest(unittest.TestCase):
         self.assertEqual((blocks["自由時間"]["kind"], blocks["自由時間"]["start"], blocks["自由時間"]["end"]), ("free", "16:00", "17:00"))
         self.assertEqual((blocks["散歩"]["kind"], blocks["散歩"]["color"], blocks["散歩"]["end"]), ("other", "c8", "17:45"))
         self.assertIn("ring-seg other c8", page.eval_on_selector_all("#day-ring path", "els => els.map((e) => e.getAttribute('class')).join('|')"))
-        rows = [r[:2] for r in self.schedule_rows(page, "2026-11-30") if r[0] in ("14:00", "16:00", "17:00")]
-        self.assertEqual(rows, [["14:00", "資料（〜15:30）タスク"], ["16:00", "自由時間（〜17:00）自由時間"], ["17:00", "散歩（〜17:45）そのほか"]])
+        rows = [r[:2] for r in self.schedule_rows(page, "2026-11-30") if r[0] in ("タスク", "16:00", "17:00")]
+        self.assertEqual(rows, [["タスク", "資料14:00〜15:30"], ["タスク", "読書20:30〜21:30"], ["16:00", "自由時間"], ["17:00", "散歩そのほか"]])
         # 押して直す・消す
         page.click("#schedule-days .block-btn:has-text('自由時間')")
         self.assertEqual(page.text_content("#slot-heading"), "11/30(月)の自由時間を直す")

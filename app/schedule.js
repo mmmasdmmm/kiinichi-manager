@@ -198,7 +198,8 @@ const Schedule = (() => {
     if (typeof Tasks === 'undefined') return [];
     return Tasks.allOn(dateStr(date));
   }
-  function taskRow(t) {
+  // bl は、輪でその時間に置いたとき（D-112）の時間。見た目は時間を決めていないタスクと同じで、名前の下に小さく時刻を足し、押すと時間を直す（D-223）
+  function taskRow(t, bl = null, date = null) {
     const li = document.createElement('li');
     li.className = 'schedule-row task-due' + (t.done ? ' done' : '');
     const time = document.createElement('span');
@@ -210,6 +211,20 @@ const Schedule = (() => {
     const title = document.createElement('span');
     title.className = 'schedule-title';
     title.textContent = t.title;
+    if (bl) {
+      const when = document.createElement('small');
+      when.className = 'routine-summary-sub task-when';
+      when.textContent = `${bl.start}〜${bl.end}`;
+      title.append(when);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'routine-summary-btn block-btn';
+      btn.setAttribute('aria-label', `${t.title} ${bl.start}〜${bl.end}。時間を直す`);
+      btn.append(time, title);
+      btn.addEventListener('click', () => Slot.open(date, bl));
+      li.append(btn);
+      if (!t.id) return li; // 元のタスクを消したあとに残っている時間（完了の四角はない）
+    } else li.append(time, title);
     // 右の四角で完了（D-209）。もう一度押すと未完了に戻る（タスクの画面の四角と同じ）
     const check = Tasks.checkButton('task-done-btn', t.done, t.done ? `「${t.title}」を未完了に戻す` : `「${t.title}」を完了にする`);
     const redraw = () => render(new Date(), true);
@@ -229,11 +244,19 @@ const Schedule = (() => {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) redraw(); else setTimeout(redraw, Tasks.CHECK_HOLD_MS);
       toast.show(r.text, () => { r.undo(); redraw(); });
     });
-    li.append(time, title, check);
+    li.append(check);
     return li;
   }
 
-  // 輪に置いた時間の行（D-112）。押すと直す・消す
+  // その日のタスクの行：時間を決めていないもの → 決めたもの（時刻順）。同じタスクを2回出さず、続けて並べる（D-223）
+  function taskRows(date) {
+    const placed = Blocks.on(date).filter((b) => b.kind === 'task');
+    const ids = new Set(placed.map((b) => b.taskId));
+    const all = Tasks.load();
+    return [...dueTasks(date).filter((t) => !ids.has(t.id)).map((t) => taskRow(t)),
+      ...placed.map((b) => taskRow(all.find((t) => t.id === b.taskId) || { title: b.title }, b, date))];
+  }
+  // 輪に置いた自由時間・そのほかの行（D-112）。押すと直す・消す。時刻は予定の行と同じ形（始まりの下に終わり）
   function blockRow(date, bl) {
     const li = document.createElement('li');
     li.className = 'schedule-row block-row';
@@ -243,14 +266,22 @@ const Schedule = (() => {
     const time = document.createElement('span');
     time.className = 'schedule-time';
     time.textContent = bl.start;
+    const end = document.createElement('small');
+    end.className = 'schedule-end';
+    end.textContent = `〜${bl.end}`;
+    const when = document.createElement('span');
+    when.className = 'schedule-when';
+    when.append(time, end);
     const title = document.createElement('span');
     title.className = 'schedule-title';
-    title.textContent = `${bl.title}（〜${bl.end}）`;
-    const tag = document.createElement('small');
-    tag.className = 'tag routine-tag';
-    tag.textContent = BLOCK_KINDS[bl.kind];
-    title.append(tag);
-    btn.append(time, title);
+    title.textContent = bl.title;
+    if (bl.title !== BLOCK_KINDS[bl.kind]) { // 自由時間は名前と種類が同じなので、札を付けない
+      const tag = document.createElement('small');
+      tag.className = 'tag routine-tag';
+      tag.textContent = BLOCK_KINDS[bl.kind];
+      title.append(tag);
+    }
+    btn.append(when, title);
     btn.addEventListener('click', () => Slot.open(date, bl));
     li.append(btn);
     return li;
@@ -324,7 +355,7 @@ const Schedule = (() => {
     return li;
   }
 
-  // その日の予定の行（D-109。1日の輪の下の一覧）：期限・やる日のタスク → 終日の予定 → 毎日の時刻（まとめた1行）→ 時刻のある予定
+  // その日の予定の行（D-109。1日の輪の下の一覧）：タスク → 終日の予定 → 毎日の時刻（まとめた1行）→ 時刻のある予定
   function dayRows(date, now, next) {
     // 生活の時刻は記録の時刻を反映したもの（D-158。actual.js）
     const shownOf = new Map();
@@ -336,15 +367,15 @@ const Schedule = (() => {
     const skipped = Routine.skippedFor(date);
     const routines = events.filter((e) => e.kind === 'routine');
     const others = events.filter((e) => e.kind !== 'routine');
-    const rows = [...dueTasks(date).map(taskRow)];
+    const rows = taskRows(date);
     rows.push(...others.filter((e) => e.allDay).map((e) => row(e, now, next))); // 終日 → まとめた行 → 時刻のある予定
     if (routines.length || skipped.length) {
       rows.push(routineSummaryRow(date, routines, skipped, now, next));
       if (openDays.has(dateStr(date))) rows.push(...routines.map((e) => row(e, now, next)).map((li) => { li.classList.add('routine-open'); return li; }), ...skipped.map(skippedRow));
     }
-    // 時刻のある予定と、輪に置いた時間（D-112）を時刻順に
+    // 時刻のある予定と、輪に置いた自由時間・そのほか（D-112）を時刻順に
     const timed = [...others.filter((e) => !e.allDay).map((e) => ({ at: e.allDay ? -1 : e.at.getTime(), li: row(e, now, next) })),
-      ...Blocks.on(date).map((bl) => ({ at: Blocks.range(bl).start, li: blockRow(date, bl) }))].sort((x, y) => x.at - y.at);
+      ...Blocks.on(date).filter((bl) => bl.kind !== 'task').map((bl) => ({ at: Blocks.range(bl).start, li: blockRow(date, bl) }))].sort((x, y) => x.at - y.at);
     rows.push(...timed.map((x) => x.li));
     if (!rows.length) rows.push(noneRow());
     return rows;
@@ -453,7 +484,7 @@ const Schedule = (() => {
     const next = nextEvent(now);
     $('cal-day-title').textContent = dayLabel(selected);
     renderDayType();
-    const rows = [...dueTasks(selected).map(taskRow), ...plansOn(selected).map((e) => monthRow(e, now, next))];
+    const rows = [...dueTasks(selected).map((t) => taskRow(t)), ...plansOn(selected).map((e) => monthRow(e, now, next))];
     $('cal-day-list').replaceChildren(...(rows.length ? rows : [noneRow()]));
   }
   // ---------- その日だけの区分（D-190） ----------
@@ -947,12 +978,14 @@ const Schedule = (() => {
   }
 
   // ---------- 輪の空いている所に入れる（D-112） ----------
+  const SLOT_TASKS = 5; // 「やるタスク」にはじめに出す数
   const Slot = (() => {
     const dlg = $('slot');
     let day = null;     // 入れる日（0時）
     let editing = null; // 直している輪の時間（Blocks の1件）。新しく入れるときは null
     let kind = null;
     let taskId = null;
+    let more = false;   // タスクを全部出しているか
     let color = 'c6';
     const hhmm = (min) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
     function setKind(k) {
@@ -964,16 +997,43 @@ const Schedule = (() => {
       $('slot-save').textContent = k === 'event' ? '次へ' : editing ? '保存' : '入れる';
     }
     function renderTasks() {
-      const open = Tasks.load().filter((t) => !t.done);
-      $('slot-tasks').replaceChildren(...open.map((t) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'cut-btn quiet chip';
-        b.textContent = t.title;
+      // その日のタスクを先に、あとは期限の近い順。多いときは5件まで出し、残りは「ほか◯件」で開く
+      const key = dateStr(day);
+      const isHere = (t) => (t.plan || t.due) === key;
+      const all = Tasks.sortOpen(Tasks.load()).sort((a, b) => isHere(b) - isHere(a));
+      const shown = more || all.length <= SLOT_TASKS + 1 ? all : all.filter((t, i) => i < SLOT_TASKS || t.id === taskId);
+      const rows = shown.map((t) => {
+        const name = document.createElement('span');
+        name.className = 'slot-task-name';
+        name.textContent = t.title;
+        const when = document.createElement('span');
+        when.className = 'slot-task-when';
+        const d = t.plan || t.due;
+        when.textContent = !d ? '' : d === todayKey(new Date()) ? '今日' : `${labelShort(parseDay(d))}${t.plan ? '' : 'まで'}`;
+        const b = taskButton([name, when], () => { taskId = t.id; showNew(false); renderTasks(); });
         b.setAttribute('aria-pressed', String(t.id === taskId));
-        b.addEventListener('click', () => { taskId = t.id; $('slot-task-new').value = ''; renderTasks(); });
         return b;
-      }));
+      });
+      if (shown.length < all.length) {
+        const b = taskButton([`ほか${all.length - shown.length}件 ▾`], () => { more = true; renderTasks(); });
+        b.classList.add('slot-task-more');
+        rows.push(b);
+      }
+      $('slot-tasks').replaceChildren(...rows);
+    }
+    function taskButton(parts, onPick) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'slot-task-row';
+      b.append(...parts);
+      b.addEventListener('click', onPick);
+      return b;
+    }
+    // 新しいタスクの名前の欄を出す・しまう
+    function showNew(on) {
+      $('slot-task-add').hidden = on;
+      $('slot-task-new').hidden = !on;
+      if (!on) $('slot-task-new').value = '';
     }
     function renderColors() { drawSwatches($('slot-colors'), color, (c) => { color = c; renderColors(); }); }
     function open(date, block = null, startMin = 0, endMin = 60) {
@@ -985,7 +1045,8 @@ const Schedule = (() => {
       $('slot-heading').textContent = block ? `${labelShort(day)}の${BLOCK_KINDS[block.kind]}を直す` : `${labelShort(day)} この時間に入れる`;
       $('slot-start').value = block ? block.start : hhmm(startMin);
       $('slot-end').value = block ? block.end : hhmm(endMin);
-      $('slot-task-new').value = '';
+      more = false;
+      showNew(false);
       $('slot-name').value = block && block.kind === 'other' ? block.title : '';
       $('slot-status').textContent = '';
       $('slot-delete').hidden = !block;
@@ -996,7 +1057,7 @@ const Schedule = (() => {
       dlg.showModal();
     }
     for (const b of dlg.querySelectorAll('.slot-kinds [data-kind]')) b.addEventListener('click', () => setKind(b.dataset.kind));
-    $('slot-task-new').addEventListener('input', () => { if ($('slot-task-new').value) { taskId = null; renderTasks(); } });
+    $('slot-task-add').addEventListener('click', () => { taskId = null; renderTasks(); showNew(true); $('slot-task-new').focus(); });
     $('slot-cancel').addEventListener('click', () => dlg.close());
     dlg.addEventListener('click', (e) => { if (e.target === e.currentTarget) dlg.close(); });
     function done(message) {
@@ -1014,7 +1075,7 @@ const Schedule = (() => {
       e.preventDefault();
       const start = $('slot-start').value, end = $('slot-end').value;
       if (!ROUTINE_TIME.test(start) || !ROUTINE_TIME.test(end) || end <= start) { $('slot-status').textContent = '終わりは始まりより後にしてください（その日の中）'; return; }
-      if (!kind) { $('slot-status').textContent = '入れるものを選んでください'; return; }
+      if (!kind) { $('slot-status').textContent = '種類を選んでください'; return; }
       const toMin = (v) => { const [h, m] = v.split(':').map(Number); return h * 60 + m; };
       const minutes = toMin(end) - toMin(start);
       const date = dateStr(day);

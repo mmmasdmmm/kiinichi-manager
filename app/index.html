@@ -1166,13 +1166,13 @@
       <div class="sheet-head">
         <h2 id="slot-heading">この時間に入れる</h2>
       </div>
-      <div class="slot-times">
-        <label for="slot-start">始まり</label>
-        <input id="slot-start" type="time">
-        <label for="slot-end">終わり</label>
-        <input id="slot-end" type="time">
+      <span class="form-label" id="slot-time-label">始まり → 終わり</span>
+      <div class="event-times" role="group" aria-labelledby="slot-time-label">
+        <input id="slot-start" type="time" aria-label="始まり">
+        <span class="event-arrow" aria-hidden="true">→</span>
+        <input id="slot-end" type="time" aria-label="終わり">
       </div>
-      <span class="form-label" id="slot-kind-label">入れるもの</span>
+      <span class="form-label" id="slot-kind-label">種類</span>
       <div class="due-chips slot-kinds" role="group" aria-labelledby="slot-kind-label">
         <button type="button" class="cut-btn quiet chip" data-kind="event" aria-pressed="false">予定</button>
         <button type="button" class="cut-btn quiet chip" data-kind="task" aria-pressed="false">タスク</button>
@@ -1181,10 +1181,11 @@
       </div>
       <p id="slot-event-note" class="note" hidden>予定として入れます（次の画面で名前・くり返し・メモを入れます）。</p>
       <div id="slot-task" hidden>
-        <span class="form-label" id="slot-task-label">どのタスクをやるか</span>
-        <div id="slot-tasks" class="due-chips slot-tasks" role="group" aria-labelledby="slot-task-label"></div>
-        <label for="slot-task-new">新しいタスクを作る</label>
-        <input id="slot-task-new" type="text" maxlength="100" autocomplete="off">
+        <!-- 1行に1つ（名前は左、日付は右。D-223）。新しく作る欄は「＋ 新しいタスク」を押してから -->
+        <span class="form-label" id="slot-task-label">やるタスク</span>
+        <div id="slot-tasks" role="group" aria-labelledby="slot-task-label"></div>
+        <button id="slot-task-add" type="button" class="add-slot"><span>＋ 新しいタスク</span></button>
+        <input id="slot-task-new" type="text" maxlength="100" autocomplete="off" aria-label="新しいタスクの名前" placeholder="新しいタスクの名前" hidden>
       </div>
       <div id="slot-other" hidden>
         <label for="slot-name">名前</label>
