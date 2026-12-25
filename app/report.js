@@ -1,4 +1,4 @@
-// 日報画面（D-026 ②, D-027）。1日1件、「今日の調子（3段階）・今日の記録・気になったこと・明日へのメモ」（欄は D-149。どれも任意）。
+// 日報画面（D-026 ②, D-027）。1日1件、「調子（3段階）・記録・気になったこと・明日へのメモ」（欄は D-149。どれも任意）。
 // 完了して「日報に入れる」にしたタスクの名前は、本人が書いた文と分けて tasks に持つ（D-149。今までは「できたこと」に「・名前」を足していた）。
 // 前の版の「やり残したこと」（left）は古い名前のまま残し、これまでの日報に出す（W-7）。
 // 日付の区切りは朝4時（4時より前に書いた日報は前日の分。D-027, D-034）。
@@ -78,7 +78,7 @@ const Report = (() => {
     const saved = load()[key] || {};
     const draft = loadDraft();
     const r = draft || saved; // 書きかけがあれば、そちらを出す
-    $('report-date').textContent = `${dateLabel(key)}の日報`;
+    $('report-date').textContent = dateLabel(key);
     setMood(r.mood || null);
     for (const [k, id] of FIELDS) $(id).value = r[k] || '';
     renderTasks(saved);
@@ -88,7 +88,7 @@ const Report = (() => {
     $('report-reply').hidden = true;
   }
 
-  // その日に完了して日報に入れたタスク（D-149）。フォームの「今日の記録」の下に小さく出す
+  // その日に完了して日報に入れたタスク（D-149）。フォームの「記録」の下に小さく出す
   function renderTasks(r) {
     const list = tasksOf(r);
     $('report-tasks').hidden = !list.length;
@@ -113,7 +113,7 @@ const Report = (() => {
     }
     det.append(sum);
     const dl = document.createElement('dl');
-    const rows = [['今日の記録', r.log], ['完了したタスク', tasksOf(r).join('、')], ['気になったこと', r.concern], ['明日へのメモ', r.memo], ['やり残したこと', r.left]];
+    const rows = [['記録', r.log], ['完了したタスク', tasksOf(r).join('、')], ['気になったこと', r.concern], ['明日へのメモ', r.memo], ['やり残したこと', r.left]];
     for (const [label, value] of rows) {
       if (!value) continue;
       const dt = document.createElement('dt'); dt.textContent = label;
@@ -174,7 +174,7 @@ const Report = (() => {
     const now = new Date();
     const entry = formEntry();
     if (!hasContent(entry)) {
-      $('report-status').textContent = '今日の調子か、どれか1つの項目を入れてください';
+      $('report-status').textContent = '調子か、どれか1つの項目を入れてください';
       $('report-status').className = 'status ng';
       return;
     }

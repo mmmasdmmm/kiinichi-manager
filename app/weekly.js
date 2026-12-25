@@ -79,7 +79,7 @@ const Weekly = (() => {
     const late = week.days.filter((d) => lateSleep(records[dateStr(d)]));
     const from = week.days[0].getTime(), to = addDays(week.days[6], 1).getTime();
     const named = week.days.flatMap((d) => taskNames(reports[dateStr(d)]));
-    const doneN = Math.max(named.length, Tasks.load().filter((t) => t.done && t.doneAt >= from && t.doneAt < to).length); // 完了して7日たったタスクは消えるので、日報に入れた名前の数も見る
+    const doneN = Math.max(named.length, Tasks.load().filter((t) => t.done && t.doneAt >= from && t.doneAt < to).length); // 完了したタスクは90日で消えるので、日報に入れた名前の数も見る
     const lines = [
       `日報を書いた日：${wrote.length}日${wrote.length ? `（${wrote.map(wOf).join('・')}）` : ''}`,
       `中身のある日：${content.length}日`,

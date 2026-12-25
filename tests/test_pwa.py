@@ -1670,6 +1670,46 @@ class PwaTest(unittest.TestCase):
         page.click("#done-list li[data-id=b] .task-main")
         self.assertTrue(page.is_hidden("#task-act-start"))
 
+    def test_timer_picks_from_todays_tasks(self):
+        """今日のタスクから選ぶ（D-217）：見込み時間を入れた、今日の未完了のタスクだけ。入口は1行（件数つき）で、なければ出さない。押すと見込み時間で始まる"""
+        t = lambda i, title, **k: {"id": i, "title": title, "due": "2026-11-09", "done": False, "createdAt": 1, "estimate": 30, **k}
+        tasks = [t("low", "掃除", estimate=15, priority="low"), t("none", "見込みなし", estimate=None), t("other", "明日の分", due="2026-11-10"), t("done", "済み", done=True, doneAt=1794182400000),
+                 t("high", "とても長い名前のタスク「来期の採用計画と売上の報告をまとめて部長に送る」", estimate=240, priority="high"), t("plan", "今日やる分", due="2026-11-20", plan="2026-11-09")]
+        page = self.clock_page(10, 0, "#timer", day=9, size=(375, 667), init_script="if (!localStorage.getItem('db.tasks')) localStorage.setItem('db.tasks', %s);" % json.dumps(json.dumps(tasks)))
+        entry = page.locator("#timer-tasks-open")
+        self.assertEqual(entry.text_content(), "今日のタスクから選ぶ3件›")
+        self.assertGreaterEqual(entry.bounding_box()["height"], 44)
+        self.assertEqual(len(self.timer_rows(page)), 4)  # 登録したタイマーには混ぜない
+        page.evaluate("Sound.history.length = 0")
+        entry.click()
+        rows = page.eval_on_selector_all("#timer-tasks-list li", "els => els.map((e) => [e.dataset.id, e.querySelector('.timer-min').textContent, e.querySelectorAll('button').length])")
+        self.assertEqual(rows, [["high", "240分", 1], ["low", "15分", 1], ["plan", "30分", 1]])  # 優先度の高い順。直すのはタスクの画面で
+        self.assertTrue(all(h >= 44 for h in page.eval_on_selector_all("#timer-tasks button", "els => els.map((e) => e.getBoundingClientRect().height)")))
+        self.assertEqual(page.evaluate("(() => { const d = document.getElementById('timer-tasks'); return [d.scrollWidth - d.clientWidth, document.documentElement.scrollWidth - innerWidth]; })()"), [0, 0])
+        page.click("#timer-tasks-close")
+        self.assertTrue(page.is_hidden("#timer-tasks"))
+        self.assertEqual(page.evaluate("Sound.history"), ["open", "close"])
+        entry.click()
+        page.click("#timer-tasks-list li[data-id=plan] button")
+        self.assertTrue(page.is_hidden("#timer-tasks"))
+        run = self.timer_state(page)["running"]
+        self.assertEqual([run["name"], run["minutes"], run["taskId"], page.text_content("#timer-name")], ["今日やる分", 30, "plan", "今日やる分"])
+        # タスクの画面から始めても、同じ長さ。見込みがなければ「作業」の時間
+        self.quit_timer(page)
+        page.evaluate("location.hash = '#tasks'")
+        page.click("#task-list li[data-id=high] .task-main")
+        self.assertEqual(page.text_content("#task-act-start"), "タスクを開始見込み時間のタイマー 4時間")
+        page.click("#task-act-start")
+        self.assertEqual(self.timer_state(page)["running"]["minutes"], 240)
+        self.quit_timer(page)
+        page.evaluate("location.hash = '#tasks'")
+        page.click("#task-list li[data-id=none] .task-main")
+        self.assertEqual(page.text_content("#task-act-start"), "タスクを開始作業のタイマー 25分")
+        page.click("#task-actions-close")
+        # 全部終わったら、入口の行も消える
+        page.evaluate("() => { const l = JSON.parse(localStorage['db.tasks']); l.forEach((x) => { x.done = true; x.doneAt = Date.now(); }); localStorage['db.tasks'] = JSON.stringify(l); location.hash = '#timer'; }")
+        page.wait_for_selector("#timer-tasks-open", state="hidden", timeout=3_000)
+
     def test_timer_log_actual_time_for_task(self):
         """タイマーの記録（D-117）：タスクから始めたタイマーだけ、終わったとき・途中で止めたときに実際の分を残す（決めた時間まで）。
         操作の一覧とミニタスクに「見込み ・ 実際」、週次サマリーに見込みとの差"""
@@ -1682,9 +1722,10 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#task-actions-time"), "見込み 1時間")
         page.click("#task-act-start")
         page.wait_for_selector("#view-timer", state="visible")
-        page.clock.run_for(25 * 60_000 + 2_000)  # 最後まで
+        self.assertRegex(page.text_content("#timer-rest"), r"^(60:00|59:5\d|1:00:00)$")  # 見込み時間の長さ（D-217）
+        page.clock.run_for(60 * 60_000 + 2_000)  # 最後まで
         page.wait_for_function("JSON.parse(localStorage.getItem('db.timerLog') || '[]').length === 1", timeout=5_000)
-        self.assertEqual([(x["taskId"], x["minutes"], x["how"]) for x in log()], [("a", 25, "done")])
+        self.assertEqual([(x["taskId"], x["minutes"], x["how"]) for x in log()], [("a", 60, "done")])
         # もう一度始めて、10分で止める
         page.evaluate("location.hash = '#tasks'")
         page.click("#task-list li[data-id=a] .task-main")
@@ -1696,7 +1737,7 @@ class PwaTest(unittest.TestCase):
         page.click("#timer-pause")
         page.clock.run_for(6 * 60_000)
         self.quit_timer(page)
-        self.assertEqual([(x["minutes"], x["how"]) for x in log()], [(25, "done"), (10, "stopped")])
+        self.assertEqual([(x["minutes"], x["how"]) for x in log()], [(60, "done"), (10, "stopped")])
         # タスクからではないタイマーは数えない
         self.one_off_timer(page, 5)
         page.clock.run_for(3 * 60_000)
@@ -1704,18 +1745,18 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(len(log()), 2)
         page.evaluate("location.hash = '#tasks'")
         page.click("#task-list li[data-id=a] .task-main")
-        self.assertEqual(page.text_content("#task-actions-time"), "見込み 1時間 ・ 実際 35分（タイマー2回）")
+        self.assertEqual(page.text_content("#task-actions-time"), "見込み 1時間 ・ 実際 1時間10分（タイマー2回）")
         page.click("#task-actions-close")
         page.click("#task-list li[data-id=a] .sub-bar")
-        self.assertEqual(page.text_content("#task-list .sub-meta"), "見込み 1時間 ・ 実際 35分（タイマー2回）")
-        # 完了すると、週次サマリーに見込みとの差（35 / 60 → 4割少ない）
+        self.assertEqual(page.text_content("#task-list .sub-meta"), "見込み 1時間 ・ 実際 1時間10分（タイマー2回）")
+        # 完了すると、週次サマリーに見込みとの差（70 / 60 → 2割多い）
         page.click("#task-list li[data-id=a] .task-done-btn")
         page.wait_for_function("JSON.parse(localStorage.getItem('db.tasks'))[0].done === true", timeout=3_000)
         page.evaluate("location.hash = '#summary'")
         page.evaluate("Summary.render(new Date(Date.now() + 7 * 864e5))")  # ふりかえりは先週の分（D-150）。次の週に見る
         facts = page.eval_on_selector_all("#summary-facts dt, #summary-facts dd", "els => els.map(e => e.textContent)")
         self.assertIn("見込みと実際", facts)
-        self.assertEqual(facts[facts.index("見込みと実際") + 1], "見込みより4割少ない（1件）")
+        self.assertEqual(facts[facts.index("見込みと実際") + 1], "見込みより2割多い（1件）")
         self.assertEqual(page.evaluate("Tasks.estimateText(90)"), "1時間30分")
 
     def test_task_repeat_by_weekdays(self):
@@ -1755,10 +1796,15 @@ class PwaTest(unittest.TestCase):
         # 1週間たっても、くり返しのいちばん新しい1件は残る（終わっていても）
         page.click("#task-list .task-done-btn")
         page.wait_for_function("JSON.parse(localStorage.getItem('db.tasks')).every((x) => x.done)", timeout=3_000)
-        page = self.tasks_page(day=26, tasks=tasks(page))  # 10日後の木曜：古い完了は消え、最新は残り、木曜なので作らない
-        self.assertEqual([(x["plan"], x["done"]) for x in tasks(page)], [("2026-11-16", True)])
-        page = self.tasks_page(day=27, tasks=tasks(page))  # 金曜：新しい1件。前の完了は最新でなくなり、7日を過ぎているので消える
-        self.assertEqual(sorted((x["plan"], x["done"]) for x in tasks(page)), [("2026-11-27", False)])
+        page = self.tasks_page(day=26, tasks=tasks(page))  # 10日後の木曜：終わったものは残り（D-216）、木曜なので作らない
+        self.assertEqual([(x["plan"], x["done"]) for x in tasks(page)], [("2026-11-13", True), ("2026-11-16", True)])
+        page = self.tasks_page(day=27, tasks=tasks(page))  # 金曜：新しい1件だけ作る
+        self.assertEqual(sorted((x["plan"], x["done"]) for x in tasks(page)), [("2026-11-13", True), ("2026-11-16", True), ("2026-11-27", False)])
+        # 90日を過ぎたら、くり返しのいちばん新しい1件だけ残る（次を作るもとになるため）
+        far = [{**x, "doneAt": x["doneAt"] - 90 * 86_400_000} for x in tasks(page) if x["done"]]
+        page = self.tasks_page(day=26, tasks=far)
+        self.assertEqual([x["plan"] for x in tasks(page)], ["2026-11-16"])
+        page = self.tasks_page(day=27, tasks=[{"id": "n", "title": "洗濯", "due": None, "plan": "2026-11-27", "done": False, "createdAt": 9, "repeat": [1, 3, 5], "routineId": "n"}])
         # 終わらせたあと、新しい回が来る前に消す → くり返しもやめる（残った完了済みからも作らない）
         lst = tasks(page) + [{"id": "old", "title": "洗濯", "due": None, "done": True, "doneAt": int(datetime(2026, 11, 26, 9, 0).timestamp() * 1000),
                               "createdAt": 0, "repeat": [1, 3, 5], "routineId": tasks(page)[0]["routineId"]}]
@@ -2113,30 +2159,40 @@ class PwaTest(unittest.TestCase):
         lines = json.loads(FIXTURE_DIALOGUE.read_text(encoding="utf-8"))["screen_empty"]["conditions"][0]["lines"]
         page.wait_for_function("lines => lines.includes(document.getElementById('tasks-say-line').textContent)", arg=lines, timeout=3_000)
 
-    def test_done_tasks_show_date_and_vanish_after_a_week(self):
+    def test_done_tasks_show_a_week_and_are_kept_for_90_days(self):
+        """完了したタスク：タスクの画面には7日分だけ出す（D-031）。予定の画面で見返せるように90日残し、そのあと消す（D-216）"""
         def ms(day, hour=12):
             return int(datetime(2026, 11, day, hour, 0, 0).timestamp() * 1000)
         tasks = [
-            {"id": "old", "title": "先週", "due": None, "done": True, "doneAt": ms(2, 23), "createdAt": 1},   # 11/2 完了 → 11/9 に消える
-            {"id": "night", "title": "深夜", "due": None, "done": True, "doneAt": ms(3, 3), "createdAt": 2},   # 11/3 の3時＝11/2 の分（朝4時区切り。D-034）→ 消える
-            {"id": "keep", "title": "七日目", "due": None, "done": True, "doneAt": ms(3, 4), "createdAt": 2},  # 11/3 完了 → 11/9 はまだ残る
+            {"id": "old", "title": "先週", "due": None, "done": True, "doneAt": ms(2, 23), "createdAt": 1, "plan": "2026-11-02"},   # 11/2 完了 → 11/9 には一覧に出ない
+            {"id": "night", "title": "深夜", "due": None, "done": True, "doneAt": ms(3, 3), "createdAt": 2},   # 11/3 の3時＝11/2 の分（朝4時区切り。D-034）→ 出ない
+            {"id": "keep", "title": "七日目", "due": None, "done": True, "doneAt": ms(3, 4), "createdAt": 2},  # 11/3 完了 → 11/9 はまだ出る
             {"id": "nodate", "title": "日付なし", "due": None, "done": True, "createdAt": 3},                  # 完了日なし → 今日完了した扱い
             {"id": "open", "title": "未完了", "due": "2026-10-01", "done": False, "createdAt": 4},              # 未完了は古くても消さない
+            {"id": "d89", "title": "89日前", "due": None, "done": True, "doneAt": ms(9) - 89 * 86_400_000, "createdAt": 5},
+            {"id": "d90", "title": "90日前", "due": None, "done": True, "doneAt": ms(9) - 90 * 86_400_000, "createdAt": 6},
         ]
         page = self.tasks_page(tasks=tasks)
         stored = {t["id"]: t for t in json.loads(page.evaluate("localStorage.getItem('db.tasks')"))}
-        self.assertEqual(sorted(stored), ["keep", "nodate", "open"])
+        self.assertEqual(sorted(stored), ["d89", "keep", "night", "nodate", "old", "open"])
+        shown = lambda: sorted(page.eval_on_selector_all("#done-list li", "els => els.map((e) => e.dataset.id)"))
+        self.assertEqual(shown(), ["keep", "nodate"])
         self.assertAlmostEqual(stored["nodate"]["doneAt"], ms(9, 10), delta=5_000)
         self.assertEqual(page.text_content("#done-count"), "2")
         page.click("#done-section summary")
         self.assertIn("11/3(火) に完了", page.text_content("#done-list li[data-id=keep]"))
-        self.assertIn("1週間", page.text_content("#done-section .note"))
+        self.assertEqual(page.text_content("#done-section .note"), "ここに出るのは1週間分です。予定の画面には90日間残り、そのあと自動で消えます。")
         page.clock.fast_forward(14 * 3600_000 + 60_000)  # 0:01。朝4時まではまだ 11/9 の続き
         page.evaluate("Tasks.render()")
-        self.assertIn("keep", [t["id"] for t in json.loads(page.evaluate("localStorage.getItem('db.tasks')"))])
-        page.clock.fast_forward(4 * 3600_000)  # 4:01。11/10 になり、11/3 完了のものも消える
+        self.assertEqual(shown(), ["keep", "nodate"])
+        page.clock.fast_forward(4 * 3600_000)  # 4:01。11/10 になり、11/3 完了のものも一覧から外れる
         page.evaluate("Tasks.render()")
-        self.assertEqual(sorted(t["id"] for t in json.loads(page.evaluate("localStorage.getItem('db.tasks')"))), ["nodate", "open"])
+        self.assertEqual([shown(), page.text_content("#done-count")], [["nodate"], "1"])
+        self.assertEqual(sorted(t["id"] for t in json.loads(page.evaluate("localStorage.getItem('db.tasks')"))), ["keep", "night", "nodate", "old", "open"])  # 89日前は90日になって消えた
+        page.evaluate("location.hash = '#schedule'")  # 一覧から外れたものも、予定には残る
+        page.click("#schedule-mode-month")
+        page.click("#cal-grid .cal-cell[data-date='2026-11-02']")
+        self.assertEqual(page.eval_on_selector_all("#cal-day-list .task-due.done .schedule-title", "els => els.map((e) => e.textContent)"), ["先週"])
 
     def test_tasks_screen_gold_fill_and_touch_sizes(self):
         """金の塗りは、フォームを閉じている間はなし、開くと「追加」の1つだけ（D-070 案B、CR-F12）"""
@@ -2265,7 +2321,7 @@ class PwaTest(unittest.TestCase):
 
     def test_report_save_and_reload(self):
         page = self.report_page()
-        self.assertEqual(page.text_content("#report-date"), "11月9日(月)の日報")
+        self.assertEqual(page.text_content("#report-date"), "11月9日(月)")
         page.click("#report-form .mood[data-mood=tired]")
         page.fill("#report-log", "資料を送った\n洗濯した")
         page.fill("#report-concern", "請求書")
@@ -2283,6 +2339,19 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.input_value("#report-concern"), "請求書")
         self.assertEqual(page.get_attribute("#report-form .mood[data-mood=tired]", "aria-pressed"), "true")
 
+    def test_report_says_the_day_only_once(self):
+        """どの日の日報かは、見出しの右の日付だけ（D-218）。欄の名前に「今日の」を付けない。小さい画面でも見出しと重ならない"""
+        page = self.report_page(size=(320, 568))
+        self.assertEqual(page.eval_on_selector_all("#report-form .form-label, #report-form label", "els => els.map((e) => e.textContent)"), ["調子", "記録", "気になったこと", "明日へのメモ"])
+        self.assertEqual(page.eval_on_selector("#view-report h1", "e => e.innerText.replace(/\\s+/g, ' ')"), "REPORT 日報 11月9日(月)")
+        box = page.evaluate("""() => { const h = document.querySelector('#view-report h1'), d = document.getElementById('report-date').getBoundingClientRect(), r = document.createRange();
+          r.selectNode([...h.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim())); const t = r.getBoundingClientRect(), H = h.getBoundingClientRect();
+          return { gap: d.left - t.right, right: Math.abs(d.right - H.right), inside: d.top >= H.top && d.bottom <= H.bottom, low: Math.abs(d.bottom - t.bottom) }; }""")
+        self.assertGreater(box["gap"], 8)
+        self.assertLess(box["right"], 1)
+        self.assertTrue(box["inside"])
+        self.assertLess(box["low"], 6)
+
     def test_report_empty_is_not_saved(self):
         page = self.report_page()
         page.click("#report-save")
@@ -2291,7 +2360,7 @@ class PwaTest(unittest.TestCase):
 
     def test_report_before_4am_counts_as_previous_day(self):
         page = self.report_page(hour=1, minute=30, day=10)
-        self.assertEqual(page.text_content("#report-date"), "11月9日(月)の日報")
+        self.assertEqual(page.text_content("#report-date"), "11月9日(月)")
         page.fill("#report-log", "夜ふかし")
         page.click("#report-save")
         self.assertIn("2026-11-09", json.loads(page.evaluate("localStorage.getItem('db.reports')")))
@@ -2593,7 +2662,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(st["list"], [{"id": "work", "name": "作業", "minutes": 50}, {"id": "break", "name": "休憩", "minutes": 5}, {"id": "bath", "name": "入浴", "minutes": 20},
                                       {"id": "brush", "name": "歯磨き", "minutes": 3}, {"id": "x", "name": "読書", "minutes": 15}])
         self.assertEqual([k for k in ("custom", "builtin") if k in st], [])
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 6)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 7)
         self.assertEqual(page.evaluate("Timer.rows()"), [["作業", 50, "用途別（初めは25分）"], ["休憩", 5, "用途別"], ["入浴", 20, "用途別"], ["歯磨き", 3, "用途別"], ["読書", 15, "自分で作った"]])
 
     def test_timer_shows_only_what_is_needed_while_running(self):
@@ -2766,7 +2835,8 @@ class PwaTest(unittest.TestCase):
         state = {"list": [{"id": "work", "name": "作業", "minutes": 25}, {"id": "x", "name": "とても長い名前のタイマーをここに入れておく三十字ちょうど", "minutes": 600}]}
         page = self.timer_page(state=state, size=(375, 667))
         self.assertEqual(page.evaluate(self.GOLD_FILLS), [])  # 待機は金の塗りなし（ポモドーロを目立たせすぎない）
-        sizes = page.eval_on_selector_all("#timer-idle button", "els => els.map(e => { const r = e.getBoundingClientRect(); return [e.id || e.className, r.width, r.height]; })")
+        self.assertTrue(page.is_hidden("#timer-tasks-open"))
+        sizes = page.eval_on_selector_all("#timer-idle button:not([hidden])", "els => els.map(e => { const r = e.getBoundingClientRect(); return [e.id || e.className, r.width, r.height]; })")
         self.assertEqual([x for x in sizes if x[1] < 44 or x[2] < 44], [])
         self.assertTrue(all(h >= 52 for c, w, h in sizes if "task-main" in c or "timer-edit" in c), sizes)
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 375)
@@ -2843,10 +2913,10 @@ class PwaTest(unittest.TestCase):
           s.list = Array.from({ length: 30 }, (_, i) => ({ id: 'i' + i, name: 'タイマー' + i, minutes: 5 })); localStorage['db.timer'] = JSON.stringify(s); Timer.render(); }""")
         self.assertEqual(len(self.timer_rows(page)), 30)
         self.assertEqual(page.eval_on_selector("#pomo-start", "e => e.getBoundingClientRect().top"), top)  # 登録の数で位置が変わらない
-        # 設定：はじめの値。自動で始めるのは、どちらもオフ
+        # 設定：はじめの値。自動で始めるのは、どちらもオン（D-215）
         page.click("#pomo-open")
         self.assertEqual([page.input_value("#pomo-" + k) for k in ("work", "short", "long", "rounds")], ["25", "5", "15", "4"])
-        self.assertEqual([page.get_attribute(s, "aria-checked") for s in ("#pomo-auto-break", "#pomo-auto-work")], ["false", "false"])
+        self.assertEqual([page.get_attribute(s, "aria-checked") for s in ("#pomo-auto-break", "#pomo-auto-work")], ["true", "true"])
         self.assertEqual(page.evaluate(self.GOLD_FILLS), ["pomo-save"])
         # − ＋ と、範囲の外
         plus = lambda k, d: page.click(f"#pomo-form .stepper:has(#pomo-{k}) button:{'first' if d < 0 else 'last'}-of-type")
@@ -2865,7 +2935,7 @@ class PwaTest(unittest.TestCase):
             self.assertIn(text, page.text_content("#pomo-conf-status"))
             page.fill("#pomo-" + key, before)
         page.fill("#pomo-rounds", "3")
-        page.click("#pomo-auto-work")  # 2つのスイッチは別々
+        page.click("#pomo-auto-break")  # 2つのスイッチは別々
         page.click("#pomo-save")
         self.assertTrue(page.is_hidden("#pomo-form"))
         page.reload()  # 設定は残る
@@ -2877,10 +2947,10 @@ class PwaTest(unittest.TestCase):
         page.click("#pomo-cancel")
         self.assertEqual(page.text_content("#pomo-sum"), "作業 20分 ・ 休憩 1分")  # やめたら変えない
 
-    def test_pomodoro_waits_at_each_change_by_default(self):
+    def test_pomodoro_waits_at_each_change_when_auto_is_off(self):
         """自動で始めるがオフ：終わるたびに待ち、自分で次を始める。2回目の作業で長い休憩、そのあとは次のまとまりの1回目"""
         page = self.timer_page()
-        self.pomo_conf(page, rounds=2)
+        self.pomo_conf(page, rounds=2, auto_break=False, auto_work=False)
         page.click("#pomo-start")
         self.assertEqual(self.pomo_now(page), ["作業", "25:00", "今・", "一時停止"])
         self.assertEqual(page.text_content("#timer-end"), "10:25 に終わる")
@@ -2908,6 +2978,25 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(self.pomo_now(page), ["作業", "25:00", "今・", "作業を始める"])
         page.click("#timer-pause")
         self.assertEqual(self.pomo_now(page)[2], "今・")
+
+    def test_pomodoro_old_default_moves_to_auto_once(self):
+        """版 7（D-215）：前の初期設定（両方オフ）のままの端末はオンに。片方でもオンなら変えない。時間・回数と、動いている回はそのまま。あとでオフにしたら、そのまま残る"""
+        def opened(conf, run=None):
+            init = ("if (!localStorage.getItem('db.meta')) { localStorage.setItem('db.meta', JSON.stringify({ schema: 6 })); localStorage.setItem('db.pomodoro', %s); }"
+                    % json.dumps(json.dumps({"conf": conf, "run": run})))
+            page = self.clock_page(10, 0, "#timer", init_script=init)
+            return page, self.pomo_state(page)
+        base = {"work": 50, "short": 10, "long": 20, "rounds": 3}
+        paused = {"phase": "work", "state": "paused", "minutes": 50, "left": 600_000, "pausedAt": 1, "done": 1, "ended": None, "endedAt": None, "ahead": 0}
+        page, state = opened({**base, "autoBreak": False, "autoWork": False}, paused)
+        self.assertEqual(state["conf"], {**base, "autoBreak": True, "autoWork": True})
+        self.assertEqual([state["run"]["left"], state["run"]["done"], page.text_content("#timer-rest")], [600_000, 1, "10:00"])
+        page = opened({**base, "autoBreak": False, "autoWork": False})[0]
+        self.pomo_conf(page, auto_break=False, auto_work=False)
+        page.reload()
+        page.wait_for_function("dialogue !== null")
+        self.assertEqual(self.pomo_state(page)["conf"], {**base, "autoBreak": False, "autoWork": False})
+        self.assertEqual(opened({**base, "autoBreak": True, "autoWork": False})[1]["conf"], {**base, "autoBreak": True, "autoWork": False})
 
     def test_pomodoro_auto_switches_are_independent(self):
         """休憩だけ自動・作業だけ自動・両方自動"""
@@ -2941,6 +3030,7 @@ class PwaTest(unittest.TestCase):
     def test_pomodoro_pause_resume_quit_and_counts(self):
         """一時停止で回数は進まない・残りも減らない。途中で終了した作業は数えず、次は1回目から"""
         page = self.timer_page()
+        self.pomo_conf(page, auto_break=False, auto_work=False)
         page.click("#pomo-start")
         page.clock.run_for(10 * 60_000)
         page.click("#timer-pause")
@@ -2966,6 +3056,7 @@ class PwaTest(unittest.TestCase):
         calls = []
         sent = lambda name: [json.loads(c.post_data) for c in calls if c.url.endswith("/api/" + name)]
         page = self.routed_timer_page(calls)
+        self.pomo_conf(page, auto_break=False, auto_work=False)
         page.click("#pomo-start")
         self.wait_calls(page, calls, 1)
         page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
@@ -3054,7 +3145,7 @@ class PwaTest(unittest.TestCase):
         ok["v"] = False
         page.click("#timer-pause")
         page.wait_for_timeout(300)
-        self.assertEqual(len(json.loads(page.evaluate("localStorage.getItem('db.pomoNotify')"))), 1)  # 取り消し待ちを覚えている
+        self.assertEqual(len(json.loads(page.evaluate("localStorage.getItem('db.pomoNotify')"))), 17)  # 取り消し待ちを覚えている（はじめから自動なので、先の16回分まで）
         ok["v"] = True
         page.evaluate(back)
         page.wait_for_function("localStorage.getItem('db.pomoNotify') === '{}'", timeout=3_000)
@@ -3764,10 +3855,10 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(line(), "今日の分はもう過ぎた。先の分を見ておけ。")
 
     def test_task_due_dates_on_schedule(self):
-        """未完了のタスクの期限を、予定のリストと月表示に出す（D-095）。完了したもの・期限なしは出さない。予定の数や一言には数えない"""
+        """タスクの期限を、予定のリストと月表示に出す（D-095）。完了したものも線を引いて残す（D-216）。期限なしは出さない。予定の数や一言には数えない"""
         tasks = [
             {"id": "a", "title": "見積もり", "due": "2026-11-10", "done": False, "createdAt": 1},
-            {"id": "b", "title": "済んだ", "due": "2026-11-10", "done": True, "doneAt": 1, "createdAt": 2},
+            {"id": "b", "title": "済んだ", "due": "2026-11-10", "done": True, "doneAt": 1794182400000, "createdAt": 2},
             {"id": "c", "title": "期限なし", "due": None, "done": False, "createdAt": 3},
             {"id": "d", "title": "請求書", "due": "2026-11-12", "done": False, "createdAt": 4},
         ]
@@ -3776,7 +3867,7 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#view-schedule", state="visible")
         rows = [r[:2] for r in self.schedule_rows(page, "2026-11-10")]
         self.assertEqual(rows[0], ["タスク", "見積もり"])  # 左の列に「タスク」の札（D-210）
-        self.assertEqual(sum(1 for r in rows if r[0] == "タスク"), 1)
+        self.assertEqual([r[1] for r in rows if r[0] == "タスク"], ["見積もり", "済んだ"])
         page.evaluate("""() => { const orig = SampleData.eventsOn;
           SampleData.eventsOn = (d) => d.getDate() === 12 ? [] : orig(d); Schedule.refresh(); }""")
         self.assertEqual([r[:2] for r in self.schedule_rows(page, "2026-11-12")], [["タスク", "請求書"]])  # 予定なしの行は出さない
@@ -3793,7 +3884,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.eval_on_selector_all("#cal-day-list .schedule-row", "els => els.map((e) => e.textContent)"), ["タスク請求書"])
 
     def test_complete_task_from_schedule(self):
-        """予定の画面のタスクの行の四角（D-209）：押すとタスクの画面と同じように完了になり、行とマスの札が消える。「取り消す」で戻る。月と1日の両方"""
+        """予定の画面のタスクの行の四角（D-209）：押すとタスクの画面と同じように完了になり、行とマスの札は線を引いて残る（D-216）。「取り消す」でも、もう一度押しても戻る。月と1日の両方"""
         task = {"id": "t1", "title": "運動（ストレッチ）", "due": "2026-11-09", "done": False, "createdAt": 1, "toReport": True, "subtasks": [{"id": "s1", "title": "準備", "done": False}]}
         seed = "if (!localStorage.getItem('db.tasks')) localStorage.setItem('db.tasks', %s);" % json.dumps(json.dumps([task]))
         stored = lambda page: page.evaluate("(() => { const t = JSON.parse(localStorage.getItem('db.tasks'))[0]; return [t.done, t.subtasks[0].done, !!t.doneAt]; })()")
@@ -3809,11 +3900,27 @@ class PwaTest(unittest.TestCase):
             self.assertEqual(stored(page), [True, True, True])
             self.assertEqual(page.evaluate("Sound.history.filter((s) => s === 'decide').length"), 1)
             self.assertEqual(page.locator(box + " .task-due .task-check").text_content(), "✓")
-            page.wait_for_function("(s) => !document.querySelector(s + ' .task-due')", arg=box, timeout=3_000)
-            self.assertEqual(page.query_selector_all("#cal-grid .cal-tag.task"), [])
+            struck = """(s) => [...document.querySelectorAll(s)].map((e) => { const c = getComputedStyle(e); return [c.textDecorationLine, c.color]; })"""
+            gone = ["line-through", "rgb(173, 191, 179)"]  # --color-text-tertiary
+            page.wait_for_function("(s) => document.querySelector(s + ' .task-done-btn').getAttribute('aria-label').endsWith('を未完了に戻す')", arg=box, timeout=3_000)
+            tag = "#cal-grid .cal-tag.task"
+            self.assertEqual(page.evaluate(struck, box + " .task-due .schedule-title"), [gone])
+            self.assertEqual(page.get_attribute(box + " .task-done-btn", "aria-pressed"), "true")
+            if mode == "month":
+                self.assertEqual(page.evaluate(struck, tag), [gone])
+                self.assertIn("予定0件 完了したタスク1件", page.get_attribute("#cal-grid .cal-cell[data-date='2026-11-09']", "aria-label"))
             self.assertIn("「運動（ストレッチ）」を完了にしました", page.text_content("#schedule-toast"))
             page.click("#schedule-toast button")
             self.assertEqual(stored(page), [False, False, False])
+            self.assertEqual(page.evaluate(struck, box + " .task-due .schedule-title")[0][0], "none")
+            # もう一度押しても未完了に戻る（知らせの帯は出さない）。日報に入れた名前も外れる
+            page.locator(box + " .task-due .task-done-btn").click()
+            page.wait_for_selector(box + " .task-done-btn[aria-label$='を未完了に戻す']", timeout=3_000)
+            self.assertIn("運動（ストレッチ）", page.evaluate("localStorage.getItem('db.reports')"))
+            page.locator(box + " .task-due .task-done-btn").click()
+            self.assertEqual(stored(page)[0], False)
+            self.assertTrue(page.is_hidden("#schedule-toast"))
+            self.assertNotIn("運動（ストレッチ）", page.evaluate("localStorage.getItem('db.reports')") or "")
             self.assertEqual(page.locator(box + " .task-due").count(), 1)
             # 保存できなかったら知らせて、行は残す
             page.evaluate("""() => { const orig = Storage.prototype.setItem;
@@ -3822,6 +3929,17 @@ class PwaTest(unittest.TestCase):
             self.assertIn("保存できませんでした", page.text_content("#schedule-toast"))
             self.assertEqual(stored(page)[0], False)
             self.assertEqual(page.locator(box + " .task-due").count(), 1)
+
+    def test_done_tasks_give_way_in_month_cell(self):
+        """月のマス（D-216）：入る数は限られるので、予定・未完了のタスクが先、完了したタスクは下の段。下の一覧の並びは変えない。週次サマリーの詰め込みには数えない"""
+        tasks = [{"id": "a", "title": "済み", "due": "2026-11-09", "done": True, "doneAt": 1794182400000, "createdAt": 1, "estimate": 60},
+                 {"id": "b", "title": "これから", "due": "2026-11-09", "done": False, "createdAt": 2}]
+        event = {"id": "e1", "title": "歯医者", "date": "2026-11-09", "start": "14:00", "end": "15:00", "allDay": False, "memo": ""}
+        init = "localStorage.setItem('schedule.view', 'month'); localStorage.setItem('db.tasks', %s); localStorage.setItem('db.events', %s);" % (json.dumps(json.dumps(tasks)), json.dumps(json.dumps([event])))
+        page = self.clock_page(10, 0, "#schedule", day=9, init_script=init)
+        self.assertEqual(self.cal_cell(page, "2026-11-09")["tags"][:2], ["歯医者", "これから"])
+        self.assertEqual(page.eval_on_selector_all("#cal-day-list .task-due .schedule-title", "els => els.map((e) => e.textContent)"), ["済み", "これから"])
+        self.assertEqual(page.evaluate("Tasks.onDay('2026-11-09').map((t) => t.title)"), ["これから"])
 
     def test_task_tag_and_check_shape(self):
         """「タスク」の札は左の列のいつも同じ位置、完了の四角は予定・タスク・ミニタスクで同じ形と大きさ（D-210）。札と四角は縁の色で見分ける"""
@@ -4113,7 +4231,7 @@ class PwaTest(unittest.TestCase):
 
     def test_report_saves_under_shown_date_across_4am(self):
         page = self.report_page(hour=3, minute=50, day=10)
-        self.assertEqual(page.text_content("#report-date"), "11月9日(月)の日報")
+        self.assertEqual(page.text_content("#report-date"), "11月9日(月)")
         page.fill("#report-log", "深夜に書いた")
         page.clock.fast_forward(15 * 60_000)  # 4:05。画面は開いたまま
         page.click("#report-save")
@@ -4123,7 +4241,7 @@ class PwaTest(unittest.TestCase):
         page = self.report_page(hour=3, minute=50, day=10)
         page.fill("#report-log", "保存し忘れ")
         self.hide_and_return(page, 15 * 60_000)  # 4:05 に戻る
-        self.assertEqual(page.text_content("#report-date"), "11月10日(火)の日報")
+        self.assertEqual(page.text_content("#report-date"), "11月10日(火)")
         self.assertEqual(page.input_value("#report-log"), "")
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]["log"], "保存し忘れ")
         self.assertIn("保存し忘れ", page.text_content("#report-list"))
@@ -4313,7 +4431,7 @@ class PwaTest(unittest.TestCase):
         init = "if (!localStorage.getItem('db.meta')) { %s }" % " ".join(
             "localStorage.setItem(%s, %s);" % (json.dumps(k), json.dumps(json.dumps(v))) for k, v in old.items())
         page = self.clock_page(10, 0, init_script=init)
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 6)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 7)
         for key in old:
             self.assertIsNone(page.evaluate("localStorage.getItem(%s)" % json.dumps(key)), key)  # 古い場所は片づける
         self.assertEqual(page.evaluate("Records.day().wake.time"), "07:12")
@@ -4338,13 +4456,13 @@ class PwaTest(unittest.TestCase):
                 "localStorage.setItem('db.reports', %s); localStorage.setItem('db.reportDraft', %s); localStorage.setItem('db.tasks', %s);"
                 % tuple(json.dumps(json.dumps(x)) for x in (reports, draft, tasks)))
         page = self.clock_page(10, 0, "#report", init_script=init)
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 6)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 7)
         r = json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-08"]
         self.assertEqual(r, {"mood": "good", "log": "資料\n・見積もり", "left": "請求書", "memo": "確認", "savedAt": 1})
         self.assertEqual((page.input_value("#report-log"), page.input_value("#report-memo")), ("書きかけ", "朝いち"))
         page.click("#report-list li:first-child summary")
         dl = page.text_content("#report-list li:first-child dl")
-        for word in ("今日の記録", "やり残したこと", "請求書", "明日へのメモ", "確認"):
+        for word in ("記録", "やり残したこと", "請求書", "明日へのメモ", "確認"):
             self.assertIn(word, dl)
         page.evaluate("location.hash = '#tasks'")
         page.click("#done-section summary")
@@ -4871,7 +4989,7 @@ class PwaTest(unittest.TestCase):
         init = "localStorage.setItem('db.meta', JSON.stringify({schema: 3})); localStorage.setItem('db.routine', %s)" % json.dumps(json.dumps(old))
         page = self.clock_page(10, 0, init_script=init)
         r = json.loads(page.evaluate("localStorage.getItem('db.routine')"))
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 6)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 7)
         self.assertEqual(r["weekday"], {"sleep": {"start": "23:00", "min": 450}, "breakfast": {"start": "07:00", "min": 30},
                                         "work": {"start": "08:45", "min": 525}, "lunch": {"start": "12:00", "min": 30},
                                         "dinner": {"start": "19:00", "min": 30}, "bath": {"start": "21:00", "min": 30}})
@@ -6420,7 +6538,7 @@ class PwaTest(unittest.TestCase):
                 "localStorage.setItem('db.calendarError', JSON.stringify({ at: 1, message: 'x' }));")
         page = self.clock_page(10, 0, init_script="if (!sessionStorage.getItem('once')) { sessionStorage.setItem('once', '1');" + init + "}")
         self.assertEqual(page.evaluate("[localStorage.getItem('db.calendar'), localStorage.getItem('db.calendarError')]"), [None, None])
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 6)
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.meta')"))["schema"], 7)
         self.assertEqual(self.stored_events(page), [])
 
     def test_event_add_edit_delete_and_undo(self):

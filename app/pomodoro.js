@@ -5,7 +5,7 @@
 // 保存は localStorage の db.pomodoro・db.pomoNotify（この端末だけ。形は docs/data_schema.md）。timer.js の前に読み込む。
 
 const Pomodoro = (() => {
-  const DEFAULTS = { work: 25, short: 5, long: 15, rounds: 4, autoBreak: false, autoWork: false };
+  const DEFAULTS = { work: 25, short: 5, long: 15, rounds: 4, autoBreak: true, autoWork: true }; // 自動で始めるは、はじめから両方オン（D-215）
   const NAME = { work: '作業', short: '休憩', long: '長い休憩' };
   const MIN_MS = 60000;
   const MAX_MINUTES = 180;
@@ -28,7 +28,7 @@ const Pomodoro = (() => {
     if (!c || typeof c !== 'object') return out;
     for (const k of ['work', 'short', 'long']) if (inRange(c[k], MAX_MINUTES)) out[k] = c[k];
     if (inRange(c.rounds, MAX_ROUNDS)) out.rounds = c.rounds;
-    for (const k of ['autoBreak', 'autoWork']) out[k] = c[k] === true;
+    for (const k of ['autoBreak', 'autoWork']) if (typeof c[k] === 'boolean') out[k] = c[k];
     return out;
   }
   function goodRun(r) {

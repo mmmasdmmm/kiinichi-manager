@@ -406,7 +406,7 @@
       <details id="done-section" class="done-section" hidden>
         <summary><span>完了したタスク（<span id="done-count">0</span>）</span></summary>
         <ul id="done-list" class="task-list" aria-label="完了したタスク"></ul>
-        <p class="note">完了から1週間たつと自動で消えます</p>
+        <p class="note">ここに出るのは1週間分です。予定の画面には90日間残り、そのあと自動で消えます。</p>
       </details>
 
       <div id="task-toast" class="toast" role="status" hidden></div>
@@ -431,6 +431,8 @@
           </button>
           <button id="pomo-open" type="button" class="timer-edit" aria-label="ポモドーロの設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg></button>
         </section>
+        <!-- 今日のタスクから選ぶ（D-217）：見込み時間を入れた今日のタスクがある日だけ出す。押すと下から一覧 -->
+        <button id="timer-tasks-open" type="button" class="timer-tasks-open" aria-haspopup="dialog" hidden><span>今日のタスクから選ぶ</span><span class="timer-tasks-go"><span id="timer-tasks-count">0件</span><span aria-hidden="true">›</span></span></button>
         <section aria-labelledby="timer-list-title">
           <div class="timer-list-head">
             <h2 id="timer-list-title">登録したタイマー</h2>
@@ -481,9 +483,10 @@
 
       <div id="timer-toast" class="toast" role="status" hidden></div>
     </section>
-    <!-- 日報（D-026 ②, D-027。欄は D-149）：今日の調子・今日の記録・気になったこと・明日へのメモ（どれも任意）→ 保存 → これまでの日報。主ボタンは「保存する」1つ -->
+    <!-- 日報（D-026 ②, D-027。欄は D-149・D-218）：調子・記録・気になったこと・明日へのメモ（どれも任意）→ 保存 → これまでの日報。主ボタンは「保存する」1つ -->
     <section id="view-report" class="view report">
-      <h1><span class="label-en" aria-hidden="true">REPORT</span>日報</h1>
+      <!-- どの日の日報かは、見出しの右の日付だけで示す（D-218。0時〜4時は前の日）。欄の名前に「今日の」は付けない -->
+      <h1><span class="label-en" aria-hidden="true">REPORT</span>日報 <span id="report-date" class="report-date">-</span></h1>
 
       <!-- 日報の状況に合わせた一言（今日の分がまだ・保存済み。保存した直後は下の返事だけ。Q-A, D-039） -->
       <section id="report-say" class="dialogue dialogue-mini" aria-label="キィニチのセリフ">
@@ -492,14 +495,13 @@
       </section>
 
       <form id="report-form" class="report-form">
-        <p id="report-date" class="report-date">-</p>
-        <span class="form-label" id="report-mood-label">今日の調子</span>
+        <span class="form-label" id="report-mood-label">調子</span>
         <div class="due-chips" role="group" aria-labelledby="report-mood-label">
           <button type="button" class="cut-btn quiet chip mood" data-mood="good" aria-pressed="false"><span class="mood-check" aria-hidden="true">✓</span>元気</button>
           <button type="button" class="cut-btn quiet chip mood" data-mood="normal" aria-pressed="false"><span class="mood-check" aria-hidden="true">✓</span>ふつう</button>
           <button type="button" class="cut-btn quiet chip mood" data-mood="tired" aria-pressed="false"><span class="mood-check" aria-hidden="true">✓</span>疲れた</button>
         </div>
-        <label for="report-log">今日の記録</label>
+        <label for="report-log">記録</label>
         <textarea id="report-log" rows="3" maxlength="1000"></textarea>
         <!-- 完了して「日報に入れる」にしたタスク（D-149。本人が書いた文とは分けて持つ） -->
         <p id="report-tasks" class="report-tasks" hidden></p>
@@ -1011,6 +1013,15 @@
         <button id="event-scope-cancel" type="submit" value="cancel" class="cut-btn quiet">やめる</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- タイマーで「今日のタスクから選ぶ」を押したとき（D-217）。1行がタイマーの一覧と同じ形で、押すと見込み時間で始まる -->
+  <dialog id="timer-tasks" class="sheet" aria-labelledby="timer-tasks-title">
+    <div class="sheet-head">
+      <h2 id="timer-tasks-title">今日のタスク</h2>
+      <button id="timer-tasks-close" type="button" class="cut-btn quiet chip">閉じる</button>
+    </div>
+    <ul id="timer-tasks-list" class="task-list" aria-labelledby="timer-tasks-title"></ul>
   </dialog>
 
   <!-- タスクの操作の一覧（D-070）。行の完了の四角以外を押すと下から出る -->

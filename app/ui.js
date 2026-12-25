@@ -152,7 +152,7 @@ const SOUND_RULES = [
   ['#records-sheet-edit', toggleSound('aria-pressed')],
   // 閉じる・やめる（保存して閉じるときは保存の音だけ）
   ['#records-sheet-close, #event-cancel, #event-scope-cancel, #slot-cancel, #routine-day-close, #routine-band-close, #task-actions-close, #task-cancel, #task-edit-cancel, #confirm-cancel, '
-    + '#timer-new-cancel, #timer-close, #pomo-cancel, #weekly-reply-cancel, #ring-color-close, #portrait-cancel, #portrait-editor-hide', 'close'],
+    + '#timer-new-cancel, #timer-close, #timer-tasks-close, #pomo-cancel, #weekly-reply-cancel, #ring-color-close, #portrait-cancel, #portrait-editor-hide', 'close'],
   // 開ける・戻す
   ['#report-more, #weekly-reply-open, #ring-color-reset, #portrait-center, #portrait-spot-clear, #portrait-editor-show, #portrait-reset, '
     + '#portrait-adjust, .sub-add-btn', 'open'],

@@ -80,7 +80,7 @@ const DB = {
   lastSeen: 'db.lastSeen',       // { at } … 最後にアプリを使っていた時刻（休憩の声掛けの判定。D-194。この端末だけ・引っ越しで移さない）
   notify: 'db.notify',           // { 予約したキー: { at, body } } … 送信サーバーに予約した声掛け（D-049。この端末だけ）
 };
-const SCHEMA = 6;
+const SCHEMA = 7;
 // スプレッドシートに控えるデータ（D-050）
 const SYNCED = [DB.tasks, DB.reports, DB.records, DB.routine, DB.routineOverrides, DB.timer, DB.blocks, DB.timerLog, DB.events, DB.eventSeries]; // blocks：1日の輪に置いた時間（D-112）。timerLog：タイマーの記録（D-117）。events・eventSeries：予定とくり返し（D-165・D-166）
 // ---------- 毎日の時刻の形（D-155）：開始＋長さ ----------
@@ -210,6 +210,13 @@ const MIGRATIONS = {
     if (!s || typeof s !== 'object' || Array.isArray(s) || Array.isArray(s.list)) return true; // まだ使っていない（timer.js が初めの4つを出す）
     const { custom, builtin, ...rest } = s;
     return Store.write(DB.timer, { ...rest, list: timerList(s) });
+  },
+  // 6 → 7：ポモドーロの「自動で始める」の初期設定を両方オンに（D-215）。設定は始めただけでも保存されるので、両方オフのままなら前の初期設定とみなして
+  // オンにする。片方でもオンなら自分で選んだものなので変えない。このあとオフにしたものは、そのまま残る
+  7() {
+    const s = Store.read(DB.pomodoro);
+    if (!s || typeof s !== 'object' || !s.conf || s.conf.autoBreak || s.conf.autoWork) return true;
+    return Store.write(DB.pomodoro, { ...s, conf: { ...s.conf, autoBreak: true, autoWork: true } });
   },
 };
 // 起動のたびに呼ぶ。済んでいれば何もしない。途中で保存に失敗したら版を上げず、次に開いたときにやり直す（元のデータは消さない）

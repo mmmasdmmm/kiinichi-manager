@@ -192,15 +192,15 @@ const Schedule = (() => {
     return li;
   }
 
-  // タスクの期限（D-095）：未完了のタスクを、期限の日に「期限」の行・月のマスのタグで出す。予定の数や一言には数えない
+  // タスク（D-095）：期限の日に行・月のマスの札で出す。予定の数や一言には数えない。完了したものも消さず、線を引いて灰色で同じ日に残す（D-216）
   // やる日（D-105）があれば、期限の日ではなくやる日に出す。どちらも終日の予定として「終日」の行（時刻・見込み時間は出さない。D-107）
   function dueTasks(date) {
     if (typeof Tasks === 'undefined') return [];
-    return Tasks.onDay(dateStr(date));
+    return Tasks.allOn(dateStr(date));
   }
   function taskRow(t) {
     const li = document.createElement('li');
-    li.className = 'schedule-row task-due';
+    li.className = 'schedule-row task-due' + (t.done ? ' done' : '');
     const time = document.createElement('span');
     time.className = 'schedule-time allday';
     const tag = document.createElement('small'); // 時刻・「終日」の場所に「タスク」の札（D-210）。いつも同じ位置にあり、名前の長さで動かない
@@ -210,9 +210,14 @@ const Schedule = (() => {
     const title = document.createElement('span');
     title.className = 'schedule-title';
     title.textContent = t.title;
-    // 右の四角で完了（D-209）。タスクの画面の四角と同じ動き：印が入るのを見せてから行を消し、「取り消す」を出す
-    const check = Tasks.checkButton('task-done-btn', false, `「${t.title}」を完了にする`);
+    // 右の四角で完了（D-209）。もう一度押すと未完了に戻る（タスクの画面の四角と同じ）
+    const check = Tasks.checkButton('task-done-btn', t.done, t.done ? `「${t.title}」を未完了に戻す` : `「${t.title}」を完了にする`);
+    const redraw = () => render(new Date(), true);
     check.addEventListener('click', () => {
+      if (t.done) {
+        if (Tasks.reopen(t.id)) { toast.hide(); redraw(); } else toast.show(SAVE_FAILED);
+        return;
+      }
       if (li.classList.contains('done')) return; // 印を見せている間の2度押し
       const r = Tasks.finish(t.id);
       if (!r) { toast.show(SAVE_FAILED); return; }
@@ -221,7 +226,6 @@ const Schedule = (() => {
       const box = check.querySelector('.task-check');
       box.textContent = '✓';
       box.classList.add('check-enter');
-      const redraw = () => render(new Date(), true);
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) redraw(); else setTimeout(redraw, Tasks.CHECK_HOLD_MS);
       toast.show(r.text, () => { r.undo(); redraw(); });
     });
@@ -361,7 +365,8 @@ const Schedule = (() => {
         if (run) run.len++;
         else bands.push({ col: i, len: 1, text: e.title, color: RingColors.ofEvent(e.ref), allDay: e.allDay });
       }
-      for (const t of day.tasks) bands.push({ col: i, len: 1, text: t.title, color: RingColors.of('task'), task: true });
+      // 完了したタスクは下の段へ。マスに入る数は限られるので、これからの予定・タスクを先に見せる（D-216）
+      for (const t of [...day.tasks].sort((a, b) => !!a.done - !!b.done)) bands.push({ col: i, len: 1, text: t.title, color: RingColors.of('task'), task: true, done: !!t.done });
     });
     bands.sort((a, b) => a.col - b.col || b.len - a.len); // 同じ日に始まるものは、長い帯を上の段に
     for (const x of bands) {
@@ -375,6 +380,7 @@ const Schedule = (() => {
     }
     return days;
   }
+  const count = (name, list) => (list.length ? `${name}${list.length}件` : '');
   function cell({ date, events, tasks, lanes }, col, now) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -383,7 +389,7 @@ const Schedule = (() => {
     b.className = 'cal-cell' + (date.getMonth() !== cursor.getMonth() ? ' out' : '') + (today ? ' today' : '') + (Routine.typeOf(date) === 'holiday' ? ' off' : '');
     b.dataset.date = dateStr(date);
     b.setAttribute('aria-pressed', String(picked));
-    b.setAttribute('aria-label', `${today ? '今日 ' : ''}${dayLabel(date)} 予定${events.length}件${tasks.length ? ` タスク${tasks.length}件` : ''}`);
+    b.setAttribute('aria-label', `${today ? '今日 ' : ''}${dayLabel(date)} 予定${events.length}件${count(' タスク', tasks.filter((t) => !t.done))}${count(' 完了したタスク', tasks.filter((t) => t.done))}`);
     const num = document.createElement('span');
     num.className = 'cal-date';
     num.textContent = String(date.getDate());
@@ -401,7 +407,7 @@ const Schedule = (() => {
       const x = lanes[lane];
       const tag = document.createElement('span');
       if (x && x.col === col) { // 帯は始まりの日のマスに置き、続く日の上まで伸ばす
-        tag.className = `cal-tag hue ${x.color}` + (x.task ? ' task' : '') + (x.before ? ' before' : '') + (x.after ? ' after' : '');
+        tag.className = `cal-tag hue ${x.color}` + (x.task ? ' task' : '') + (x.done ? ' done' : '') + (x.before ? ' before' : '') + (x.after ? ' after' : '');
         tag.style.setProperty('--n', x.len);
         tag.textContent = x.text;
       } else tag.className = 'cal-gap'; // 続きの帯が通る段・空いている段

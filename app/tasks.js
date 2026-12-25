@@ -2,7 +2,7 @@
 // 一覧は優先度ごと（▲高・●中・▼低・なし）の見出しで区切り、同じ優先度の中は期限の近い順（D-070）。
 // 完了は行の右の四角を押す。行のそれ以外を押すと、下から操作の一覧（編集・削除）が出る。
 // ミニタスクは親の中に1段だけ（名前と完了だけ、10個まで）。親を完了にすると残りも済んだ扱い（取り消しで戻る）。
-// 完了したタスクは完了日を持ち、完了日から7日たつと自動で消す。削除は確認してから行う。
+// 完了したタスクは完了日を持つ。この画面には7日分だけ出し、予定の画面には90日残して、そのあと自動で消す（D-216）。削除は確認してから行う。
 // 「完了したら日報に入れる」をオンにしたタスクは、完了したときにその日の日報の「できたこと」に「・名前」を足す（D-059。report.js）。
 // 「今日」「完了日」は朝4時で区切る（D-034）。
 // 保存は localStorage の db.tasks（D-043。形は docs/data_schema.md）。
@@ -10,8 +10,8 @@
 
 const Tasks = (() => {
   const KEY = DB.tasks;
-  const DONE_SHOWN = 30; // 完了したものは新しい順にここまで表示する
-  const KEEP_DONE_DAYS = 7; // 完了したタスクを残す日数（完了日を1日目として7日間。D-031）
+  const KEEP_DONE_DAYS = 90; // 完了したタスクを残す日数（予定の画面で見返せるように、予定と同じ長さ。D-216）
+  const LIST_DONE_DAYS = 7; // そのうち、この画面の「完了したタスク」に出す日数（完了日を1日目として7日間。D-031）
 
   // ---------- 保存 ----------
   const PRIORITIES = ['high', 'mid', 'low'];
@@ -68,7 +68,14 @@ const Tasks = (() => {
     return [t.estimate && `見込み ${estimateText(t.estimate)}`, actual.count && `実際 ${estimateText(actual.minutes)}（タイマー${actual.count}回）`].filter(Boolean).join(' ・ ');
   }
   // その日にやるタスク（未完了。やる日、なければ期限の日）（D-105）
-  function onDay(key) { return load().filter((t) => !t.done && (t.plan || t.due) === key); }
+  function onDay(key) { return allOn(key).filter((t) => !t.done); }
+  // 予定の画面に出す分（D-216）：完了したものも、元の日に残す
+  function allOn(key) { return load().filter((t) => (t.plan || t.due) === key); }
+  // タイマーから選ぶ今日のタスク（D-217）：見込み時間のあるものだけ。優先度の高い順（タスクの画面と同じ）
+  function timedToday(now = new Date()) {
+    const rank = (t) => (t.priority ? PRIORITIES.indexOf(t.priority) : PRIORITIES.length);
+    return onDay(todayKey(now)).filter((t) => t.estimate).sort((a, b) => rank(a) - rank(b));
+  }
   // ---------- くり返し（D-123） ----------
   // 曜日を選んだタスクは、その曜日になったら今日のやる日に出す。くり返しごとに、いちばん新しい1件（latest）だけを見る：
   //   終わっていなければ、やる日を今日に移す（前の分を今日に。2件は並べない）／前の日に終わっていれば、同じ中身で新しい1件を作る
@@ -102,7 +109,7 @@ const Tasks = (() => {
     return changed;
   }
 
-  // 完了日から7日たったものを除く。完了日のない完了済み（古いデータ）は今日完了したことにする。くり返しのいちばん新しい1件は残す（次を作るもとになるため）
+  // 完了日から90日たったものを除く。完了日のない完了済み（古いデータ）は今日完了したことにする。くり返しのいちばん新しい1件は残す（次を作るもとになるため）
   function tidy(list, now = new Date()) {
     const limit = dateStr(addDays(logicalDay(now), -KEEP_DONE_DAYS)); // この日までに完了したものを消す
     let changed = roll(list, now);
@@ -123,8 +130,10 @@ const Tasks = (() => {
       return (a.createdAt || 0) - (b.createdAt || 0);
     });
   }
-  function sortDone(list) {
-    return list.filter((t) => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, DONE_SHOWN);
+  // 完了したタスク（この画面に出す7日分。新しい順）
+  function sortDone(list, now = new Date()) {
+    const limit = dateStr(addDays(logicalDay(now), -LIST_DONE_DAYS));
+    return list.filter((t) => t.done && todayKey(new Date(t.doneAt)) > limit).sort((a, b) => b.doneAt - a.doneAt);
   }
 
   // ---------- 表示 ----------
@@ -397,7 +406,7 @@ const Tasks = (() => {
     if (formAt) $('task-add').append($('task-form')); // 描き直す前に外へ（消えないように）
     $('task-list').replaceChildren(...withGroups(open, now));
     $('done-list').replaceChildren(...done.map((t) => row(t, now)));
-    $('done-count').textContent = String(list.filter((t) => t.done).length);
+    $('done-count').textContent = String(done.length);
     $('done-section').hidden = done.length === 0;
     say(sayKey(open, now));
   }
@@ -711,20 +720,20 @@ const Tasks = (() => {
     $('task-actions-time').textContent = time;
     $('task-actions-time').hidden = !time;
     $('task-act-start').hidden = t.done; // 完了したタスクは始めない
-    $('task-act-start-min').textContent = `作業のタイマー ${Timer.workMinutes()}分`;
+    $('task-act-start-min').textContent = t.estimate ? `見込み時間のタイマー ${estimateText(t.estimate)}` : `作業のタイマー ${Timer.workMinutes()}分`;
     $('task-actions').showModal();
   }
   $('task-actions-close').addEventListener('click', () => $('task-actions').close());
   $('task-actions').addEventListener('click', (e) => { if (e.target === e.currentTarget) $('task-actions').close(); });
   $('task-act-edit').addEventListener('click', () => { $('task-actions').close(); openEdit(actionId); });
-  // タスクを開始（D-071）：タスクの名前で作業のタイマーを始め、タイマーの画面へ。動いているタイマーがあれば確かめてから置き換える
+  // タスクを開始（D-071）：タスクの名前で、見込み時間（なければ作業のタイマーの時間。D-217）のタイマーを始め、タイマーの画面へ。動いているタイマーがあれば確かめてから置き換える
   $('task-act-start').addEventListener('click', async () => {
     $('task-actions').close();
     const t = load().find((x) => x.id === actionId);
     if (!t) return;
     const running = Timer.runningName();
     if (running && !(await confirmDialog(`動いているタイマー「${running}」を終了して、「${t.title}」を始めますか？`, '始める', false))) return;
-    if (Timer.startFor(t.title, t.id)) location.hash = '#timer'; // どのタスクかを覚え、実際の時間に数える（D-117）
+    if (Timer.startFor(t.title, t.id, t.estimate)) location.hash = '#timer'; // どのタスクかを覚え、実際の時間に数える（D-117）
   });
   $('task-act-delete').addEventListener('click', () => { $('task-actions').close(); remove(actionId); });
 
@@ -849,5 +858,5 @@ const Tasks = (() => {
     const list = load();
     return list[list.length - 1].id;
   }
-  return { checkButton, finish, CHECK_HOLD_MS, load, dueInfo, sortOpen, tidy, render, dueLeft, postponeToTomorrow, onDay, estimateText, setPlan, place, addFor };
+  return { checkButton, finish, reopen, CHECK_HOLD_MS, load, dueInfo, sortOpen, tidy, render, dueLeft, postponeToTomorrow, onDay, estimateText, setPlan, place, addFor, allOn, timedToday };
 })();

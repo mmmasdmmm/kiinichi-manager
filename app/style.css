@@ -574,7 +574,9 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 
 /* ---------- 日報（D-026 ②, D-027） ---------- */
 .report-form { display: flex; flex-direction: column; gap: var(--space-1); }
-.report-date { margin: 0 0 var(--space-1); font-size: var(--fs-body); font-weight: 700; }
+/* 日報の日付（D-218）：見出し「日報」の右端。名前の行の高さは変えない */
+#view-report > h1 { position: relative; }
+.report-date { position: absolute; right: 0; bottom: calc(var(--space-2) + 1px); font-size: var(--fs-subhead); font-weight: 500; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 .report-form textarea { resize: vertical; line-height: var(--lh-body); }
 .report-form #report-save { margin-top: var(--space-4); }
 .report-tasks { margin: 0; font-size: var(--fs-footnote); color: var(--color-text-secondary); line-height: var(--lh-body); } /* 完了したタスク（D-149） */
@@ -643,6 +645,14 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 .pomo-start .timer-go svg { width: var(--size-icon); height: var(--size-icon); }
 .pomo-what b { display: block; font-size: var(--fs-body); font-weight: 700; line-height: var(--lh-tight); }
 .pomo-sum { font-size: var(--fs-footnote); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+/* 今日のタスクから選ぶ（D-217）：入口の1行。一覧の行と同じ細い線だけで、面は作らない */
+.timer-tasks-open {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: var(--size-record); margin: var(--space-2) 0 0; padding: 0;
+  background: transparent; border-radius: 0; box-shadow: inset 0 -1px 0 var(--color-gold-faint); color: var(--color-text); font-weight: 400; text-align: left;
+}
+.timer-tasks-open[hidden] { display: none; }
+.timer-tasks-go { flex: none; display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-footnote); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+#timer-tasks-list { margin-top: var(--space-2); }
 /* 作業の回数の印（D-208）：斜めの四角を回数だけ。済み＝ライム、今＝白、これから＝暗い印 */
 .pomo-cycle { display: flex; justify-content: center; gap: var(--space-2); margin: var(--space-4) 0 var(--space-5); }
 .pomo-cycle i { flex: 0 1 var(--space-5); height: var(--space-2); background: var(--color-line); clip-path: polygon(var(--cut-xs) 0, 100% 0, calc(100% - var(--cut-xs)) 100%, 0 100%); }
@@ -766,6 +776,8 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
   content: ""; position: absolute; inset: 1px; z-index: -1; background: var(--color-surface-1);
   clip-path: polygon(calc(var(--cut-xs) - var(--cut-fix)) 0, 100% 0, 100% calc(100% - var(--cut-xs) + var(--cut-fix)), calc(100% - var(--cut-xs) + var(--cut-fix)) 100%, 0 100%, 0 calc(var(--cut-xs) - var(--cut-fix)));
 }
+/* 完了したタスク（D-216）：消さずに、縁を灰色にして線を引く */
+.cal-tag.task.done { background: var(--color-border-subtle); color: var(--color-text-tertiary); text-decoration: line-through; }
 .cal-more { position: relative; z-index: 1; padding: 0 var(--space-1); font-size: var(--fs-caption); color: var(--color-text-secondary); }
 /* 予定の色（D-203）。--hue は輪の色、--chip は札の色（白い文字と 5:1 以上） */
 .hue.c1 { --hue: var(--ring-c1); --chip: var(--ring-c1-chip); } .hue.c2 { --hue: var(--ring-c2); --chip: var(--ring-c2-chip); }
@@ -1075,7 +1087,7 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
   position: relative; display: block; width: fit-content; padding: 0 calc(var(--space-2) - 2px);
   font-size: var(--fs-caption); font-weight: 500; line-height: var(--size-task-tag); color: var(--color-text); white-space: nowrap;
 }
-.schedule-row.done .task-tag { color: var(--color-text-tertiary); }
+.schedule-row.done .task-tag { --btn-line: var(--color-border-subtle); color: var(--color-text-tertiary); }
 .schedule-row.done .schedule-title { color: var(--color-text-tertiary); text-decoration: line-through; }
 /* 長いメモ（D-205）：2行に入りきらない行だけ、右を「開く ▾」にし、押すと下に全文と「編集 ›」を開く。文字の頭は名前とそろえ、押す所は右端にそろえる（D-209） */
 .event-memo.whole { -webkit-line-clamp: none; }

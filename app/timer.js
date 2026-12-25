@@ -151,12 +151,12 @@ const Timer = (() => {
     if (kind !== 'break') say.react('timer_start.default', { min: minutes }); // 区切りのよい操作への短い反応（D-059）。休憩は、休憩のセリフを出す（D-208）
     return true;
   }
-  // タスクの「タスクを開始」（D-071）：タスクの名前で、一覧の「作業」の時間（なければ25分）で始める
+  // タスクから始める（D-071・D-217）：タスクの名前で、見込み時間で。見込みがなければ、一覧の「作業」の時間（それもなければ25分）
   const workMinutes = () => {
     const { list } = load();
     return (list.find((t) => t.id === 'work') || list.find((t) => t.name === TIMER_FIRST[0].name) || TIMER_FIRST[0]).minutes;
   };
-  const startFor = (name, taskId = null) => start(name, workMinutes(), 'work', taskId);
+  const startFor = (name, taskId = null, minutes = null) => start(name, Math.min(minutes || workMinutes(), MAX_MINUTES), 'work', taskId);
   const runningName = () => { const r = load().running; return Pomodoro.active() ? 'ポモドーロ' : r ? r.name : null; };
   // 一時停止：残りの長さを覚えて、終わりの通知を取り消す。再開：残りから終わりの時刻を決め直して、通知を予約し直す（D-206）
   function pause() {
@@ -236,37 +236,44 @@ const Timer = (() => {
   // 図の印（線のアイコン。24 の枠）
   const ICON = { play: 'M8 5l11 7-11 7z', pause: 'M9 5v14M15 5v14', stop: 'M6 6h12v12H6z', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4' };
   const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-  // 1行（D-206）：［▶ 名前 …… 25分］（どこを押しても開始）｜鉛筆（直す・消す）
-  function row(t) {
-    const li = document.createElement('li');
-    li.className = 'task-row timer-row';
-    li.dataset.id = t.id;
+  // ［▶ 名前 …… 25分］：どこを押しても開始
+  function startButton(title, minutes, onStart) {
     const main = document.createElement('button');
     main.type = 'button';
     main.className = 'task-main timer-start';
-    main.setAttribute('aria-label', `「${t.name}」${t.minutes}分を開始`);
+    main.setAttribute('aria-label', `「${title}」${minutes}分を開始`);
     const go = document.createElement('span'); // 押すと始まることを見た目で示す（Q-D）
     go.className = 'timer-go';
     go.setAttribute('aria-hidden', 'true');
     go.innerHTML = icon(ICON.play);
     const name = document.createElement('span');
     name.className = 'task-title';
-    name.textContent = t.name;
+    name.textContent = title;
     const min = document.createElement('span');
     min.className = 'timer-min';
     const num = document.createElement('b');
-    num.textContent = String(t.minutes);
+    num.textContent = String(minutes);
     min.append(num, '分');
     main.append(go, name, min);
-    main.addEventListener('click', () => start(t.name, t.minutes, kindOf(t.name)));
+    main.addEventListener('click', onStart);
+    return main;
+  }
+  function rowBox(id, ...parts) {
+    const li = document.createElement('li');
+    li.className = 'task-row timer-row';
+    li.dataset.id = id;
+    li.append(...parts);
+    return li;
+  }
+  // 登録したタイマーの1行（D-206）：開始のボタン｜鉛筆（直す・消す）
+  function row(t) {
     const edit = document.createElement('button');
     edit.type = 'button';
     edit.className = 'timer-edit';
     edit.setAttribute('aria-label', `「${t.name}」を編集`);
     edit.innerHTML = icon(ICON.edit);
     edit.addEventListener('click', () => openForm(t.id));
-    li.append(main, edit);
-    return li;
+    return rowBox(t.id, startButton(t.name, t.minutes, () => start(t.name, t.minutes, kindOf(t.name))), edit);
   }
 
   const say = makeSay($('timer-say-line')); // 画面を開いたときの一言（Q-A）。終了のときは終了のセリフ（timer_done.*）だけを出す
@@ -334,6 +341,7 @@ const Timer = (() => {
         $('timer-list').replaceChildren(...state.list.map(row));
         $('timer-empty').hidden = state.list.length > 0;
       }
+      renderTasksEntry(now);
     } else if (mode === 'running') {
       drawRun(run);
     } else {
@@ -438,6 +446,26 @@ const Timer = (() => {
     if (Pomodoro.active()) Pomodoro.quit(); else quit();
   });
   $('timer-close').addEventListener('click', closeDone);
+
+  // ---------- 今日のタスクから選ぶ（D-217） ----------
+  // 待機の画面には入口の1行だけ（件数つき）。見込み時間を入れた今日のタスクがなければ、行ごと出さない
+  const picker = $('timer-tasks');
+  function todayTasks(now) { return typeof Tasks === 'undefined' ? [] : Tasks.timedToday(new Date(now)); } // tasks.js より先に動いても止めない
+  function renderTasksEntry(now) {
+    const n = todayTasks(now).length;
+    $('timer-tasks-open').hidden = n === 0;
+    setIf($('timer-tasks-count'), `${n}件`);
+  }
+  $('timer-tasks-open').addEventListener('click', () => {
+    const tasks = todayTasks(Date.now());
+    if (!tasks.length) { render(); return; }
+    Sound.play('open'); // 画面・欄を開ける（D-145）
+    $('timer-tasks-list').replaceChildren(...tasks.map((t) => rowBox(t.id, startButton(t.title, t.estimate, () => { picker.close(); startFor(t.title, t.id, t.estimate); }))));
+    picker.showModal();
+    picker.scrollTop = 0;
+  });
+  $('timer-tasks-close').addEventListener('click', () => picker.close());
+  picker.addEventListener('click', (e) => { if (e.target === e.currentTarget) { Sound.play('close'); picker.close(); } }); // 枠の外を押すと「閉じる」と同じ
 
   onShow('timer', () => render());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') retryCancel(); });
