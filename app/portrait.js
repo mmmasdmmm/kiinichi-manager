@@ -2,6 +2,7 @@
 // ①写真から選んだ画像（この端末の IndexedDB。置き方は db.portrait）②app/img/portrait.webp・.png ③紋章、の順に出す。
 // 写真の画像はホームの画面いっぱいに、部品（時計・セリフの面・記録など）の後ろに敷く。
 // 位置と大きさ・部品の透け具合は、ホームの画面そのものの上で合わせる（部品と重なる見えかたを確かめながら。D-067）。
+// 表情ごとの画像（D-219）は、置き方と触る場所を通常の画像と共通にして、画像だけを差し替える（どれを出すかは face.js）。
 // 写真の画像は送信サーバー・スプレッドシートには送らない。
 const Portrait = (() => {
   const MAX_SIDE = 1200;      // 保存する画像の長いほうの辺
@@ -25,19 +26,25 @@ const Portrait = (() => {
     const db = await idb();
     return new Promise((resolve, reject) => {
       const tx = db.transaction('images', mode);
-      const req = fn(tx.objectStore('images'));
+      let req;
+      try { req = fn(tx.objectStore('images')); } catch (e) { reject(e); tx.abort(); db.close(); return; } // 途中まで書いた分も取り消す
       tx.oncomplete = () => { db.close(); resolve(req && req.result); };
       tx.onerror = tx.onabort = () => { db.close(); reject(tx.error || new Error('画像を保存できませんでした')); };
     });
   }
-  const getBlob = () => idbDo('readonly', (s) => s.get('portrait')).catch(() => null);
+  // 画像の鍵：通常の立ち絵は portrait、表情差分は face:morning など（face.js。D-219）
+  const BASE = 'portrait';
+  const faceKey = (id) => `face:${id}`;
+  const getBlob = (key = BASE) => idbDo('readonly', (s) => s.get(key)).catch(() => null);
   // 保存する前に中身を写し取る。IndexedDB から読んだ画像をそのまま入れ直すと、iPhone（Safari）で
   // 中身が消えて表示できなくなることがある（2026-11-19 の実機報告。「位置と大きさ」→「保存」のあと）
-  async function putBlob(blob) {
-    const copy = new Blob([await blob.arrayBuffer()], { type: blob.type || 'image/png' });
-    return idbDo('readwrite', (s) => s.put(copy, 'portrait'));
+  const putBlob = (blob, key = BASE) => putAll({ [key]: blob });
+  // まとめて1回で書く（全部書けるか、1つも変えないか）。images は { 鍵: 画像（null なら消す） }
+  async function putAll(images) {
+    const list = [];
+    for (const [key, blob] of Object.entries(images)) list.push([key, blob && new Blob([await blob.arrayBuffer()], { type: blob.type || 'image/png' })]);
+    return idbDo('readwrite', (s) => { for (const [key, blob] of list) { if (blob) s.put(blob, key); else s.delete(key); } });
   }
-  const deleteBlob = () => idbDo('readwrite', (s) => s.delete('portrait'));
 
   function conf() {
     const c = Store.read(DB.portrait, null);
@@ -101,6 +108,9 @@ const Portrait = (() => {
     img.style.left = `${50 + c.x}%`;
     img.style.top = `${50 + c.y}%`;
     img.style.transform = `translate(-50%, -50%) scale(${c.scale})`;
+    // 表情差分の縦横比が通常の画像と違っても、ゆがめない（通常の画像は枠と同じ比なので変わらない。D-219）
+    img.style.objectFit = c.alpha ? 'contain' : 'cover';
+    img.style.objectPosition = c.alpha ? 'center bottom' : 'center';
   }
   // 部品の地の透け具合（0〜CLEAR_MAX %）。style.css の --ui-clear（0〜1）で使う
   function applyClear(ui) {
@@ -148,23 +158,47 @@ const Portrait = (() => {
     placeEmblem();
     applyClear(c.ui);
   }
+  let face = null;    // 出す表情（null は通常）。どれにするかは face.js が決める（D-219）
+  let preview = null; // 表情の画像を確かめている間に出している画像の URL
+  let renderNo = 0;   // 続けて呼ばれたら、最後の1回だけを出す
+  // 表情の画像は、読めることを確かめてから出す。なければ・読めなければ null（通常の画像のまま）
+  async function faceUrl(id) {
+    const blob = await getBlob(faceKey(id));
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    try { await loadImage(url); return url; } catch (_) { URL.revokeObjectURL(url); return null; }
+  }
   async function renderHome() {
     const el = $('portrait');
     if (!el) return;
+    const no = ++renderNo;
     const c = conf();
     const blob = c ? await getBlob() : null;
-    if (homeUrl) { URL.revokeObjectURL(homeUrl); homeUrl = null; }
-    if (!c || !blob) {
+    const url = blob ? (face && await faceUrl(face)) || URL.createObjectURL(blob) : null;
+    if (no !== renderNo || draft || preview) { if (url) URL.revokeObjectURL(url); return; } // 新しい呼び出し・合わせている途中を上書きしない
+    const old = homeUrl;
+    homeUrl = url;
+    if (!url) {
       showPhoto(null, null);
       showEmblem(el);
       loadBundled(el);
-      return;
+    } else {
+      el.style.removeProperty('--portrait-art');
+      el.dataset.art = 'photo';
+      labelArt(el, '立ち絵（写真から選んだ画像）');
+      showPhoto(url, c);
     }
-    homeUrl = URL.createObjectURL(blob);
-    el.style.removeProperty('--portrait-art');
-    el.dataset.art = 'photo';
-    labelArt(el, '立ち絵（写真から選んだ画像）');
-    showPhoto(homeUrl, c);
+    if (old) URL.revokeObjectURL(old); // 次の画像に替えてから片づける
+  }
+  function setFace(id) {
+    if (face === id) return;
+    face = id;
+    renderHome();
+  }
+  // 表情の画像を選んだとき、ホームで通常の画像と見比べる（face.js）。url が null なら終わり
+  function setPreview(url) {
+    preview = url;
+    if (url) showPhoto(url, conf()); else renderHome();
   }
   // 画面の向き・大きさが変わったら置き直す（位置は画面に対する % なので、同じ見えかたになる）。
   // iPhone は、横向きのまま通知から開いたときや裏から戻ったときに、向きが変わっても合図が来ない・来ても大きさがまだ古いことがある
@@ -194,6 +228,7 @@ const Portrait = (() => {
     $('portrait-state').textContent = has ? '写真から選んだ画像を出しています' : '初期設定の紋章を出しています（画像を選ぶと、ホームの画面いっぱいに出ます）';
     $('portrait-adjust').hidden = !has;
     $('portrait-reset').hidden = !has;
+    window.dispatchEvent(new Event('portraitchange')); // 「表情ごとの画像」の行（face.js）
   }
 
   // ---------- 触る場所の印（D-083 ②） ----------
@@ -330,9 +365,10 @@ const Portrait = (() => {
       startEdit({ ...c, blob });
     });
     $('portrait-reset').addEventListener('click', async () => {
-      if (!(await confirmDialog('選んだ画像を外して、初期設定に戻しますか？（位置・大きさ・透け具合・触る場所の設定も消えます）', '初期設定に戻す'))) return;
-      try { await deleteBlob(); } catch (_) {}
-      Store.remove(DB.portrait);
+      const faces = Object.keys(Store.read(DB.faces, null) || {});
+      if (!(await confirmDialog(`選んだ画像を外して、初期設定に戻しますか？（位置・大きさ・透け具合・触る場所の設定${faces.length ? 'と、表情ごとの画像' : ''}も消えます）`, '初期設定に戻す'))) return;
+      try { await putAll(Object.fromEntries([BASE, ...faces.map(faceKey)].map((k) => [k, null]))); } catch (_) {}
+      for (const key of [DB.portrait, DB.faces, DB.faceNow]) Store.remove(key);
       renderSettings();
       renderHome();
     });
@@ -448,5 +484,5 @@ const Portrait = (() => {
   bind();
   renderSettings();
   renderHome();
-  return { renderHome, baseSize, defaults, spots, getBlob, putBlob }; // getBlob・putBlob は引っ越し（move.js。D-152）でも使う
+  return { renderHome, baseSize, defaults, spots, conf, prepare, getBlob, putBlob, putAll, faceKey, setFace, setPreview }; // getBlob・putAll は引っ越し（move.js。D-152）でも使う
 })();

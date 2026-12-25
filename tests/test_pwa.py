@@ -5772,6 +5772,231 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_hidden("#portrait-layer"))
         self.assertIn("もう一度「写真から選ぶ」", page.text_content("#portrait-status"))
 
+    FACE_ALL = {k: {"w": 300, "h": 600, "alpha": True, "at": 1} for k in ("morning", "work", "worried", "soft", "late")}
+    FACE_BASE = {"w": 300, "h": 600, "alpha": True, "scale": 1, "x": 0, "y": 0, "ui": 0, "at": 1}
+
+    def face_page(self, faces=None, extra=None, day=9, hour=10, minute=0):
+        """表情の決め方だけを見るページ（画像そのものは入れない）。毎日の時刻は前からの既定（起床 7:00・仕事 9:00〜18:30・就寝 23:30）"""
+        data = {"db.portrait": self.FACE_BASE, "db.faces": self.FACE_ALL if faces is None else faces, **(extra or {})}
+        init = "".join("if (!localStorage.getItem('%s')) localStorage.setItem('%s', %s);" % (k, k, json.dumps(json.dumps(v, ensure_ascii=False))) for k, v in data.items())
+        return self.clock_page(hour, minute, "#home", day=day, init_script=init)
+
+    FACE_AT = """([when, data, keep]) => { for (const k of ['db.records', 'db.reports', 'db.tasks', ...(keep ? [] : ['db.faceNow'])]) if (!keep || k in data) localStorage.removeItem(k);
+      for (const [k, v] of Object.entries(data)) localStorage.setItem(k, JSON.stringify(v)); return Face.update(new Date(when)); }"""
+
+    def test_face_is_chosen_from_time_and_records(self):
+        """表情差分（D-219）：時刻と記録から1つ決める。重なったら 心配 → 柔らかい → 深夜 → 仕事中 → 朝"""
+        page = self.face_page()
+        self.assertEqual(page.evaluate("(() => { const p = plannedMinutes(new Date('2026-11-10T12:00')); return [p.wake, p.work_start, p.work_end, p.sleep]; })()"), [420, 540, 1110, 1410])
+        ms = lambda t: int(datetime.fromisoformat(t).timestamp() * 1000)
+        rec = lambda day="2026-11-10", **k: {"db.records": {day: {kind: (v if isinstance(v, dict) else {"time": v, "at": 1}) for kind, v in k.items()}}}
+        tired = {"db.reports": {"2026-11-09": {"mood": "tired", "savedAt": 1}}}
+        cases = [
+            ("起床の予定の前", "2026-11-10T06:59", {}, None),
+            ("起床の予定から", "2026-11-10T07:00", {}, "morning"),
+            ("1時間半たった", "2026-11-10T08:30", {}, None),
+            ("寝坊：記録から1時間半", "2026-11-10T08:50", rec(wake="08:45"), "morning"),
+            ("早起き：予定の時刻でも記録から数える", "2026-11-10T07:05", rec(wake="05:30"), None),
+            ("起床は「今日はなし」", "2026-11-10T07:30", rec(wake={"skipped": True, "at": 1}), None),
+            ("仕事の時間帯（記録なし）", "2026-11-10T09:00", {}, "work"),
+            ("仕事の時間帯の終わり（記録なし）", "2026-11-10T18:30", {}, None),
+            ("朝と仕事中が重なる", "2026-11-10T08:50", rec(wake="08:00", work_start="08:45"), "work"),
+            ("仕事終わりを記録した", "2026-11-10T17:00", rec(work_start="09:00", work_end="16:50"), None),
+            ("仕事終わりを忘れた：2時間まで", "2026-11-10T20:29", rec(work_start="09:00"), "work"),
+            ("仕事終わりを忘れた：2時間で戻す", "2026-11-10T20:30", rec(work_start="09:00"), None),
+            ("仕事は「今日はなし」", "2026-11-10T11:00", rec(work_start={"skipped": True, "at": 1}), None),
+            ("休みの日", "2026-11-14T11:00", {}, None),
+            ("休みの日に仕事を始めた", "2026-11-14T19:59", rec("2026-11-14", work_start="10:00"), "work"),
+            ("休みの日：8時間＋2時間で戻す", "2026-11-14T20:00", rec("2026-11-14", work_start="10:00"), None),
+            ("就寝の時刻", "2026-11-10T23:59", {}, None),
+            ("就寝を30分過ぎた（0時から深夜）", "2026-11-11T00:00", {}, "late"),
+            ("3:59 まで深夜（就寝を記録しても）", "2026-11-11T03:59", rec(sleep="23:40"), "late"),
+            ("4:00 からは次の日", "2026-11-11T04:00", {}, None),
+            ("日報を保存した", "2026-11-10T21:29", {"db.reports": {"2026-11-10": {"mood": "good", "formAt": ms("2026-11-10T21:00")}}}, "soft"),
+            ("日報の保存から30分", "2026-11-10T21:30", {"db.reports": {"2026-11-10": {"mood": "good", "formAt": ms("2026-11-10T21:00")}}}, None),
+            ("仕事中にタスクを完了した", "2026-11-10T11:10", {"db.tasks": [{"id": "a", "title": "x", "done": True, "doneAt": ms("2026-11-10T11:00"), "createdAt": 1}]}, "soft"),
+            ("疲れた日に日報を保存した", "2026-11-10T21:00", {"db.reports": {"2026-11-10": {"mood": "tired", "formAt": ms("2026-11-10T20:59")}}}, "worried"),
+            ("前の日が「疲れた」の朝", "2026-11-10T07:30", tired, "worried"),
+            ("前の日が「疲れた」でも、朝の間だけ", "2026-11-10T08:30", tired, None),
+            ("前の日が「疲れた」でも、今日の調子を選んだら", "2026-11-10T07:30", {"db.reports": {**tired["db.reports"], "2026-11-10": {"mood": "good", "savedAt": 1}}}, "morning"),
+        ]
+        for name, when, data, want in cases:
+            with self.subTest(name):
+                self.assertEqual(page.evaluate(self.FACE_AT, [when, data, False]), want)
+        # 早く寝る人：就寝の30分後から。記録したら出さない。朝方に寝る人は、昼まで続けない
+        early = {"db.routineOverrides": {"2026-11-10": {"sleep": "22:00"}}}
+        page = self.face_page(extra=early)
+        got = [page.evaluate(self.FACE_AT, [w, d, False]) for w, d in (("2026-11-10T22:29", {}), ("2026-11-10T22:30", {}), ("2026-11-10T22:40", rec(sleep="22:10")))]
+        self.assertEqual(got, [None, "late", None])
+        page = self.face_page(faces={"late": self.FACE_ALL["late"]}, extra={"db.routineOverrides": {"2026-11-10": {"sleep": "05:00"}}})
+        self.assertEqual([page.evaluate(self.FACE_AT, [f"2026-11-10T{t}", {}, False]) for t in ("05:10", "05:30", "11:29", "11:30", "20:00")], [None, "late", "late", None, None])
+
+    def test_face_tired_two_hours_missing_images_and_hold(self):
+        """「疲れた」を選んでから2時間。画像のない表情は飛ばす。強い表情へはすぐ、弱い表情へは変えてから10分たってから（D-219）"""
+        page = self.face_page(day=10)
+        at = lambda t, data=None, keep=True: page.evaluate(self.FACE_AT, [f"2026-11-10T{t}", data or {}, keep])
+        good, tired = ({"db.reports": {"2026-11-10": {"mood": m, "savedAt": 1}}} for m in ("good", "tired"))
+        self.assertEqual([at("20:40", good, False), at("20:41", tired), at("22:40"), at("22:41")], [None, "worried", "worried", None])
+        # 選び直したら、そこから2時間
+        self.assertEqual([at("22:50", good), at("22:55", tired), at("23:50"), at("23:59")], [None, "worried", "worried", "worried"])
+        # 弱い表情へ戻すのは10分たってから
+        task = {"db.tasks": [{"id": "a", "title": "x", "done": True, "doneAt": int(datetime(2026, 11, 10, 11, 0).timestamp() * 1000), "createdAt": 1}]}
+        self.assertEqual([at("10:59", None, False), at("11:00", task), at("11:05", {"db.tasks": []}), at("11:10")], ["work", "soft", "soft", "work"])
+        # 画像のない表情は飛ばして、次に当てはまるもの。どれもなければ通常
+        page = self.face_page(faces={"work": self.FACE_ALL["work"]}, day=10)
+        self.assertEqual([at("11:00", task, False), at("21:00", tired, False), at("00:30", {}, False)], ["work", None, None])
+        # 日中の過ごし方が「なし」なら、仕事中の行も出さない
+        page = self.face_page(extra={"db.prefs": {"daytime": "none"}}, day=10)
+        self.assertEqual(page.evaluate("Face.FACES.map((f) => f.name)"), ["朝", "心配", "柔らかい", "深夜"])
+        self.assertIsNone(at("11:00", {}, False))
+        page = self.face_page(extra={"db.prefs": {"daytime": "school"}}, day=10)
+        self.assertEqual(page.evaluate("Face.FACES[1]"), {"id": "work", "name": "授業中", "when": "授業開始から授業終わりまで"})
+
+    def set_face(self, page, name, png):
+        """設定の「表情ごとの画像」を開いて、名前の行で画像を選ぶ → ホームで見比べる板が出る"""
+        if page.is_hidden("#faces"):
+            page.click("#faces-open")
+        page.wait_for_selector("#faces[open]", timeout=3_000)
+        page.set_input_files(f"#faces-list li:has(.sheet-name:text-is('{name}')) input", files=[{"name": "f.png", "mimeType": "image/png", "buffer": png}])
+        page.wait_for_selector("#face-check", state="visible", timeout=5_000)
+
+    PIXEL = """async () => { const img = document.getElementById('portrait-photo'); await img.decode(); const c = document.createElement('canvas'); c.width = c.height = 1;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => Math.round(v / 10) * 10); }"""  # 保存（JPEG）での1〜2の差は見ない
+
+    def test_face_images_set_compared_and_shown_on_home(self):
+        """設定の「表情ごとの画像」：通常の画像を選ぶと出る。選んだらホームで見比べて保存。置き方・触る場所は通常と共通。外す・初期設定に戻す"""
+        base, late, work = (40, 120, 90, 255), (200, 50, 50, 255), (50, 50, 200, 255)
+        page = self.clock_page(1, 0, "#settings", day=10, size=(375, 667))  # 深夜
+        self.assertTrue(page.is_hidden("#faces-open"))
+        self.choose_photo(page, make_png(300, 600, base))
+        page.fill("#portrait-scale", "150")
+        page.click("#portrait-save")
+        page.wait_for_selector("#portrait-editor", state="hidden")
+        page.wait_for_function("document.getElementById('portrait-photo').naturalWidth > 0", timeout=3_000)
+        style = self.photo_style(page)
+        page.evaluate("location.hash = '#settings'")
+        self.assertEqual(page.text_content("#faces-open"), "表情ごとの画像0枚›")
+        page.click("#faces-open")
+        page.wait_for_selector("#faces[open]", timeout=3_000)
+        rows = page.eval_on_selector_all("#faces-list li", "els => els.map((e) => [e.querySelector('.sheet-name').textContent, e.querySelector('.sheet-state').textContent, e.querySelector('.face-act').textContent])")
+        self.assertEqual(rows, [["朝", "起床から1時間半", "選ぶ ›"], ["仕事中", "仕事開始から仕事終わりまで", "選ぶ ›"], ["心配", "「疲れた」から2時間と、次の朝", "選ぶ ›"],
+                                ["柔らかい", "日報の保存・タスクの完了から30分", "選ぶ ›"], ["深夜", "0〜4時と、就寝の30分後から", "選ぶ ›"]])
+        self.assertTrue(all(h >= 52 for h in page.eval_on_selector_all(".face-row", "els => els.map((e) => e.getBoundingClientRect().height)")))
+        self.assertEqual(page.evaluate("(() => { const d = document.getElementById('faces'); return [d.scrollWidth - d.clientWidth, d.scrollHeight - d.clientHeight]; })()"), [0, 0])
+        # 選ぶ → ホームで見比べる → 保存すると一覧に戻る
+        self.set_face(page, "深夜", make_png(300, 600, late))
+        self.assertEqual([page.evaluate("location.hash"), page.is_hidden("#faces"), page.text_content("#face-check-title"), page.text_content("#face-check-status")], ["#home", True, "「深夜」の画像", ""])
+        self.assertEqual([page.evaluate(self.PIXEL), self.photo_style(page)], [list(late[:3]), style])  # 通常と同じ所・同じ大きさ
+        self.assertEqual([page.is_visible(s) for s in ("#view-home .dialogue", ".tabbar", "#portrait-photo")], [False, False, True])  # 画像だけを見せる
+        page.click("#face-check-base")
+        self.assertEqual(page.evaluate(self.PIXEL), list(base[:3]))
+        self.assertTrue(page.evaluate("(() => { const r = document.querySelector('#face-check .portrait-editor-panel').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top > innerHeight / 2; })()"))
+        page.click("#face-check-save")
+        page.wait_for_selector("#faces[open]", timeout=3_000)
+        self.assertEqual([page.evaluate("location.hash"), page.text_content("#faces-count"), page.text_content("#faces-list li[data-id=late] .face-act")], ["#settings", "1枚", "見る ›"])
+        self.assertTrue(page.is_visible(".tabbar"))
+        # 今は深夜なので、ホームは深夜の画像。部品の置き方・透け具合の設定は通常のまま
+        page.click("#faces-close")
+        page.evaluate("location.hash = '#home'")
+        page.wait_for_timeout(300)
+        self.assertEqual([page.evaluate(self.PIXEL), self.photo_style(page)], [list(late[:3]), style])
+        # 開き直しても深夜。「位置と大きさ」では通常の画像を出す
+        page.reload()
+        page.wait_for_function("dialogue !== null", timeout=3_000)
+        page.wait_for_timeout(300)
+        self.assertEqual(page.evaluate(self.PIXEL), list(late[:3]))
+        page.evaluate("location.hash = '#settings'")
+        page.click("#portrait-adjust")
+        page.wait_for_selector("#portrait-editor", state="visible")
+        self.assertEqual(page.evaluate(self.PIXEL), list(base[:3]))
+        page.click("#portrait-save")
+        page.wait_for_selector("#portrait-editor", state="hidden")
+        page.wait_for_timeout(300)
+        self.assertEqual(page.evaluate(self.PIXEL), list(late[:3]))
+        # 朝になったら通常に戻る（仕事中の画像はまだない）
+        page.clock.fast_forward(4 * 3600_000)
+        page.wait_for_timeout(300)
+        self.assertEqual(page.evaluate(self.PIXEL), list(base[:3]))
+        # 縦横比・背景が違う画像は知らせる。やめたら何も入らない。途中でほかの画面へ移っても同じ
+        page.evaluate("location.hash = '#settings'")
+        self.set_face(page, "仕事中", make_png(300, 500, work))
+        self.assertEqual(page.text_content("#face-check-status"), "通常の画像と縦横比が違います。顔や触る場所がずれることがあります。")
+        page.click("#face-check-cancel")
+        page.wait_for_selector("#faces[open]", timeout=3_000)
+        self.set_face(page, "仕事中", make_png(300, 600, (50, 50, 200, 0)))
+        self.assertEqual(page.text_content("#face-check-status"), "この画像は背景が透明です。通常の画像には背景があります。")
+        page.evaluate("location.hash = '#tasks'")
+        page.wait_for_selector("#face-check", state="hidden", timeout=3_000)
+        self.assertEqual([page.evaluate("location.hash"), page.is_hidden("#faces"), page.text_content("#faces-count")], ["#tasks", True, "1枚"])
+        # 見る → 外す
+        page.evaluate("location.hash = '#settings'")
+        page.click("#faces-open")
+        page.click("#faces-list li[data-id=late] .face-row")
+        page.wait_for_selector("#face-check", state="visible", timeout=3_000)
+        self.assertEqual([page.is_visible(s) for s in ("#face-check-remove", "#face-check-close", "#face-check-cancel", "#face-check-save")], [True, True, False, False])
+        page.click("#face-check-remove")
+        self.assertEqual(page.text_content("#confirm-text"), "「深夜」の画像を外しますか？")
+        page.click("#confirm-ok")
+        page.wait_for_selector("#faces[open]", timeout=3_000)
+        self.assertEqual([page.text_content("#faces-count"), page.evaluate("Portrait.getBlob('face:late').then((b) => b || null)")], ["0枚", None])
+        # 読めないファイルは理由を出す
+        page.set_input_files("#faces-list li[data-id=soft] input", files=[{"name": "x.png", "mimeType": "image/png", "buffer": b"not an image"}])
+        page.wait_for_function("document.getElementById('faces-status').textContent.includes('読み込めませんでした')", timeout=3_000)
+        # 初期設定に戻す：表情ごとの画像も消える
+        self.set_face(page, "柔らかい", make_png(300, 600, late))
+        page.click("#face-check-save")
+        page.wait_for_selector("#faces[open]", timeout=3_000)
+        page.click("#faces-close")
+        page.click("#portrait-reset")
+        self.assertIn("と、表情ごとの画像も消えます", page.text_content("#confirm-text"))
+        page.click("#confirm-ok")
+        page.wait_for_selector("#faces-open", state="hidden", timeout=3_000)
+        self.assertEqual(page.evaluate("Promise.all([Portrait.getBlob(), Portrait.getBlob('face:soft')]).then((l) => [...l.map((b) => b || null), localStorage.getItem('db.faces')])"), [None, None, None])
+
+    def test_face_changes_right_after_mood_and_record(self):
+        """ホームで「疲れた」を選んだら、その場で「心配」に。保存した画像が読めなければ通常の画像のまま（D-219）"""
+        import base64
+        page = self.face_page(day=10, hour=18, minute=40, extra={"db.records": {"2026-11-10": {"work_start": {"time": "09:00", "at": 1}}}})
+        b64 = {k: base64.b64encode(make_png(30, 60, c)).decode() for k, c in (("portrait", (40, 120, 90, 255)), ("face:worried", (200, 50, 50, 255)), ("face:work", (50, 50, 200, 255)))}
+        b64["face:late"] = base64.b64encode(b"broken").decode()
+        page.evaluate("""(all) => Portrait.putAll(Object.fromEntries(Object.entries(all).map(([k, b]) => [k, new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], { type: 'image/png' })])))
+          .then(() => Portrait.renderHome())""", b64)
+        self.assertEqual(page.evaluate(self.PIXEL), [50, 50, 200])
+        page.click("#record-acts [data-kind=work_end], #record-acts .act:has-text('仕事終わり')")
+        page.wait_for_selector("#bubble-mood", state="visible", timeout=3_000)
+        page.click("#bubble-mood [data-mood=tired]")
+        page.wait_for_timeout(300)
+        self.assertEqual([page.evaluate(self.PIXEL), json.loads(page.evaluate("localStorage.getItem('db.faceNow')"))["face"]], [[200, 50, 50], "worried"])
+        page.clock.fast_forward(6 * 3600_000)  # 0:40。深夜の画像は壊れている
+        page.wait_for_timeout(300)
+        self.assertEqual([json.loads(page.evaluate("localStorage.getItem('db.faceNow')"))["face"], page.evaluate(self.PIXEL)], ["late", [40, 120, 90]])
+
+    def test_move_carries_face_images(self):
+        """引っ越し：表情ごとの画像も移る。前の版のファイル（faces なし）を読み込んだら、この端末の表情の画像は残さない（D-219）"""
+        import base64
+        png = "data:image/png;base64," + base64.b64encode(make_png(30, 60, (200, 50, 50, 255))).decode()
+        page = self.clock_page(10, 0, query="#system", init_script="if (!localStorage.getItem('db.portrait')) { localStorage.setItem('db.portrait', %s); localStorage.setItem('db.faces', %s); }"
+                               % (json.dumps(json.dumps(self.FACE_BASE)), json.dumps(json.dumps({"soft": self.FACE_ALL["soft"]}))))
+        page.evaluate("(u) => fetch('img/mini-emblem.svg').then(() => { const b = Uint8Array.from(atob(u.split(',')[1]), (c) => c.charCodeAt(0)); return Portrait.putAll({ portrait: new Blob([b], { type: 'image/png' }), 'face:soft': new Blob([b], { type: 'image/png' }) }); })", png)
+        page.evaluate("navigator.canShare = undefined")
+        with page.expect_download() as dl:
+            page.click("#move-export")
+        moved = json.loads(open(dl.value.path(), encoding="utf-8").read())
+        self.assertEqual([list(moved["faces"]), moved["faces"]["soft"][:22], moved["v"]], [["soft"], "data:image/png;base64,", 1])
+        size = "Promise.all(['portrait', 'face:soft', 'face:late'].map((k) => Portrait.getBlob(k))).then((l) => l.map((b) => Boolean(b)))"
+        moved["faces"]["late"] = moved["faces"].pop("soft")
+        old = {**moved, "data": {k: v for k, v in moved["data"].items() if k != "db.faces"}}
+        old.pop("faces")
+        for body, want in ((moved, [True, False, True]), (old, [True, False, False])):
+            if body is moved:
+                body["data"]["db.faces"] = json.dumps({"late": self.FACE_ALL["late"]})
+            page.set_input_files("#move-file", files=[{"name": "m.json", "mimeType": "application/json", "buffer": json.dumps(body).encode()}])
+            page.wait_for_selector("#confirm", state="visible")
+            with page.expect_navigation():
+                page.click("#confirm-ok")
+            page.wait_for_function("dialogue !== null", timeout=3_000)
+            self.assertEqual(page.evaluate(size), want)
+
     def test_portrait_transparent_photo_sits_on_bottom(self):
         page = self.portrait_page()
         self.choose_photo(page, make_png(300, 600, (200, 50, 50, 0)))  # 透過の縦長（1:2）

@@ -1,6 +1,6 @@
 // 引っ越し（D-152）：公開 URL を変えたり機種変更をしたりすると、新しいアプリは空から始まる（iPhone はデータをサイトごと・端末ごとに持つ）。
 // 前のアプリで「書き出す」→ ファイル（JSON）→ 新しいアプリで「読み込む」で、端末のデータを移す。
-// ・移すもの：この端末に保存しているもの全部（日報・タスク・予定・記録・毎日の時刻・設定・週報・写真の立ち絵）
+// ・移すもの：この端末に保存しているもの全部（日報・タスク・予定・記録・毎日の時刻・設定・週報・写真の立ち絵と表情ごとの画像）
 // ・移さないもの：招待で登録した端末の鍵、スプレッドシートの送り先と合言葉、予約した声掛けの控え（新しい端末で通知を有効にし直すと作り直す）。
 //   書き出すファイルに入れないだけでなく、読み込むファイルに入っていても使わない（D-200 ①）
 // ・ファイルはこの端末の中で作り、外には送らない
@@ -42,7 +42,12 @@ const Move = (() => {
       data[key] = localStorage.getItem(key);
     }
     const blob = await Portrait.getBlob();
-    return { kind: KIND, v: V, app: APP_VERSION, from: location.origin, at: new Date().toISOString(), data, portrait: blob ? await blobToDataUrl(blob) : null };
+    const faces = {}; // 表情ごとの画像（D-219）
+    for (const id of Object.keys(Store.read(DB.faces, null) || {})) {
+      const b = await Portrait.getBlob(Portrait.faceKey(id));
+      if (b) faces[id] = await blobToDataUrl(b);
+    }
+    return { kind: KIND, v: V, app: APP_VERSION, from: location.origin, at: new Date().toISOString(), data, portrait: blob ? await blobToDataUrl(blob) : null, faces };
   }
   function fileName(now = new Date()) {
     const p = (n) => String(n).padStart(2, '0');
@@ -89,14 +94,17 @@ const Move = (() => {
   }
   // 途中で保存できなくなったら（容量が足りないなど）、読み込む前のデータに戻す（D-200 ②）
   async function unpack(obj) {
-    const portrait = obj.portrait ? dataUrlToBlob(obj.portrait) : null; // 先に形を確かめる（壊れていたら何も変えない）
+    // 先に形を確かめる（壊れていたら何も変えない）。この端末の表情の画像は、ファイルにないものは消す（前の版のファイルには faces がない）
+    const pictures = Object.fromEntries(Object.keys(Store.read(DB.faces, null) || {}).map((id) => [Portrait.faceKey(id), null]));
+    for (const [id, url] of Object.entries(obj.faces || {})) pictures[Portrait.faceKey(id)] = dataUrlToBlob(url);
+    if (obj.portrait) pictures.portrait = dataUrlToBlob(obj.portrait);
     const before = snapshot();
     const next = {};
     for (const [k, v] of Object.entries(obj.data)) if (!SKIP.has(k)) next[k] = v;
     for (const k of KEEP) if (k in before) next[k] = before[k];
     try {
       replaceAll(next);
-      if (portrait) await Portrait.putBlob(portrait); // 画像は1回の書き込みなので、だめなら前の画像のまま
+      if (Object.keys(pictures).length) await Portrait.putAll(pictures); // 画像は1回の書き込みなので、だめなら前の画像のまま
     } catch (_) {
       replaceAll(before);
       throw new Error('保存できませんでした。この端末のデータは元のままです');

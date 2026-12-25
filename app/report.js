@@ -240,6 +240,7 @@ const Report = (() => {
     const r = all[key] || { mood: null, log: '', concern: '', memo: '' };
     all[key] = { ...r, mood: value, savedAt: r.savedAt || Date.now() };
     if (!save(all)) return false;
+    window.dispatchEvent(new Event('moodchange')); // ホームの表情（face.js）
     const d = loadDraft();
     if (d && d.date === key) Store.write(DRAFT_KEY, { ...d, mood: value });
     if (shownDate === key) {

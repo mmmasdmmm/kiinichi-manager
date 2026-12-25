@@ -1,6 +1,6 @@
 // Service Worker。オフラインでも画面が開けるよう静的ファイルをキャッシュし、通知の表示とタップを受け持つ。
 // ファイルを更新したら CACHE_VERSION を上げること（古いキャッシュが残るのを防ぐ）。
-const CACHE_VERSION = 'phase3-v75';
+const CACHE_VERSION = 'phase3-v76';
 // 通知の本文の控え（D-171 ④）。プッシュにはキーしか入っていないので、ここで端末の控えを引く
 importScripts('notice.js');
 const ASSETS = [
@@ -26,6 +26,7 @@ const ASSETS = [
   './schedule.js',
   './sync.js',
   './portrait.js',
+  './face.js',
   './move.js',
   './touch.js',
   './summary.js',

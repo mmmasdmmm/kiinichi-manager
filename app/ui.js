@@ -152,14 +152,14 @@ const SOUND_RULES = [
   ['#records-sheet-edit', toggleSound('aria-pressed')],
   // 閉じる・やめる（保存して閉じるときは保存の音だけ）
   ['#records-sheet-close, #event-cancel, #event-scope-cancel, #slot-cancel, #routine-day-close, #routine-band-close, #task-actions-close, #task-cancel, #task-edit-cancel, #confirm-cancel, '
-    + '#timer-new-cancel, #timer-close, #timer-tasks-close, #pomo-cancel, #weekly-reply-cancel, #ring-color-close, #portrait-cancel, #portrait-editor-hide', 'close'],
+    + '#timer-new-cancel, #timer-close, #timer-tasks-close, #pomo-cancel, #weekly-reply-cancel, #ring-color-close, #portrait-cancel, #portrait-editor-hide, #faces-close, #face-check-cancel, #face-check-close', 'close'],
   // 開ける・戻す
   ['#report-more, #weekly-reply-open, #ring-color-reset, #portrait-center, #portrait-spot-clear, #portrait-editor-show, #portrait-reset, '
-    + '#portrait-adjust, .sub-add-btn', 'open'],
+    + '#portrait-adjust, #faces-open, button.face-row, #face-check-remove, .sub-add-btn', 'open'],
   // 週報を今の話し方で書き直してもらう（送る＝決定。D-148）
   ['#weekly-redo', 'decide'],
-  // 立ち絵の「写真から選ぶ」（写真を選ぶ画面へ移る。カーソル移動9。D-146）
-  ['label.file-btn', 'cursor'],
+  // 立ち絵の「写真から選ぶ」・表情ごとの画像の「選ぶ」（写真を選ぶ画面へ移る。カーソル移動9。D-146・D-219）
+  ['label.file-btn, label.face-row', 'cursor'],
   // 選ぶ（帯・スイッチのほかに。財布）
   ['#ring-color-pick .swatch-btn, .slot-kinds [data-kind], #slot-tasks button, #slot-colors button, #event-colors button, #report-form .mood, .summary-fix, #portrait-spot-parts button, .step-btn', 'select'],
 ];
