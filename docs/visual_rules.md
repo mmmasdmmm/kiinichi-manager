@@ -43,6 +43,7 @@
 | CR-T02 | 英字の小見出し（`.label-en`）は 11px・太字・字間 0.18em・`--color-text-tertiary`・`aria-hidden`。**各画面に 1 つだけ**（ホーム `NEXT`、ほかは h1 の上に `SCHEDULE`／`TASKS`／`TIMER`／`REPORT`／`SETTINGS`） |
 | CR-T03 | 名前は字間 0.14em。本文・セリフは 17px / 行間 1.7 |
 | CR-T04 | Web フォントは使わない（システムフォント。公式フォントは禁止） |
+| CR-T05 | セリフは面の端まで使って折り返す。`text-wrap: pretty`・`balance` は使わない（iOS 26 の Safari は端よりずっと手前で折り返す）。セリフは `putLine()`（`ui.js`）で出し、最後の3文字を離さない（D-231） |
 
 ## 地・質感 CR-B
 

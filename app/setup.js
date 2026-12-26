@@ -32,7 +32,7 @@ const Setup = (() => {
   }
   function drawLine() {
     const lines = candidates(lineKey());
-    $('setup-line').textContent = lines ? kinichOnly(lines[0]) : '';
+    putLine($('setup-line'), lines ? kinichOnly(lines[0]) : '');
   }
   function levelNote() {
     if (!high()) return callLevelText(s.level);
@@ -60,7 +60,7 @@ const Setup = (() => {
     press('#setup-level', 'level', s.level);
     press('#setup-daytime', 'daytime', s.daytime);
     $('setup-lamps').replaceChildren(...LAMPS.map(([id, label]) => { const li = document.createElement('li'); li.dataset.id = id; li.textContent = label; li.classList.toggle('on', calls(id)); return li; }));
-    $('setup-level-note').textContent = levelNote();
+    putLine($('setup-level-note'), levelNote());
     $('setup-work').hidden = !(high() && s.daytime !== 'none');
     for (const li of document.querySelectorAll('#onboard-setup [data-time="bath"]')) li.hidden = !high();
     $('setup-invite').readOnly = Settings.ready(); // 登録が済んだあとに戻ってきたとき

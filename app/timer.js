@@ -349,7 +349,7 @@ const Timer = (() => {
       const d = state.done;
       setIf($('timer-done-title'), d.name);
       setIf($('timer-done-at'), hm(new Date(d.endAt)));
-      setIf($('timer-done-line'), d.text || FALLBACK_LINE);
+      if ($('timer-done-line').textContent !== (d.text || FALLBACK_LINE)) putLine($('timer-done-line'), d.text || FALLBACK_LINE);
     }
 
     // 時間が進んでいる間だけ、残り時間を書き換える

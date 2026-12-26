@@ -77,6 +77,17 @@ function makeToast(el) {
   return { show, hide };
 }
 
+// キィニチの文を出す（D-231）。行は面の端まで使い、最後の3文字だけは離さない（「い。」だけが次の行に残らないように）。
+// text-wrap: pretty は使わない：iOS 26 の Safari は全部の行の長さをそろえるため、面の端よりずっと手前で折り返す
+const LINE_TAIL = 3;
+function putLine(el, text) {
+  const chars = [...text];
+  const tail = document.createElement('span');
+  tail.className = 'line-tail';
+  tail.textContent = chars.slice(-LINE_TAIL).join('');
+  el.replaceChildren(chars.slice(0, -LINE_TAIL).join(''), tail);
+}
+
 // 画面の一言（1 画面に 1 つ。C10-02）。状況（セリフ集のキー）が変わったときだけ選び直す。開くたびには変えない（D-031 ②）
 // say.react(key, vars) … 区切りのよい操作のあとの短い反応（D-059）。状況が変わるまで、反応のセリフを残す
 // say.fixed(id, text) … 決まった文を出す（通知と同じ文を画面にも出すとき。ポモドーロの区切り。D-207）。id が同じ間は書き換えない
@@ -92,21 +103,21 @@ function makeSay(lineEl) {
     dialogueReady.then(() => {
       if (shown !== key || reacting) return;
       const picked = pickLine(key);
-      lineEl.textContent = picked ? kinichOnly(picked.text) : '…'; // アハウの合いの手はホームだけ（D-085）
+      putLine(lineEl, picked ? kinichOnly(picked.text) : '…'); // アハウの合いの手はホームだけ（D-085）
     });
   };
   say.react = (key, vars = {}) => {
     reacting = true;
     dialogueReady.then(() => {
       const picked = pickLine(key); // 候補が2つ以上なら、続けて同じ言い回しにしない（C1-02）
-      if (picked) lineEl.textContent = kinichOnly(fillLine(picked.text, vars));
+      if (picked) putLine(lineEl, kinichOnly(fillLine(picked.text, vars)));
     });
   };
   say.fixed = (id, text) => {
     if (id === shown) return;
     shown = id;
     reacting = true; // 前の状況のセリフが遅れて届いても、上書きしない
-    lineEl.textContent = text;
+    putLine(lineEl, text);
   };
   return say;
 }

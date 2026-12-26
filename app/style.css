@@ -264,7 +264,7 @@ body[data-state="setup"] #onboard-setup {
 .setup-lamps li::before { content: ""; display: block; width: var(--size-setup-lamp); height: var(--size-setup-lamp); margin: 0 auto var(--space-3); transform: rotate(45deg); box-shadow: inset 0 0 0 1px var(--color-line); }
 .setup-lamps li.on { font-weight: 600; color: var(--color-text); }
 .setup-lamps li.on::before { background: var(--color-lime); box-shadow: 0 0 var(--space-3) 2px color-mix(in srgb, var(--color-lime) 55%, transparent); }
-.setup-note { min-height: calc(2em * var(--lh-body)); margin: 0; font-size: var(--fs-subhead); line-height: var(--lh-body); text-wrap: pretty; }
+.setup-note { min-height: calc(2em * var(--lh-body)); margin: 0; font-size: var(--fs-subhead); line-height: var(--lh-body); line-break: strict; }
 /* 時刻の行：−と＋は1時間ずつ。数字の上に透明な時刻の欄を重ね、押すと時刻のホイールが開く */
 .setup-times { list-style: none; margin: 0; padding: 0; }
 .setup-times li { display: grid; grid-template-columns: minmax(0, 1fr) var(--size-setup-move) var(--size-setup-time) var(--size-setup-move); align-items: center; gap: var(--space-1); min-height: var(--size-setup-row); box-shadow: inset 0 -1px 0 var(--color-gold-faint); }
@@ -449,8 +449,9 @@ body.from-notification .dialogue { --dlg-top: var(--color-accent); }
 .line {
   margin: 0; font-size: var(--fs-body); line-height: var(--lh-body);
   min-height: calc(2em * var(--lh-body)); /* P3-02：セリフが入る前に高さを確保 */
-  line-break: strict; text-wrap: pretty; /* V2-07 */
+  line-break: strict; /* V2-07。text-wrap: pretty は付けない（D-231） */
 }
+.line-tail { white-space: nowrap; } /* 文の最後の3文字（putLine。ui.js） */
 .line.line-enter { animation: hook-in var(--dur-hook) var(--ease-hook) both; } /* CR-M01 */
 @keyframes hook-in { from { opacity: 0; transform: translateX(calc(var(--shift-hook) * -1)); } to { opacity: 1; transform: none; } }
 

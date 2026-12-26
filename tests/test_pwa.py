@@ -1802,6 +1802,38 @@ class PwaTest(unittest.TestCase):
         self.assertIn("skip", page.get_attribute(row + " button:text-is('今日はなし')", "class"))
         self.assertIn("rec", page.get_attribute(row + " button:text-is('記録')", "class"))
 
+    def test_lines_use_full_width_and_keep_last_words_together(self):
+        """D-231：セリフは面の端まで使って折り返し（text-wrap: pretty は iOS 26 で端よりずっと手前に切れる）、最後の行に1〜2文字だけを残さない"""
+        css = re.sub(r"/\*.*?\*/", "", (APP_DIR / "style.css").read_text(encoding="utf-8"), flags=re.S)
+        self.assertNotRegex(css, r"text-wrap:\s*(pretty|balance)")
+        page = self.clock_page(10, 0)
+        got = page.evaluate("""(real) => {
+          const el = document.getElementById('bubble-text'), out = { multi: 0, short: [], early: [] }, all = new Set();
+          const walk = (x, k) => { if (Array.isArray(x)) x.forEach((v) => walk(v, k)); else if (typeof x === 'string') { if (/lines/.test(k)) all.add(kinichOnly(x)); } else if (x && typeof x === 'object') for (const [a, b] of Object.entries(x)) walk(b, a); };
+          walk(real, '');
+          const right = el.getBoundingClientRect().right, em = parseFloat(getComputedStyle(el).fontSize), g = document.createRange();
+          for (const t of all) {
+            if (!t || t.includes('{')) continue;
+            putLine(el, t);
+            if (el.textContent !== t) out.short.push('文が変わった：' + t);
+            const lines = [];
+            for (const n of [...el.childNodes].map((x) => (x.nodeType === 3 ? x : x.firstChild)).filter(Boolean)) for (let i = 0; i < n.length; i++) {
+              g.setStart(n, i); g.setEnd(n, i + 1);
+              const r = g.getClientRects()[0];
+              if (!r) continue;
+              const last = lines[lines.length - 1];
+              if (!last || r.top > last.top + 4) lines.push({ top: r.top, n: 1, right: r.right }); else { last.n++; last.right = r.right; }
+            }
+            if (lines.length < 2) continue;
+            out.multi++;
+            if (lines[lines.length - 1].n <= 2) out.short.push(t);
+            if (lines.slice(0, -1).some((l) => right - l.right > 5 * em)) out.early.push(t);
+          }
+          return out;
+        }""", json.loads((APP_DIR / "data" / "dialogue.json").read_text(encoding="utf-8")))  # 本物のセリフ集で測る
+        self.assertGreater(got["multi"], 300)
+        self.assertEqual([got["short"], got["early"]], [[], []])
+
     def test_weekly_in_summary_and_entry_on_report(self):
         """週報は週次サマリーのふりかえりの中（D-114・D-148）。何から作ったかを添える（CR-G05）。日報の画面は入口だけ"""
         page, calls = self.weekly_page(self.WEEK_REPORTS, view="report")  # 日報の画面を開いても作る

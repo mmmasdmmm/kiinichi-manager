@@ -145,7 +145,7 @@
 - **V2-04 MUST** `input` / `select` / `textarea` の文字は 16px 以上（`--fs-callout`）。16px 未満だと iOS Safari がフォーカス時に画面を拡大する。`maximum-scale=1` や `user-scalable=no` での回避は MUST NOT（拡大できなくなり WCAG 1.4.4 に反する）。
 - **V2-05 MUST** 数字が変化する表示（時計・残り時間・タイマー）は `font-variant-numeric: tabular-nums`。
 - **V2-06 SHOULD** 本文はベタ組（詰めない）。見出しのみ `"palt"` を MAY。
-- **V2-07 SHOULD** セリフは 1 文 30 字前後、1 回 2 文まで（2〜3 行に収める）。iOS Safari は `word-break: auto-phrase`（Chrome 119+ のみ）に非対応なので、文節改行は文の短さで担保する。`line-break: strict` と `text-wrap: pretty` は付けてよい（未対応環境では無視される）。
+- **V2-07 SHOULD** セリフは 1 文 30 字前後、1 回 2 文まで（2〜3 行に収める）。iOS Safari は `word-break: auto-phrase`（Chrome 119+ のみ）に非対応なので、文節改行は文の短さで担保する。`line-break: strict` は付けてよい。~~`text-wrap: pretty`~~ は付けない：iOS 26 の Safari は全部の行の長さをそろえ、面の端よりずっと手前で折り返す（D-231。CR-T05）。
 - **V2-08 MAY【回答依存 Q6】** iPhone の「テキストサイズ」設定（Dynamic Type）への追従。採用する場合は次をすべて行う。
   1. `html { font-size: 106.25%; }`（iPhone 以外では 17px）の後に `@supports (font: -apple-system-body) { html { font: -apple-system-body; } }` を置く。iPhone の標準設定では 17px になり、設定に応じて増減する。
   2. rem の基準が 17px になるので、§2.2 の文字トークンを「px ÷ 17」の rem に換算し直す（例：`--fs-body: 1rem`、`--fs-caption2: 0.6471rem`）。

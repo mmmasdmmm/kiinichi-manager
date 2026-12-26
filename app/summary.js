@@ -272,7 +272,7 @@ const Summary = (() => {
       const li = el('li', 'summary-problem ' + p.kind);
       const said = sayOf(p);
       li.append(el('p', 'summary-problem-day', labelShort(p.day)));
-      if (said) li.append(el('p', 'summary-problem-text line', said)); // キィニチの言い方（D-193）
+      if (said) { const line = el('p', 'summary-problem-text line'); putLine(line, said); li.append(line); } // キィニチの言い方（D-193）
       else li.append(el('p', 'summary-problem-text', p.text), el('p', 'summary-problem-impact', p.impact));
       if (p.fix) {
         const k = fixKey(p.fix);
@@ -438,7 +438,8 @@ const Summary = (() => {
       const li = el('li', 'routine-review-item');
       li.dataset.review = reviewKey(s);
       const picked = pickLine('routine_review.suggest');
-      const line = el('p', 'line', picked ? kinichOnly(fillLine(picked.text, reviewVars(s))) : `${s.label}、最近${s.hour}時台が多い。ルーティンを${s.value}に変えるか？`);
+      const line = el('p', 'line');
+      putLine(line, picked ? kinichOnly(fillLine(picked.text, reviewVars(s))) : `${s.label}、最近${s.hour}時台が多い。ルーティンを${s.value}に変えるか？`);
       const what = el('p', 'routine-review-what', `${s.typeLabel}・${s.label} ${s.from} → ${s.value}${reviewNote(s)}`);
       const row = el('div', 'routine-review-actions');
       const changeBtn = el('button', 'cut-btn quiet chip routine-review-change', '変える');

@@ -232,7 +232,7 @@ function showLine(key, { index, hash, vars, extra, weight = LINE_WEIGHT.press, f
   homeWeight = weight === LINE_WEIGHT.press ? LINE_WEIGHT.after : weight;
   const bubble = document.getElementById('bubble-text');
   const { kinich, ahau } = splitAhau(fillLine(picked.text, vars));
-  bubble.textContent = kinich + (extra || '');
+  putLine(bubble, kinich + (extra || ''));
   const face = lineFace(key, picked.index);
   setHomeFace(face && { id: face, until: faceUntil });
   showAhau(ahau);
@@ -559,7 +559,7 @@ function undoRecord({ kind, prevLine, prevFace, reactionLine }) {
   Records.unset(kind);
   // 押した直後の取り消しで、セリフがまだ反応のままなら、押す前のセリフに戻す
   const bubble = document.getElementById('bubble-text');
-  if (prevLine !== undefined && bubble.textContent === reactionLine) { bubble.textContent = prevLine; showAhau(''); setHomeFace(prevFace); }
+  if (prevLine !== undefined && bubble.textContent === reactionLine) { putLine(bubble, prevLine); showAhau(''); setHomeFace(prevFace); }
   applyRecords();
 }
 // 記録する（ホームのボタン・一覧から）。反応のセリフを出す。保存できたら true

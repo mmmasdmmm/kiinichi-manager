@@ -172,13 +172,13 @@ const Weekly = (() => {
   let lineKey = null; // 決まった一言を出しているときのキー
   function showParts(p) {
     lineKey = null;
-    $('weekly-line').textContent = p.headline;
-    $('weekly-item-list').replaceChildren(...p.items.map((x) => { const li = el('li', '', x.text); li.append(el('span', 'weekly-days', daysText(x.days))); return li; }));
+    putLine($('weekly-line'), p.headline);
+    $('weekly-item-list').replaceChildren(...p.items.map((x) => { const li = el('li'); putLine(li, x.text); li.append(el('span', 'weekly-days', daysText(x.days))); return li; }));
     $('weekly-items').hidden = !p.items.length;
     $('weekly-next').hidden = !p.next;
-    if (p.next) { $('weekly-next-text').textContent = p.next.text; $('weekly-next-text').append(el('span', 'weekly-days', daysText(p.next.days))); }
+    if (p.next) { putLine($('weekly-next-text'), p.next.text); $('weekly-next-text').append(el('span', 'weekly-days', daysText(p.next.days))); }
     $('weekly-aside').hidden = !p.aside;
-    $('weekly-aside').textContent = p.aside || '';
+    putLine($('weekly-aside'), p.aside || '');
   }
   function showLine(key) {
     $('weekly-items').hidden = true;
@@ -189,7 +189,7 @@ const Weekly = (() => {
     if (!key) return;
     dialogueReady.then(() => {
       const picked = lineKey === key ? pickLine(key) : null;
-      if (picked) $('weekly-line').textContent = kinichOnly(picked.text);
+      if (picked) putLine($('weekly-line'), kinichOnly(picked.text));
     });
   }
 
@@ -237,7 +237,7 @@ const Weekly = (() => {
     dialogueReady.then(() => { // 定型の短い受け答え（LLM は使わない）
       const picked = pickLine('weekly_reply.thanks');
       if (!picked) return;
-      $('weekly-reply-ack').textContent = picked.text;
+      putLine($('weekly-reply-ack'), picked.text);
       $('weekly-reply-ack').hidden = false;
     });
   });
@@ -302,7 +302,7 @@ const Weekly = (() => {
     $('weekly-redo').hidden = true;
     if (on && saved) {
       if (saved.parts) showParts(saved.parts);
-      else { showLine(null); $('weekly-line').textContent = saved.text || ''; } // 前の形（1段落。古い送信サーバー）
+      else { showLine(null); putLine($('weekly-line'), saved.text || ''); } // 前の形（1段落。古い送信サーバー）
       const n = week.days.filter((d) => reports[dateStr(d)]).length;
       $('weekly-basis').hidden = false;
       $('weekly-basis').textContent = `${week.label}の日報 ${n} 日分と記録から書いています`; // CR-G05（AI の名前は出さない。D-169）
