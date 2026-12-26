@@ -32,11 +32,12 @@ body { display: flex; flex-direction: column; width: 100%; max-width: 430px; min
 .foot p { margin: var(--space-3) 0 0; min-height: 20px; text-align: center; font-size: var(--fs-footnote); color: var(--color-text-secondary); }
 .code { min-height: 60px; text-align: center; font-size: 22px; letter-spacing: 0.04em; }
 /* 声掛けの量：1日の順に1行で並べ、選んだ量で声が掛かるものだけ光る。時刻は出さない */
-.hits { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); margin: var(--space-3) 0 0; padding: 0; list-style: none; text-align: center; }
+.hits { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); margin: var(--space-3) 0 0; padding: 0; list-style: none; text-align: center; }
 .hits li { font-size: var(--fs-caption); white-space: nowrap; color: var(--color-text-tertiary); transition: color var(--dur-base); }
 .hits li::before { content: ""; display: block; width: 9px; height: 9px; margin: 0 auto 10px; transform: rotate(45deg); border: 1px solid var(--color-line); transition: background var(--dur-base), box-shadow var(--dur-base); }
 .hits li.on { color: var(--color-text); font-weight: 600; }
 .hits li.on::before { background: var(--color-lime); border-color: var(--color-lime); box-shadow: 0 0 12px 2px rgba(185, 227, 95, 0.55); }
+.about { min-height: calc(2em * var(--lh-body)); margin: var(--space-1) 0 0; font-size: var(--fs-subhead); line-height: var(--lh-body); text-wrap: pretty; }
 .seg3 { margin: 0; }
 .seg3 .cut-btn { min-width: 0; min-height: 52px; padding: 0; font-size: var(--fs-callout); }
 /* 時刻の行：−と＋は1時間、数字の欄は押すと時刻のホイール */
@@ -80,18 +81,22 @@ body { display: flex; flex-direction: column; width: 100%; max-width: 430px; min
       meal: '食事は何時だ。30分待って、まだなら声を掛ける。', mealHigh: '食事と入浴は何時だ。食事は30分待つから、急がなくていい。',
     },
   };
-  // 声が掛かるもの。並びは1日の順。どの量で掛かるかは、今の「ふつう」などの決まり（CALL_LEVELS）と、就寝1時間前の残りの確認と同じ
-  const LAMPS = [['wake', '起床'], ['breakfast', '朝食'], ['start', '始業'], ['lunch', '昼食'], ['end', '終業'], ['dinner', '夕食'], ['bath', '入浴'], ['night', '寝る前'], ['sleep', '就寝']];
-  const ON = { low: ['breakfast', 'lunch', 'dinner', 'night'], normal: ['wake', 'breakfast', 'lunch', 'dinner', 'night', 'sleep'], high: LAMPS.map(([id]) => id) };
-  const FRESH = { r: 4, step: 1, tone: 'client', code: '', level: 'normal', day: 'work', wake: 390, sleep: 1380, breakfast: 420, lunch: 720, dinner: 1140, bath: 1260, start: 540, end: 1080, moved: false };
+  // 声が掛かるもの。並びは1日の順。「ひかえめ」は起床と就寝だけにする案（今のアプリは食事3つ）。就寝1時間前の残りの確認は、量を選ぶ材料にならないので出さない
+  const LAMPS = [['wake', '起床'], ['breakfast', '朝食'], ['start', '始業'], ['lunch', '昼食'], ['end', '終業'], ['dinner', '夕食'], ['bath', '入浴'], ['sleep', '就寝']];
+  const ON = { low: ['wake', 'sleep'], normal: ['wake', 'breakfast', 'lunch', 'dinner', 'sleep'], high: LAMPS.map(([id]) => id) };
+  const NOTES = {
+    low: '起床と就寝の時刻になったら声を掛けます。',
+    normal: '起床と就寝は時刻になったら、食事は30分過ぎても記録がなければ声を掛けます。',
+    high: '「ふつう」に加えて、始業・終業・入浴も時刻になったら声を掛けます。',
+  };
+  const FRESH = { r: 5, step: 1, tone: 'client', code: '', level: 'normal', day: 'work', wake: 390, sleep: 1380, breakfast: 420, lunch: 720, dinner: 1140, bath: 1260, start: 540, end: 1080, moved: false };
   let s = { ...FRESH };
   const app = document.getElementById('app');
-  const FLOW = ['tone', 'code', 'level', 'sleep', 'day', 'meal'];
+  const flow = () => ['tone', 'code', 'level', 'sleep', 'day', ...(s.level === 'low' ? [] : ['meal'])]; // 食事に声を掛けないなら、食事の時刻は聞かない
   const wrap = (m) => ((m % 1440) + 1440) % 1440;
   const hm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
   const lit = () => ON[s.level].filter((id) => s.day !== 'none' || !['start', 'end'].includes(id));
   const high = () => s.level === 'high';
-  const names = () => `声を掛けるとき：${LAMPS.filter(([id]) => lit().includes(id)).map(([, n]) => n).join('、')}`; // 読み上げ用
 
   const seg = (key, items, label) => `<div class="schedule-modes seg3" role="group" aria-label="${label}">${Object.entries(items).map(([k, n]) => `<button type="button" class="cut-btn quiet chip" data-set="${key}" data-k="${k}" aria-pressed="${s[key] === k}">${n}</button>`).join('')}</div>`;
   const move = (id, d, name) => `<button type="button" class="cut-btn quiet chip" data-move="${id}" data-d="${d}" aria-label="${name}を1時間${d < 0 ? '早く' : '遅く'}">${d < 0 ? '−' : '＋'}</button>`;
@@ -102,17 +107,18 @@ body { display: flex; flex-direction: column; width: 100%; max-width: 430px; min
 
   const bodies = {
     code: () => `<input id="code" class="code" placeholder="XXXX-XXXX-XXXX" value="${s.code.replace(/[^\w-]/g, '')}" autocomplete="off" autocapitalize="characters" aria-label="招待コード">`,
-    level: () => `${seg('level', LEVELS, '声掛けの量')}<p class="sr-only" aria-live="polite">${names()}</p><ul class="hits">${LAMPS.map(([id, n]) => `<li data-id="${id}" class="${lit().includes(id) ? 'on' : ''}">${n}</li>`).join('')}</ul>`,
+    level: () => `${seg('level', LEVELS, '声掛けの量')}<ul class="hits">${LAMPS.map(([id, n]) => `<li data-id="${id}" class="${lit().includes(id) ? 'on' : ''}">${n}</li>`).join('')}</ul><p class="note about" aria-live="polite">${NOTES[s.level]}</p>`,
     sleep: () => rows([['wake', '起床'], ['sleep', '就寝']]),
     day: () => seg('day', DAYS, '日中の過ごし方') + (work().length ? rows(work()) : ''),
     meal: () => rows([['breakfast', '朝食'], ['lunch', '昼食'], ['dinner', '夕食'], ...bath()]),
   };
   const line = (page) => { const l = LINES[s.tone]; return (high() && l[`${page}High`]) || l[page]; };
   const say = (page) => `<section class="dialogue${page === 'tone' ? '' : ' dialogue-mini'}"><div class="nameplate">キィニチ</div><p class="line">${line(page)}</p></section>`;
-  const top = () => `<div class="top">${s.step > 1 ? '<button type="button" class="back" data-go="-1">‹ 戻る</button>' : ''}<span class="steps" role="img" aria-label="${FLOW.length}画面のうち${s.step}つめ">${FLOW.map((_, i) => `<i class="${i < s.step ? 'on' : ''}"></i>`).join('')}</span></div>`;
+  const steps = () => `<span class="steps" role="img" aria-label="${flow().length}画面のうち${s.step}つめ">${flow().map((_, i) => `<i class="${i < s.step ? 'on' : ''}"></i>`).join('')}</span>`;
+  const top = () => `<div class="top">${s.step > 1 ? '<button type="button" class="back" data-go="-1">‹ 戻る</button>' : ''}${steps()}</div>`;
   const foot = (label, note = '') => `<div class="foot"><button type="button" class="cut-btn primary" data-go="1">${label}</button><p>${note}</p></div>`;
   const draw = () => {
-    const page = FLOW[s.step - 1], last = s.step === FLOW.length;
+    const page = flow()[s.step - 1], last = s.step === flow().length;
     app.className = page === 'tone' ? 'first' : 'ask';
     app.innerHTML = !page
       ? '<div class="end"><p>見本はここまでです。<br>このあと、iPhoneの通知の確認が出ます。</p><button type="button" class="cut-btn quiet" data-restart>最初から試す</button></div>'
@@ -127,13 +133,14 @@ body { display: flex; flex-direction: column; width: 100%; max-width: 430px; min
   const light = () => {
     for (const b of document.querySelectorAll('[data-set="level"]')) b.setAttribute('aria-pressed', String(b.dataset.k === s.level));
     for (const l of document.querySelectorAll('.hits li')) l.classList.toggle('on', lit().includes(l.dataset.id));
-    document.querySelector('.body .sr-only').textContent = names();
+    document.querySelector('.about').textContent = NOTES[s.level];
+    document.querySelector('.steps').outerHTML = steps();
     document.querySelector('.line').textContent = line('level');
   };
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
-    if (d.go) { s.step = Math.min(FLOW.length + 1, Math.max(1, s.step + Number(d.go))); scrollTo(0, 0); draw(); }
+    if (d.go) { s.step = Math.min(flow().length + 1, Math.max(1, s.step + Number(d.go))); scrollTo(0, 0); draw(); }
     else if (d.move) { document.activeElement?.blur?.(); set(d.move, s[d.move] + Number(d.d)); show(); }
     else if (d.set === 'level') { s.level = d.k; light(); }
     else if (d.set) { if (d.set === 'day' && d.k !== s.day && d.k !== 'none') [s.start, s.end] = d.k === 'school' ? [510, 930] : [540, 1080]; s[d.set] = d.k; draw(); }
@@ -150,7 +157,7 @@ body { display: flex; flex-direction: column; width: 100%; max-width: 430px; min
   const start = (d) => {
     if (d && d.r === FRESH.r) s = { ...s, ...d, code: '' };
     const h = /^#(tone|code|level|sleep|day|meal)$/.exec(location.hash); // 例：#level で、その画面から始まる
-    if (h) s.step = FLOW.indexOf(h[1]) + 1;
+    if (h) s.step = flow().indexOf(h[1]) + 1;
     draw();
   };
   const hot = window.claude?.hot;
