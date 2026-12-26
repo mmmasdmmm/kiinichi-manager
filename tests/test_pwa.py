@@ -5332,6 +5332,12 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#routine-status"), "日中の過ごし方を「仕事」にしました")
         self.assertEqual(page.evaluate("document.querySelector('#routine-list li[data-band=work] .band-name').firstChild.textContent"), "仕事")
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["daytime"], "work")
+        # 読み直した直後も、項目ごとの色で出る（2026-12-26 の報告：全部が同じ色になった）。1日の輪の色の設定と同じ
+        colors = page.evaluate("""() => { const n = (x) => x.match(/--ring-(c\\d)/)[1];
+          const kind = { sleep: 'sleep', work: 'work', breakfast: 'meal', lunch: 'meal', dinner: 'meal', bath: 'bath' };
+          return [...document.querySelectorAll('#routine-list li[data-band]')].map((li) => [li.dataset.band, n(li.querySelector('.band-color').style.background),
+            ...[...document.querySelectorAll(`#routine-strip-bar [data-band=${li.dataset.band}]`)].map((i) => n(i.style.background)), RingColors.of(kind[li.dataset.band])]); }""")
+        self.assertEqual({b: set(c) for b, *c in colors}, {"sleep": {"c1"}, "breakfast": {"c3"}, "work": {"c2"}, "lunch": {"c3"}, "dinner": {"c3"}, "bath": {"c4"}})
 
     def test_daytime_none_hides_work_but_keeps_times(self):
         """日中の過ごし方「なし」（D-187 ③）：仕事開始・仕事終わり・休憩の時間帯・仕事の帯を出さない。保存した仕事の時刻は消さない"""

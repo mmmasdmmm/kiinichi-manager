@@ -276,3 +276,29 @@ const Prefs = {
   const p = Store.read(DB.prefs, {});
   if (Store.read('setup.done') !== null && !(p && typeof p === 'object' && p.callModes)) Prefs.setCallMode('wake', 'off');
 }
+
+// ---------- 1日の輪の色（D-111）。毎日の時刻の一覧（routine.js）も使うので、どの画面より先に読み込むここに置く ----------
+// 選べる色は8つだけ（このアプリの地に合い、白い文字が読める濃さ。自由な色は作らない）。キーは style.css の --ring-c1〜c8
+const RING_COLORS = {
+  c1: '深い青緑', c2: '青緑', c3: '明るい青緑', c4: '淡い青緑', c5: '金', c6: '淡い金', c7: '琥珀', c8: '空色',
+};
+// 項目と、はじめの色：毎日のルーティンは青緑の濃淡、自分で入れたものは金の系統
+const RING_ITEMS = [
+  ['sleep', '睡眠', 'c1'], ['work', DAYTIME.band, 'c2'], ['meal', '食事', 'c3'], ['bath', '入浴', 'c4'],
+  ['event', '予定', 'c5'], ['task', 'タスク', 'c6'], ['free', '自由時間', 'c7'],
+];
+const RingColors = {
+  of(kind) {
+    const item = RING_ITEMS.find(([k]) => k === kind);
+    const mine = Prefs.get('ringColors');
+    const c = mine && typeof mine === 'object' ? mine[kind] : null;
+    return RING_COLORS[c] ? c : item ? item[2] : 'c6';
+  },
+  // 予定の色（D-203）：予定ごとに選んだ色。選んでいなければ「予定」の色。ref は Calendar の ref
+  ofEvent(ref) { return ref && RING_COLORS[ref.color] ? ref.color : RingColors.of('event'); },
+  set(kind, c) {
+    const mine = { ...(Prefs.get('ringColors') || {}) };
+    if (c === null) delete mine[kind]; else mine[kind] = c;
+    return Prefs.set('ringColors', mine);
+  },
+};

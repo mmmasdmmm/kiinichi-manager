@@ -267,7 +267,7 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
   const durLabel = (m) => { const h = Math.floor(m / 60), r = m % 60; return h ? `${h}時間${r ? `${r}分` : ''}` : `${r}分`; };
   // ---------- 1行の帯と、押すと下から出る画面（D-157。docs/research/2026-12-15_routine_panel_ui/ の案A） ----------
   const BAND_KIND = { sleep: 'sleep', work: 'work', breakfast: 'meal', lunch: 'meal', dinner: 'meal', bath: 'bath' }; // 1日の輪と同じ色（D-111）
-  const bandColor = (id) => `var(--ring-${typeof RingColors !== 'undefined' ? RingColors.of(BAND_KIND[id]) : 'c6'})`;
+  const bandColor = (id) => `var(--ring-${RingColors.of(BAND_KIND[id])})`;
   const modeLabel = () => (mode === 'weekday' ? '平日' : '休日');
   const subOf = (id, band) => (band ? durLabel(band.min) + (id === 'sleep' ? `・翌朝が${modeLabel()}` : '') : id === 'sleep' ? `翌朝が${modeLabel()}` : '');
   // 1つの帯＝1行（名前と長さ／始まり – 終わり／›）。行全体が1つのボタン
