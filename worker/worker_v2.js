@@ -128,7 +128,7 @@ async function register(env, p, now) {
     if (n >= MAX_DEVICES) return [403, { error: `登録できる端末の数（${MAX_DEVICES}台）に達しています。招待してくれた人に知らせてください`, code: 'full' }];
     const hash = await sha256(normalizeInvite(invite));
     const inv = await sql(env, 'SELECT role, weekly, note FROM invites WHERE code_hash = ? AND expires_at > ?', hash, now).first();
-    const bad = [403, { error: `招待コードが違うか、期限が切れたか、もう使われています（入力 英数字 ${normalizeInvite(invite).length} 文字。招待コードは12文字）`, code: 'bad_invite' }];
+    const bad = [403, { error: `この招待コードは使えません。入力の間違いか、期限切れか、使用済みです（入力したのは英数字 ${normalizeInvite(invite).length} 文字。招待コードは12文字）`, code: 'bad_invite' }];
     if (!inv) return bad;
     // 1回きり：消せた1回だけが登録に進む（同時に2台で使われても、どちらか1台だけ）
     if (changes(await sql(env, 'DELETE FROM invites WHERE code_hash = ?', hash).run()) !== 1) return bad;
@@ -196,7 +196,7 @@ async function weeklyReport(env, dev, p, now = Date.now()) {
   const limit = WEEKLY_PER_MONTH[dev.role] || WEEKLY_PER_MONTH.member;
   const mine = (await sql(env, 'SELECT n FROM usage WHERE device_id = ? AND month = ?', dev.id, month).first()) || { n: 0 };
   const { t } = await sql(env, 'SELECT COALESCE(SUM(n + r), 0) AS t FROM usage WHERE month = ?', month).first();
-  if (t >= weeklyTotal(env)) return { status: 429, body: { error: '今月の週報は、みんなの分の上限に達しました（来月1日からまた使えます）', code: 'total_limit' } };
+  if (t >= weeklyTotal(env)) return { status: 429, body: { error: '今月の週報は、全員分の上限に達しました（来月1日からまた使えます）', code: 'total_limit' } };
   if (!redo && mine.n >= limit) return { status: 429, body: { error: `今月のこの端末の週報（${limit}回）を使い切りました`, code: 'limit' } };
   if (redo && !changes(await sql(env, 'INSERT OR IGNORE INTO weekly_redo (device_id, week, at) VALUES (?, ?, ?)', dev.id, week, now).run())) {
     return { status: 409, body: { error: '書き直しは1週に1回までです' } };
@@ -577,6 +577,8 @@ const WEEKLY_V2_COMMON = `あなたは『原神』のキィニチ（ナタ「懸
 - 根拠にしてよいのは <know>、<facts>、<weeks>、<days>、<previous_week> に書いてあることだけ。
 - <facts> と <weeks> の数はアプリが数えた正しい値。自分で数え直さない。新しい数を作らない。数を並べない（週報全体で2つまで）。
 - <weeks> は、この週までの4週の流れ。数週間かけて変わったこと・続いていることがはっきり分かるときだけ、一つ触れてよい。
+- 時刻は、生活リズムを読むための参考にする。週報に時刻を並べず、「夜が遅い日が続いた」のように全体の流れで書く。
+- 「就寝が1時を過ぎた日」は、何を拾うかを決めるときの目安。週報に書くときは時刻を出さず、「夜が遅い日が2日」のように言う。
 - 食事と入浴の時刻は、押した日の分だけの値。遅い日があっても責めない、直させない。疲れや用件と同じ日に重なったときに、事実として一つ触れてよい。
 - <events> は、その日に入れてあった予定の名前。行ったか、どう過ごしたかは分からない。日報に書いてあるときだけ、あったこととして書く。書いていない予定は「予定が入っていた」までしか言わない。
 - <life> には、利用者が押した記録だけが載っている。載っていないことを「していない」とみなさない（押し忘れがある）。「食事を抜いた」「眠れていない」などと書かない。
@@ -680,8 +682,8 @@ aside：ふつうは null。使うなら、礼を取引の言葉ですり替え�
 
 <lines>
 全部済んだな。いい仕事だった。
-最初の一件が一番重い。そこを越えれば、あとは進めやすくなる。
-昨日の分を取り返そうとしなくていい。今日は今日の分だけで十分だ。
+最初の一件が一番重い。そこだけ越えてくれ。
+昨日の分まで取り返すな。今日は今日の分だけでいい。
 疲れた日の無理は、数日かけて取り立てられる。今日は休む段取りを組んでくれ。
 疲れたと正直に書いてくれて助かる。明日の朝は軽めに組むといい。
 </lines>
@@ -841,10 +843,10 @@ async function callClaude(env, system, messages) {
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 || res.status === 403) {
-    return { status: res.status, error: 'Claude の鍵が受け付けられませんでした。管理者が送信サーバーの ANTHROPIC_API_KEY を入れ直す必要があります（この回は数えません）' };
+    return { status: res.status, error: 'AIサービスの鍵が受け付けられませんでした。管理者が送信サーバーの ANTHROPIC_API_KEY を入れ直す必要があります（この回は数えません）' };
   }
-  if (!res.ok) return { status: res.status, error: 'Claude を呼べませんでした（' + (data.error && data.error.message ? String(data.error.message).slice(0, 200) : 'HTTP ' + res.status) + '）' };
-  if (data.stop_reason === 'refusal') return { error: '週報を作れませんでした（断られました）' };
+  if (!res.ok) return { status: res.status, error: 'AIサービスを呼び出せませんでした（' + (data.error && data.error.message ? String(data.error.message).slice(0, 200) : 'HTTP ' + res.status) + '）' };
+  if (data.stop_reason === 'refusal') return { error: 'AIサービスに断られました' };
   const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
   if (!text) return { error: '週報が空でした' };
   return { text, model: data.model || CLAUDE_MODEL };

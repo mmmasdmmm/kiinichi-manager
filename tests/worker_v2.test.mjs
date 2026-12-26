@@ -147,7 +147,7 @@ test('管理者の鍵（D-179）：前後の空白・引用符、大文字と小
   // 記号ばかりの短い入力も、管理者用の鍵の誤りとして文字数を返す
   assert.equal((await s.post('/api/register', null, { invite: '!!@@##$$%%^^&&', ...newDevice() })).data.code, 'bad_admin');
   // 招待コードの長さ（12文字）なら、今までどおり招待コードの誤り。届いた文字数も返す
-  assert.match((await s.post('/api/register', null, { invite: 'ZZZZ-ZZZZ-ZZ', ...newDevice() })).data.error, /入力 英数字 10 文字/);
+  assert.match((await s.post('/api/register', null, { invite: 'ZZZZ-ZZZZ-ZZ', ...newDevice() })).data.error, /入力したのは英数字 10 文字/);
   assert.equal((await s.post('/api/register', null, { invite: 'ZZZZ-ZZZZ-ZZZZ', ...newDevice() })).data.code, 'bad_invite');
   assert.match(await (await worker.fetch(new Request('https://x.workers.dev/'), s.env)).text(), /^kiinichi push worker v2: OK\n版: D-\d+\n管理者用の鍵（ADMIN_TOKEN）: 設定済み$/);
   assert.equal((await s.call('/api/admin/devices', { token: 'ADMIN-TOKEN-VERY-LONG-0123456789' })).status, 200);
