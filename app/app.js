@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v79';
+const APP_VERSION = 'phase3-v80';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -561,12 +561,15 @@ function recordNow(kind) {
   const now = new Date();
   if (!Records.set(kind, now)) return false;
   if (document.body.classList.contains('from-notification')) endNotificationState(); // 記録に移ったら通知の強調は終える（D-020）
-  // 反応のセリフ。起きたは今日の予定と、まだ出していない明日へのメモ（D-161。朝4〜10時）を添える。
+  // 反応のセリフ。起きたは今日の予定を添える。まだ出していない明日へのメモ（D-161。朝4〜10時）は、予定のない日だけ起きたに添え、
+  // 予定のある日は次の記録の返事に回す（予定とメモを続けて言うと長く、二重に聞こえるため。D-224）
   // 同じ項目を10分以内にもう一度記録したら、短い確認にする（同じ文をくり返さない。D-162）
   const again = lastRecord.kind === kind && now - lastRecord.at < AGAIN_MS && candidates('record_done.again');
   lastRecord = { kind, at: now.getTime() };
-  const wakeExtra = kind === 'wake' && !again ? todayPlansLine(now) + (typeof Scenes !== 'undefined' ? Scenes.memoForWake(now) : '') : '';
-  showLine(again ? 'record_done.again' : recordTrigger(kind, now), { extra: wakeExtra });
+  const plans = kind === 'wake' ? todayPlansLine(now) : '';
+  const takesMemo = kind === 'wake' || (!['work_end', 'sleep'].includes(kind) && Records.status('wake', Records.day(now)).state === 'done');
+  const extra = again ? '' : plans || (takesMemo && typeof Scenes !== 'undefined' ? Scenes.memoForRecord(now) : '');
+  showLine(again ? 'record_done.again' : recordTrigger(kind, now), { extra });
   if (kind === 'work_end') offerWorkEnd(now);
   applyRecords(now);
   return true;

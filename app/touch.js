@@ -271,36 +271,50 @@ const Scenes = (() => {
 
   // ---------- 明日へのメモ（D-161。2026-12-14 の依頼 1・確認事項 Q4・Q5 は A） ----------
   // 前の日（朝4時区切り）の日報の「明日へのメモ」を、朝4〜10時に、その日はじめてホームを開いたとき1回だけ読む（重さ1）。
-  // その前に「起きた」を押したら、起きたの返事に添える。1行を1件と数え、時刻のある行のうち一番早いものを取り上げる（項目名は16文字まで）。
+  // その前に「起きた」を押したら、起きたの返事に添える（今日の予定を言う日は、次の記録の返事か、次にホームに戻ったときに回す。D-224）。1行を1件と数え、時刻のある行のうち一番早いものを取り上げる（項目名は16文字まで）。
   // 時刻のある行がなければ最初の行。残りは「他にも◯件ある」。メモの中身はこの端末の中だけで読む（外には送らない）
   const MEMO_FROM = DAY_STARTS_AT, MEMO_UNTIL = 10, MEMO_CUT = 16, MEMO_SHOWN = 'memo';
   const ZEN = (t) => t.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/：/g, ':');
   const cut = (t) => { const a = [...t]; return a.length > MEMO_CUT ? a.slice(0, MEMO_CUT).join('') + '…' : t; };
   // 時刻：「10時」「10:00」「10時半」「10時15分」「午後3時」。「3時間」は時刻にしない
   const TIME_RE = /(午前|午後)?\s*(\d{1,2})(?:時(?!間)(?:(半)|(\d{1,2})分)?|:([0-5]\d))/;
+  // 時刻のすぐ後ろの言葉（D-224）。ABOUT_RE は時刻の一部として読む（「10時までに『…』」）。PARTICLE_RE は項目名に入れない（「10時に布団を干す」→「布団を干す」）。
+  // ひらがなが続くときは項目名の頭かもしれないので外さない（「10時にんじんを買う」「10時はいしゃ」「10時前田さんと会う」）
+  const ABOUT_RE = /^(?:まで(?=に)|(?:ごろ|ころ|頃|過ぎ|すぎ)(?=[にのは]|から|[^ぁ-ん]|$)|前(?=[にのは]|から|[\s　、,：:]|$))/;
+  const PARTICLE_RE = /^(?:(?:に(?!ん)|から|より)(?:は(?![ぁ-ん]))?|の|[はで](?![ぁ-ん]))/;
+  // 時刻のある行を { m, about, before, after } に分ける。時刻がない行と「10時まで◯◯」（いつまで続くか）は null
+  function splitTime(line) {
+    const z = ZEN(line), m = TIME_RE.exec(z);
+    if (!m) return null;
+    const rest = z.slice(m.index + m[0].length);
+    if (/^[\s　]*まで(?!に)/.test(rest)) return null;
+    const about = (ABOUT_RE.exec(rest) || [''])[0], tail = rest.slice(about.length);
+    const cutTail = PARTICLE_RE.test(tail) ? tail.replace(PARTICLE_RE, '') : tail.replace(/^[\s　]*(から|〜|～|~|ー|-)/, '');
+    return { m, about, before: z.slice(0, m.index).replace(/[\s　、,は]+$/, ''), after: cutTail.replace(/^[\s　、,：:]+/, '') };
+  }
   // 件に分ける：改行のほか「、」「。」「／」でも区切る（日報の欄は1行の入力なので）。時刻だけの切れ端（「10時、歯医者」の「10時」）は次とつなぐ
   function memoItems(text) {
     const parts = String(text || '').split(/[\r\n、，,。．／/]+/).map((l) => l.replace(/^[\s　]*[・\-*•●○◯□■☐]+/, '').trim()).filter(Boolean);
     const out = [];
     for (const p of parts) {
       const last = out[out.length - 1];
-      if (last !== undefined && ZEN(last).replace(TIME_RE, '').replace(/[\s　]|から|〜|～|~/g, '') === '' && TIME_RE.test(ZEN(last))) out[out.length - 1] = `${last} ${p}`;
+      const t = last !== undefined && splitTime(last);
+      if (t && !t.before && !t.after) out[out.length - 1] = `${last} ${p}`;
       else out.push(p);
     }
     return out;
   }
   function memoTime(line) {
-    const m = TIME_RE.exec(ZEN(line));
-    if (!m) return null;
+    const t = splitTime(line);
+    if (!t) return null;
+    const { m, about, before, after } = t;
     let h = Number(m[2]);
     const min = m[3] ? 30 : Number(m[4] || m[5] || 0);
     if (m[1] === '午後' && h < 12) h += 12;
     if (h > 24 || min > 59) return null;
-    // 項目名：時刻の後ろ（「から」「〜」は除く）。なければ前
-    const after = ZEN(line).slice(m.index + m[0].length).replace(/^[\s　]*(から|〜|～|~|ー|-)?[\s　、,：:]*/, '');
-    const before = ZEN(line).slice(0, m.index).replace(/[\s　、,は]+$/, '');
+    // 項目名：時刻の後ろ。なければ前
     const item = (after || before).replace(/(の予定|予定)?[。．.！!]*$/, '').trim();
-    return { at: h * 60 + min, time: `${h}時${min === 30 ? '半' : min ? `${min}分` : ''}`, item };
+    return { at: h * 60 + min, time: `${h}時${min === 30 ? '半' : min ? `${min}分` : ''}${about}`, item };
   }
   // 前の日のメモから、読むセリフ { key, vars, more }（more は「他にも◯件ある」の文）。なければ null
   function memoLine(now) {
@@ -328,8 +342,8 @@ const Scenes = (() => {
     s.shown[MEMO_SHOWN] = todayKey(now);
     return true;
   }
-  // 「起きた」を押したとき：まだ出していなければ、返事に添える文（'' はなし）
-  function memoForWake(now = new Date()) {
+  // 記録を押したとき：まだ出していなければ、返事に添える文（'' はなし）
+  function memoForRecord(now = new Date()) {
     const s = load();
     if (!memoHour(now) || s.shown[MEMO_SHOWN] === todayKey(now)) return '';
     const text = memoText(now);
@@ -368,12 +382,13 @@ const Scenes = (() => {
       save(s);
     }
   }
-  // タスクの画面などからホームに戻ったとき：タスクの進み具合だけを見る（夕方の提案・通知の強調中は出さない）
+  // タスクの画面などからホームに戻ったとき：まだ出していない明日へのメモと、タスクの進み具合だけを見る（夕方の提案・通知の強調中は出さない）
   function backHome(now = new Date()) {
     if (Touch.showMuted(now.getTime())) return true; // 黙っている間は打ち切りの文のまま（D-089）
     if (document.querySelector('#view-home .bubble-choices:not([hidden])')) return false; // 選択肢が出ている間はそのまま
     if (document.body.classList.contains('from-notification')) return false;
     const s = load();
+    if (memo(s, now)) { save(s); return true; } // 「起きた」の返事で言わなかった明日へのメモ（D-224）
     const tp = tasksProgress(s, now);
     save(s);
     // 日報を保存して戻ったら1回だけ「今日のことは把握した」（D-162。重さ2）。タスクの進み具合より先
@@ -383,7 +398,7 @@ const Scenes = (() => {
   let reportSaved = false; // 日報を保存してから、まだホームに戻っていない
   window.addEventListener('reportsaved', () => { reportSaved = true; });
   window.addEventListener('hashchange', () => { if (location.hash === '#home' || location.hash === '') backHome(); });
-  return { show, backHome, load, memoForWake, memoText };
+  return { show, backHome, load, memoForRecord, memoText };
 })();
 
 // ---------- 放置セリフ（D-162。2026-12-14 の依頼 5・Q10 A） ----------

@@ -904,13 +904,71 @@ class PwaTest(unittest.TestCase):
         self.assertNotIn("歯医者", self.bubble(page))
 
     def test_morning_memo_added_to_wake(self):
-        """ホームで出す前に「起きた」を押したら、起きたの返事に添える（1回だけ）"""
+        """ホームで出す前に「起きた」を押したら、起きたの返事に添える（1回だけ。今日の予定がない日。ある日は D-224）"""
         page = self.scene_page(7, 0, init=self.MEMO_REPORT("10時から歯医者"))
         page.evaluate("localStorage.setItem('db.scenes', JSON.stringify({ ...JSON.parse(localStorage.getItem('db.scenes')), shown: {} }))")  # まだ出していないことにする
         page.click(".act[data-record=wake]")
         self.assertTrue(self.bubble(page).endswith("今日は10時から歯医者の予定があるな。"))
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.scenes')"))["shown"]["memo"], "2026-11-09")
-        self.assertEqual(page.evaluate("Scenes.memoForWake(new Date(2026, 10, 9, 7, 30))"), "")
+        self.assertEqual(page.evaluate("Scenes.memoForRecord(new Date(2026, 10, 9, 7, 30))"), "")
+
+    def test_morning_memo_particles(self):
+        """時刻のすぐ後ろの言葉（D-224）：「に」「の」などは項目名に入れない。「までに」「ごろに」「前に」は時刻の一部として読む"""
+        page = self.scene_page(11, 0)
+        page.evaluate("dialogue.morning_memo.conditions.find((c) => c.id === 'timed').lines = ['{time}に『{item}』']")
+        cases = [
+            ("10時に布団を干す", "10時に『布団を干す』"), ("10時 布団を干す", "10時に『布団を干す』"), ("10:00に歯医者", "10時に『歯医者』"),
+            ("９時半に、電話", "9時半に『電話』"), ("18時には帰る", "18時に『帰る』"), ("10時の歯医者", "10時に『歯医者』"), ("10時は歯医者", "10時に『歯医者』"),
+            ("10時からは会議", "10時に『会議』"), ("10時より会議", "10時に『会議』"), ("10時で予約", "10時に『予約』"),
+            ("10時までに市役所", "10時までに『市役所』"), ("午後3時15分までに書類を出す", "15時15分までに『書類を出す』"),
+            ("10時ごろに洗濯", "10時ごろに『洗濯』"), ("10時頃洗濯", "10時頃に『洗濯』"), ("10時ごろ、洗濯", "10時ごろに『洗濯』"),
+            ("10時過ぎに家を出る", "10時過ぎに『家を出る』"), ("10時前に家を出る", "10時前に『家を出る』"),
+            ("10時まで会議", "昨日のメモに『10時まで会議』とある。"), ("市役所は10時まで", "昨日のメモに『市役所は10時まで』とある。"),  # いつまで続くか。その時刻の予定ではない
+            ("10時にんじんを買う", "10時に『にんじんを買う』"), ("10時ににんじんを買う", "10時に『にんじんを買う』"),  # 項目名の頭は外さない
+            ("10時はいしゃ", "10時に『はいしゃ』"), ("10時前田さんと面談", "10時に『前田さんと面談』"), ("10時からから揚げを仕込む", "10時に『から揚げを仕込む』"),
+            ("歯医者は10時", "10時に『歯医者』"), ("歯医者10時から", "10時に『歯医者』"),
+        ]
+        got = page.evaluate("""(list) => list.map((m) => { localStorage.setItem('db.reports', JSON.stringify({ '2026-11-08': { memo: m, savedAt: 1 } }));
+                                       return Scenes.memoText(new Date(2026, 10, 9, 7, 0)); })""", [m for m, _ in cases])
+        self.assertEqual(dict(zip([m for m, _ in cases], got)), dict(cases))
+
+    EVENT_TODAY = "localStorage.setItem('db.events', %s);" % json.dumps(json.dumps([{"id": "e1", "title": "買い出し", "date": "2026-11-09", "endDate": "2026-11-09", "allDay": False, "start": "15:00", "end": "16:00", "place": "", "note": "", "createdAt": 1, "updatedAt": 1}]))
+    MEMO_LINE = "今日は10時から歯医者の予定があるな。"
+
+    def wake_from_notification(self, minute=0):
+        """「起きた」の声掛けの通知を押して開く（その場で記録する。D-099）"""
+        return self.scene_page(7, minute, init=self.MEMO_REPORT("10時から歯医者") + self.EVENT_TODAY
+                               + "if (!sessionStorage.opened) { sessionStorage.opened = 1; history.replaceState(null, '', '?source=webpush&record=wake&day=2026-11-09'); }")
+
+    def test_wake_reply_leaves_memo_for_next_time(self):
+        """今日の予定がある日は、起きたの返事に予定だけを添え、明日へのメモは続けない（D-224）。メモは次の記録の返事か、ホームに戻ったときに1回だけ"""
+        shown = lambda page: (json.loads(page.evaluate("localStorage.getItem('db.scenes')") or "{}").get("shown") or {}).get("memo")
+        page = self.wake_from_notification()
+        page.wait_for_function("document.getElementById('bubble-text').textContent !== '…'")
+        self.assertIn("買い出し", self.bubble(page))
+        self.assertNotIn("歯医者", self.bubble(page))
+        self.assertIsNone(shown(page))
+        page.evaluate("recordNow('breakfast')")  # 次の記録の返事に添える
+        self.assertTrue(self.bubble(page).endswith(self.MEMO_LINE), self.bubble(page))
+        self.assertEqual(shown(page), "2026-11-09")
+        page.evaluate("recordNow('brush')")
+        self.assertNotIn("歯医者", self.bubble(page))
+        page = self.wake_from_notification()  # ほかの画面からホームに戻ったとき
+        page.wait_for_function("document.getElementById('bubble-text').textContent !== '…'")
+        for want in (True, False):
+            page.evaluate("location.hash = '#tasks'")
+            page.wait_for_function("!document.getElementById('view-tasks').hidden")
+            page.evaluate("location.hash = '#home'")
+            page.wait_for_function("!document.getElementById('view-home').hidden")
+            if want:
+                self.assertEqual(self.bubble(page), self.MEMO_LINE)
+                page.evaluate("recordNow('breakfast')")
+            else:
+                self.assertNotIn("歯医者", self.bubble(page))
+        page = self.scene_page(7, 0, init=self.MEMO_REPORT("10時から歯医者") + self.EVENT_TODAY)  # 起きたを押していなければ、ほかの記録の返事には添えない
+        page.evaluate("localStorage.setItem('db.scenes', JSON.stringify({ ...JSON.parse(localStorage.getItem('db.scenes')), shown: {} }))")
+        page.evaluate("recordNow('breakfast')")
+        self.assertNotIn("歯医者", self.bubble(page))
 
     def test_home_line_weights(self):
         """一言の重さ（D-161）：自動の一言は、今の一言より重いか同じときだけ入れ替える。押した操作の返事はいつでも。開き直したら数え直す。
