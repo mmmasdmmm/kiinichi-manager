@@ -1169,7 +1169,7 @@ function inviteMessage(r) {
   const url = location.origin + location.pathname.replace(/index\.html$/, '');
   const until = new Date(r.expiresAt).toLocaleDateString('ja-JP');
   return [
-    'キィニチくん manager の招待コードです。',
+    'キィニチの一日サポートの招待コードです。',
     `1. iPhone の Safari で開く：${url}`,
     '2. 「共有」→「ホーム画面に追加」を選び、「ウェブアプリとして開く」をオンにして追加する',
     `3. ホーム画面のアイコンから開き、招待コード「${r.code}」を入力する`,
