@@ -32,9 +32,7 @@ body { display: flex; flex-direction: column; width: 100%; max-width: 430px; min
 .foot p { margin: var(--space-3) 0 0; min-height: 20px; text-align: center; font-size: var(--fs-footnote); color: var(--color-text-secondary); }
 .code { min-height: 60px; text-align: center; font-size: 22px; letter-spacing: 0.04em; }
 /* 声掛けの量：1日の順に1行で並べ、選んだ量で声が掛かるものだけ光る。時刻は出さない */
-.count { margin: 0; text-align: center; font-size: var(--fs-subhead); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
-.count b { margin: 0 4px; font-size: 44px; font-weight: 600; line-height: 1.1; color: var(--color-text); }
-.hits { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); margin: var(--space-4) 0 0; padding: 0; list-style: none; text-align: center; }
+.hits { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); margin: var(--space-3) 0 0; padding: 0; list-style: none; text-align: center; }
 .hits li { font-size: var(--fs-caption); white-space: nowrap; color: var(--color-text-tertiary); transition: color var(--dur-base); }
 .hits li::before { content: ""; display: block; width: 9px; height: 9px; margin: 0 auto 10px; transform: rotate(45deg); border: 1px solid var(--color-line); transition: background var(--dur-base), box-shadow var(--dur-base); }
 .hits li.on { color: var(--color-text); font-weight: 600; }
@@ -93,6 +91,7 @@ body { display: flex; flex-direction: column; width: 100%; max-width: 430px; min
   const hm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
   const lit = () => ON[s.level].filter((id) => s.day !== 'none' || !['start', 'end'].includes(id));
   const high = () => s.level === 'high';
+  const names = () => `声を掛けるとき：${LAMPS.filter(([id]) => lit().includes(id)).map(([, n]) => n).join('、')}`; // 読み上げ用
 
   const seg = (key, items, label) => `<div class="schedule-modes seg3" role="group" aria-label="${label}">${Object.entries(items).map(([k, n]) => `<button type="button" class="cut-btn quiet chip" data-set="${key}" data-k="${k}" aria-pressed="${s[key] === k}">${n}</button>`).join('')}</div>`;
   const move = (id, d, name) => `<button type="button" class="cut-btn quiet chip" data-move="${id}" data-d="${d}" aria-label="${name}を1時間${d < 0 ? '早く' : '遅く'}">${d < 0 ? '−' : '＋'}</button>`;
@@ -103,7 +102,7 @@ body { display: flex; flex-direction: column; width: 100%; max-width: 430px; min
 
   const bodies = {
     code: () => `<input id="code" class="code" placeholder="XXXX-XXXX-XXXX" value="${s.code.replace(/[^\w-]/g, '')}" autocomplete="off" autocapitalize="characters" aria-label="招待コード">`,
-    level: () => `${seg('level', LEVELS, '声掛けの量')}<p class="count" aria-live="polite">1日<b>${lit().length}</b>回まで</p><ul class="hits">${LAMPS.map(([id, n]) => `<li data-id="${id}" class="${lit().includes(id) ? 'on' : ''}">${n}</li>`).join('')}</ul>`,
+    level: () => `${seg('level', LEVELS, '声掛けの量')}<p class="sr-only" aria-live="polite">${names()}</p><ul class="hits">${LAMPS.map(([id, n]) => `<li data-id="${id}" class="${lit().includes(id) ? 'on' : ''}">${n}</li>`).join('')}</ul>`,
     sleep: () => rows([['wake', '起床'], ['sleep', '就寝']]),
     day: () => seg('day', DAYS, '日中の過ごし方') + (work().length ? rows(work()) : ''),
     meal: () => rows([['breakfast', '朝食'], ['lunch', '昼食'], ['dinner', '夕食'], ...bath()]),
@@ -128,7 +127,7 @@ body { display: flex; flex-direction: column; width: 100%; max-width: 430px; min
   const light = () => {
     for (const b of document.querySelectorAll('[data-set="level"]')) b.setAttribute('aria-pressed', String(b.dataset.k === s.level));
     for (const l of document.querySelectorAll('.hits li')) l.classList.toggle('on', lit().includes(l.dataset.id));
-    document.querySelector('.count b').textContent = lit().length;
+    document.querySelector('.body .sr-only').textContent = names();
     document.querySelector('.line').textContent = line('level');
   };
   document.addEventListener('click', (e) => {
