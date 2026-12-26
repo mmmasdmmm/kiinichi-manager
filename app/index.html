@@ -178,26 +178,6 @@
       <!-- 写真から選んだ立ち絵（D-066、D-067）。画面いっぱいに、部品の後ろに敷く。紋章は写真のさらに後ろに、写真なしのときと同じ所に固定で出す（D-131）（z-index で奥に描くので、読む順を変えないよう最後に置く）。置き方は portrait.js -->
       <div id="portrait-layer" class="portrait-layer" aria-hidden="true" hidden><div id="portrait-emblem" class="portrait-emblem"></div><img id="portrait-photo" class="portrait-img" alt=""></div>
 
-      <!-- 表情ごとの画像を、ホームの画面で通常の画像と見比べる（D-219）。設定の「表情ごとの画像」から開く -->
-      <div id="face-check" class="portrait-editor" hidden>
-        <section class="portrait-editor-panel" aria-labelledby="face-check-title">
-          <h2 id="face-check-title">-</h2>
-          <div class="schedule-modes portrait-modes" role="group" aria-label="見比べる画像">
-            <button id="face-check-face" type="button" class="cut-btn quiet chip" aria-pressed="true">-</button>
-            <button id="face-check-base" type="button" class="cut-btn quiet chip" aria-pressed="false">通常</button>
-          </div>
-          <p class="note">切り替えて、顔の位置がずれないか確かめてください。</p>
-          <p id="face-check-status" class="status ng portrait-status" role="status"></p>
-          <div class="portrait-editor-acts">
-            <button id="face-check-cancel" type="button" class="cut-btn quiet">やめる</button>
-            <button id="face-check-remove" type="button" class="cut-btn quiet" hidden>外す</button>
-            <label id="face-check-other" class="cut-btn quiet file-btn">別の画像</label>
-            <button id="face-check-save" type="button" class="cut-btn primary">保存</button>
-            <button id="face-check-close" type="button" class="cut-btn quiet" hidden>閉じる</button>
-          </div>
-        </section>
-      </div>
-
       <!-- 立ち絵の位置と大きさ・部品の透け具合を、ホームの画面そのものの上で合わせる（D-067）。設定の「立ち絵」から開く -->
       <div id="portrait-editor" class="portrait-editor" hidden>
         <div id="portrait-drag" class="portrait-drag" aria-hidden="true"></div>
@@ -696,8 +676,6 @@
           <input id="portrait-file" class="sr-only" type="file" accept="image/*">
           <button id="portrait-adjust" type="button" class="cut-btn quiet" hidden>位置と大きさ</button>
         </div>
-        <!-- 表情ごとの画像（D-219）：通常の画像を選ぶと出る。押すと下から一覧 -->
-        <button id="faces-open" type="button" class="entry-row" aria-haspopup="dialog" hidden><span>表情ごとの画像</span><span class="entry-row-go"><span id="faces-count">0枚</span><span aria-hidden="true">›</span></span></button>
         <button id="portrait-reset" type="button" class="cut-btn quiet" hidden>初期設定に戻す</button>
         <p id="portrait-status" class="status ng portrait-status" role="status"></p>
         <details class="more"><summary>詳しく</summary><p class="note">選んだ画像をホームの背景に出します。位置・大きさ・透け具合は、ホームの画面で合わせられます。画像は端末内に保存し、送信サーバーやスプレッドシートへは送信しません。</p></details>
@@ -1074,18 +1052,6 @@
         <button id="event-scope-cancel" type="submit" value="cancel" class="cut-btn quiet">やめる</button>
       </div>
     </form>
-  </dialog>
-
-  <!-- 設定の「表情ごとの画像」を押したとき（D-219）。1行に1つの表情。押すと写真を選ぶか、入れた画像を見る -->
-  <dialog id="faces" class="sheet" aria-labelledby="faces-title">
-    <div class="sheet-head">
-      <h2 id="faces-title">表情ごとの画像</h2>
-      <button id="faces-close" type="button" class="cut-btn quiet chip">閉じる</button>
-    </div>
-    <p class="note">時刻・記録・セリフに合わせて、ホームの立ち絵が切り替わります。用意できた表情だけで使えます。</p>
-    <ul id="faces-list" class="sheet-list"></ul>
-    <p class="note">通常の画像と、構図・縦横比が同じ絵を選んでください。</p>
-    <p id="faces-status" class="status ng portrait-status" role="status"></p>
   </dialog>
 
   <!-- タイマーで「今日のタスクから選ぶ」を押したとき（D-217）。1行がタイマーの一覧と同じ形で、押すと見込み時間で始まる -->

@@ -2,7 +2,7 @@
 // ①写真から選んだ画像（この端末の IndexedDB。置き方は db.portrait）②最初から入っている立ち絵（portrait-default.js）③紋章、の順に出す。
 // 画像はホームの画面いっぱいに、部品（時計・セリフの面・記録など）の後ろに敷く。
 // 位置と大きさ・部品の透け具合は、ホームの画面そのものの上で合わせる（部品と重なる見えかたを確かめながら。D-067）。
-// 表情ごとの画像（D-219）は、置き方と触る場所を通常の画像と共通にして、画像だけを差し替える（どれを出すかは face.js）。
+// 表情が替わるのは②だけ。置き方と触る場所は共通で、画像だけを差し替える（どれを出すかは face.js）。①はいつもその1枚（D-236）。
 // 写真の画像は送信サーバー・スプレッドシートには送らない。
 const Portrait = (() => {
   const MAX_SIDE = 1200;      // 保存する画像の長いほうの辺
@@ -31,9 +31,9 @@ const Portrait = (() => {
       tx.onerror = tx.onabort = () => { db.close(); reject(tx.error || new Error('画像を保存できませんでした')); };
     });
   }
-  // 画像の鍵：通常の立ち絵は portrait、表情差分は face:morning など（face.js。D-219）
-  const BASE = 'portrait';
-  const faceKey = (id) => `face:${id}`;
+  const BASE = 'portrait'; // 写真から選んだ画像の鍵
+  // 前の版（D-219〜D-235）で入れた「表情ごとの画像」の鍵。もう出さない（D-236）。初期設定に戻す・引っ越しの読み込みで、一緒に消す
+  const oldFaceKeys = () => Object.keys(Store.read(DB.faces, null) || {}).map((id) => `face:${id}`);
   const getBlob = (key = BASE) => idbDo('readonly', (s) => s.get(key)).catch(() => null);
   // 保存する前に中身を写し取る。IndexedDB から読んだ画像をそのまま入れ直すと、iPhone（Safari）で
   // 中身が消えて表示できなくなることがある（2026-11-19 の実機報告。「位置と大きさ」→「保存」のあと）
@@ -65,12 +65,8 @@ const Portrait = (() => {
     return { ...mine, w, h, alpha: Boolean(alpha), builtin: src };
   }
   const conf = () => (lost ? null : own()) || builtin();
-  // 表情ごとの画像 { id: … }。写真を選んだ人は自分で入れた分だけ（別の絵が混ざらないように）、ほかは最初から入っている分
-  function ownFaces() {
-    const v = Store.read(DB.faces, null);
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-  }
-  const faces = () => { const c = conf(); return !c ? {} : c.builtin ? START.faces || {} : ownFaces(); };
+  // 表情ごとの画像 { id: … }。最初から入っている立ち絵を出しているときだけ
+  const faces = () => { const c = conf(); return (c && c.builtin && START.faces) || {}; };
 
   // ---------- 画像を縮めて、透過があるかを調べる ----------
   function loadImage(src) {
@@ -166,7 +162,6 @@ const Portrait = (() => {
     applyClear(c.ui);
   }
   let face = null;    // 出す表情（null は通常）。どれにするかは face.js が決める（D-219）
-  let preview = null; // 表情の画像を確かめている間に出している画像の URL
   let renderNo = 0;   // 続けて呼ばれたら、最後の1回だけを出す
   let waiting = Object.keys(faces()).length > 0; // 表情の画像があれば、最初の表情が決まる（setFace）まで出さない
   // 読んだ画像は URL のまま持っておく（セリフのたびに表情が替わるので、毎回読み直して待たせない。D-220）。書き換えたら捨てる
@@ -179,7 +174,7 @@ const Portrait = (() => {
     kept.delete(key);
   }
   // 出す画像の鍵（id は表情。なければ通常の画像）。最初から入っている立ち絵は builtin: で始め、アプリのファイルから読む
-  const imageKey = (c, id) => (c.builtin ? `builtin:${id || ''}` : id ? faceKey(id) : BASE);
+  const imageKey = (c, id) => (c.builtin ? `builtin:${id || ''}` : BASE);
   function readImage(key) {
     if (!key.startsWith('builtin:')) return getBlob(key);
     const item = key === 'builtin:' ? START.base : (START.faces || {})[key.slice('builtin:'.length)];
@@ -203,7 +198,7 @@ const Portrait = (() => {
     const no = ++renderNo;
     const c = conf();
     const url = c ? (face && await imageUrl(imageKey(c, face))) || await imageUrl(imageKey(c)) : null;
-    if (no !== renderNo || draft || preview) return; // 新しい呼び出し・合わせている途中を上書きしない
+    if (no !== renderNo || draft) return; // 新しい呼び出し・合わせている途中を上書きしない
     if (!url && c && !c.builtin && START) { losePhoto(); return; }
     if (!url) {
       showPhoto(null, null);
@@ -230,11 +225,6 @@ const Portrait = (() => {
     waiting = false;
     face = id;
     renderHome();
-  }
-  // 表情の画像を選んだとき、ホームで通常の画像と見比べる（face.js）。url が null なら終わり
-  function setPreview(url) {
-    preview = url;
-    if (url) showPhoto(url, conf()); else renderHome();
   }
   // 画面の向き・大きさが変わったら置き直す（位置は画面に対する % なので、同じ見えかたになる）。
   // iPhone は、横向きのまま通知から開いたときや裏から戻ったときに、向きが変わっても合図が来ない・来ても大きさがまだ古いことがある
@@ -266,7 +256,7 @@ const Portrait = (() => {
         : '初期設定の紋章を出しています（画像を選ぶと、ホームの画面いっぱいに出ます）';
     $('portrait-adjust').hidden = !mine && !start;
     $('portrait-reset').hidden = !mine && !(start && saved() && saved().builtin === start.builtin); // 初期設定から変えたときだけ
-    window.dispatchEvent(new Event('portraitchange')); // 「表情ごとの画像」の行（face.js）
+    window.dispatchEvent(new Event('portraitchange')); // 表情を決め直す（face.js）
   }
 
   // ---------- 触る場所の印（D-083 ②） ----------
@@ -403,11 +393,10 @@ const Portrait = (() => {
       startEdit({ ...c, blob });
     });
     $('portrait-reset').addEventListener('click', async () => {
-      const ids = Object.keys(ownFaces());
-      const ask = own() ? `選んだ画像を外して、初期設定に戻しますか？（位置・大きさ・透け具合・触る場所の設定${ids.length ? 'と、表情ごとの画像' : ''}も消えます）`
+      const ask = own() ? '選んだ画像を外して、初期設定に戻しますか？（位置・大きさ・透け具合・触る場所の設定も消えます）'
         : '位置・大きさ・透け具合・触る場所を、初期設定に戻しますか？';
       if (!(await confirmDialog(ask, '初期設定に戻す'))) return;
-      try { await putAll(Object.fromEntries([BASE, ...ids.map(faceKey)].map((k) => [k, null]))); } catch (_) {}
+      try { await putAll(Object.fromEntries([BASE, ...oldFaceKeys()].map((k) => [k, null]))); } catch (_) {}
       for (const key of [DB.portrait, DB.faces, DB.faceNow]) Store.remove(key);
       lost = false;
       $('portrait-status').textContent = '';
@@ -525,5 +514,5 @@ const Portrait = (() => {
   bind();
   renderSettings();
   renderHome();
-  return { renderHome, baseSize, defaults, spots, conf, own, faces, ownFaces, prepare, getBlob, putBlob, putAll, faceKey, setFace, setPreview }; // getBlob・putAll は引っ越し（move.js。D-152）でも使う
+  return { renderHome, baseSize, defaults, spots, conf, faces, getBlob, putAll, oldFaceKeys, setFace }; // getBlob・putAll・oldFaceKeys は引っ越し（move.js。D-152）で使う
 })();

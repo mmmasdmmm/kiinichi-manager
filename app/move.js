@@ -1,6 +1,6 @@
 // 引っ越し（D-152）：公開 URL を変えたり機種変更をしたりすると、新しいアプリは空から始まる（iPhone はデータをサイトごと・端末ごとに持つ）。
 // 前のアプリで「書き出す」→ ファイル（JSON）→ 新しいアプリで「読み込む」で、端末のデータを移す。
-// ・移すもの：この端末に保存しているもの全部（日報・タスク・予定・記録・毎日の時刻・設定・週報・写真の立ち絵と表情ごとの画像）
+// ・移すもの：この端末に保存しているもの全部（日報・タスク・予定・記録・毎日の時刻・設定・週報・写真の立ち絵）
 // ・移さないもの：招待で登録した端末の鍵、スプレッドシートの送り先と合言葉、予約した声掛けの控え（新しい端末で通知を有効にし直すと作り直す）。
 //   書き出すファイルに入れないだけでなく、読み込むファイルに入っていても使わない（D-200 ①）
 // ・ファイルはこの端末の中で作り、外には送らない
@@ -8,7 +8,7 @@ const Move = (() => {
   const KIND = 'kiinichi-move';
   const V = 1;
   const KEEP = ['push.device', DB.sync]; // この端末で登録・設定したものを残し、ファイルの中身は使わない（D-200 ①）
-  const SKIP = new Set([...KEEP, 'db.notify', 'db.pomoNotify', 'phase0.appToken', 'push.server', 'db.lastSeen']); // 予約の控え・招待で登録した端末の鍵（移った先で登録し直す。D-171 ⑦）。前の送信サーバーの合言葉と印も入れない（D-185）。最後に使った時刻は移すと休憩の声掛けを誤るので入れない（D-194）
+  const SKIP = new Set([...KEEP, 'db.notify', 'db.pomoNotify', 'phase0.appToken', 'push.server', 'db.lastSeen', DB.faces]); // 予約の控え・招待で登録した端末の鍵（移った先で登録し直す。D-171 ⑦）。前の送信サーバーの合言葉と印も入れない（D-185）。最後に使った時刻は移すと休憩の声掛けを誤るので入れない（D-194）。前の版の表情ごとの画像は、もう使わない（D-236）
   const $ = (id) => document.getElementById(id);
 
   function status(text, ok = true) {
@@ -42,12 +42,7 @@ const Move = (() => {
       data[key] = localStorage.getItem(key);
     }
     const blob = await Portrait.getBlob();
-    const faces = {}; // 表情ごとの画像（D-219）
-    for (const id of Object.keys(Store.read(DB.faces, null) || {})) {
-      const b = await Portrait.getBlob(Portrait.faceKey(id));
-      if (b) faces[id] = await blobToDataUrl(b);
-    }
-    return { kind: KIND, v: V, app: APP_VERSION, from: location.origin, at: new Date().toISOString(), data, portrait: blob ? await blobToDataUrl(blob) : null, faces };
+    return { kind: KIND, v: V, app: APP_VERSION, from: location.origin, at: new Date().toISOString(), data, portrait: blob ? await blobToDataUrl(blob) : null };
   }
   function fileName(now = new Date()) {
     const p = (n) => String(n).padStart(2, '0');
@@ -94,9 +89,8 @@ const Move = (() => {
   }
   // 途中で保存できなくなったら（容量が足りないなど）、読み込む前のデータに戻す（D-200 ②）
   async function unpack(obj) {
-    // 先に形を確かめる（壊れていたら何も変えない）。この端末の表情の画像は、ファイルにないものは消す（前の版のファイルには faces がない）
-    const pictures = Object.fromEntries(Object.keys(Store.read(DB.faces, null) || {}).map((id) => [Portrait.faceKey(id), null]));
-    for (const [id, url] of Object.entries(obj.faces || {})) pictures[Portrait.faceKey(id)] = dataUrlToBlob(url);
+    // 先に形を確かめる（壊れていたら何も変えない）。前の版で書き出したファイルの表情ごとの画像（faces）は使わず、この端末に残っている分も消す（D-236）
+    const pictures = Object.fromEntries(Portrait.oldFaceKeys().map((key) => [key, null]));
     if (obj.portrait) pictures.portrait = dataUrlToBlob(obj.portrait);
     const before = snapshot();
     const next = {};

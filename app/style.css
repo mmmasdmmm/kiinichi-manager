@@ -397,8 +397,8 @@ body.has-photo:has(#view-home:not([hidden])) .tabbar { background: color-mix(in 
 .spot-sizes { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-3); }
 .spot-parts .cut-btn { margin-top: 0; min-width: 0; padding: 0; }
 .spot-sizes .cut-btn { margin-top: 0; min-width: var(--tap); padding: 0 var(--space-3); }
-/* 触る場所を選んでいる間・表情の画像を見比べている間（D-219）は、ホームの部品を隠して画像だけを見せる（印を置く所が分かるように） */
-body:is(.portrait-spots, .face-checking) #view-home > :not(.portrait-layer):not(.portrait-editor), body:is(.portrait-spots, .face-checking) .tabbar { visibility: hidden; }
+/* 触る場所を選んでいる間は、ホームの部品を隠して画像だけを見せる（印を置く所が分かるように） */
+body.portrait-spots #view-home > :not(.portrait-layer):not(.portrait-editor), body.portrait-spots .tabbar { visibility: hidden; }
 .portrait-spot-hint { position: absolute; top: calc(var(--safe-top) + var(--space-2)); left: var(--space-4); margin: 0; padding: var(--space-2) var(--space-3); background: var(--color-ink); color: var(--color-text); font-size: var(--fs-footnote); }
 .portrait-acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .portrait-acts:has(#portrait-adjust[hidden]) { grid-template-columns: 1fr; }
@@ -406,17 +406,6 @@ body:is(.portrait-spots, .face-checking) #view-home > :not(.portrait-layer):not(
 .file-btn { display: flex; align-items: center; justify-content: center; min-height: var(--size-btn-primary); font-weight: 600; cursor: pointer; }
 .file-btn:has(+ input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .portrait-status:empty { display: none; }
-/* 表情ごとの画像（D-219）：1行に小さな画像（上のほう＝顔のあたり）・名前と場面・右に「選ぶ」か「見る」 */
-#faces-list > li { box-shadow: inset 0 -1px 0 var(--color-gold-faint); }
-.face-row {
-  display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--size-record); margin: 0; padding: var(--space-2) 0;
-  background: transparent; border-radius: 0; color: var(--color-text); font-weight: 400; text-align: left; cursor: pointer;
-}
-.face-row:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.face-thumb { flex: none; width: var(--tap); height: var(--tap); object-fit: cover; object-position: center top; background: var(--color-surface-1); clip-path: polygon(var(--cut-xs) 0, 100% 0, 100% calc(100% - var(--cut-xs)), calc(100% - var(--cut-xs)) 100%, 0 100%, 0 var(--cut-xs)); }
-.face-pick .face-thumb { display: grid; place-items: center; color: var(--color-text-secondary); font-size: var(--fs-title3); }
-.face-act { flex: none; font-size: var(--fs-footnote); color: var(--color-text-secondary); }
-.portrait-editor-panel > h2 { margin: 0; font-size: var(--fs-body); }
 .range { min-height: var(--tap); padding: 0; border: 0; background: none; accent-color: var(--color-accent); }
 
 .ahau-line { /* アハウの合いの手（D-085）：セリフの面のすぐ上、右寄せの小さな吹き出し。差し色のライムは縁と名前だけ */
@@ -719,7 +708,7 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 .pomo-start .timer-go svg { width: var(--size-icon); height: var(--size-icon); }
 .pomo-what b { display: block; font-size: var(--fs-body); font-weight: 700; line-height: var(--lh-tight); }
 .pomo-sum { font-size: var(--fs-footnote); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
-/* 入口の1行（タイマーの「今日のタスクから選ぶ」D-217・設定の「表情ごとの画像」D-219）：一覧の行と同じ細い線だけで、面は作らない */
+/* 入口の1行（タイマーの「今日のタスクから選ぶ」D-217）：一覧の行と同じ細い線だけで、面は作らない */
 .entry-row {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: var(--size-record); margin: var(--space-2) 0 0; padding: 0;
   background: transparent; border-radius: 0; box-shadow: inset 0 -1px 0 var(--color-gold-faint); color: var(--color-text); font-weight: 400; text-align: left;
