@@ -5877,17 +5877,18 @@ class PwaTest(unittest.TestCase):
             "容量": (self.move_file({"db.reports": small, "db.big": "あ" * 6_000_000}), ""),
             "画像": (self.move_file({"db.reports": small}, png), "IDBObjectStore.prototype.put = () => { throw new Error('put'); }"),
         }
+        kept = "JSON.stringify(Object.entries(localStorage).filter(([k]) => k !== 'db.lastSeen').sort())"  # 最後に使った時刻は、表示中に1分ごとに変わる（引っ越しでは扱わない）
         for name, (files, broken) in cases.items():
             with self.subTest(name):
                 page = self.clock_page(10, 0, query="#system", init_script="localStorage.setItem('db.reports', %s); localStorage.setItem('db.prefs', JSON.stringify({ tone: 'friend' }));" % json.dumps(json.dumps(self.MOVE_REPORTS)))
                 if broken:
                     page.evaluate("() => { %s }" % broken)
-                before = page.evaluate("JSON.stringify(Object.entries(localStorage).sort())")
+                before = page.evaluate(kept)
                 page.set_input_files("#move-file", files=files)
                 page.wait_for_selector("#confirm", state="visible")
                 page.click("#confirm-ok")
                 page.wait_for_function("document.getElementById('move-status').textContent.includes('この端末のデータは元のままです')", timeout=10_000)
-                self.assertEqual(page.evaluate("JSON.stringify(Object.entries(localStorage).sort())"), before)
+                self.assertEqual(page.evaluate(kept), before)
 
     def test_portrait_adjust_and_save_keeps_image(self):
         """「位置と大きさ」→「保存」のあとも画像が出る。位置だけ変えたときは保存済みの画像を入れ直さない（2026-11-19 の実機の不具合）"""
