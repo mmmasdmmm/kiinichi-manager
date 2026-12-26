@@ -160,7 +160,7 @@ const Summary = (() => {
       cap += d.cap * FILL;
       need += est(Tasks.load().filter((t) => !t.done && t.due === d.key));
       if (need > cap) {
-        out.push({ day: d.day, kind: 'short', text: `${labelShort(d.day)}までが期限のタスクの見込みが${dur(need)}で、それまでに使える時間（${dur(cap)}）を超えています`, impact: '期限に間に合わないかもしれません。期限を延ばすか、優先度の低いものを後に回すことを考えてください', fix: null,
+        out.push({ day: d.day, kind: 'short', text: `${labelShort(d.day)}までが期限のタスクの見込みが${dur(need)}で、それまでに使える時間（${dur(cap)}）を超えています`, impact: '期限に間に合わないかもしれません。期限を延ばすか、優先度の低いものを後に回してください', fix: null,
           say: { id: 'short', vars: { day: labelShort(d.day), need: dur(need), cap: dur(cap) } } });
         break;
       }
@@ -442,7 +442,7 @@ const Summary = (() => {
       li.dataset.review = reviewKey(s);
       const picked = pickLine('routine_review.suggest');
       const line = el('p', 'line');
-      putLine(line, picked ? kinichOnly(fillLine(picked.text, reviewVars(s))) : `${s.label}、最近${s.hour}時台が多い。ルーティンを${s.value}に変えるか？`);
+      putLine(line, picked ? kinichOnly(fillLine(picked.text, reviewVars(s))) : `${s.label}、最近${s.hour}時台が多い。毎日の時刻を${s.value}に変えるか？`);
       const what = el('p', 'routine-review-what', `${s.typeLabel}・${s.label} ${s.from} → ${s.value}${reviewNote(s)}`);
       const row = el('div', 'routine-review-actions');
       const changeBtn = el('button', 'cut-btn quiet chip routine-review-change', '変える');

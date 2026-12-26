@@ -36,7 +36,7 @@ const Setup = (() => {
   }
   function levelNote() {
     if (!high()) return callLevelText(s.level);
-    return `「ふつう」に加えて、${s.daytime === 'none' ? '' : '始業・終業・'}入浴も時刻になったら声を掛けます。`;
+    return `「ふつう」に加えて、${s.daytime === 'none' ? '' : '始業・終業・'}入浴も時刻になったら声をかけます。`;
   }
   const press = (box, name, value) => { for (const b of document.querySelectorAll(`${box} [data-${name}]`)) b.setAttribute('aria-pressed', String(b.dataset[name] === value)); };
   const clock = (hhmm) => hhmm.replace(/^0/, '');

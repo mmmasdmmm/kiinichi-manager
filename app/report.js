@@ -179,7 +179,7 @@ const Report = (() => {
     const now = new Date();
     const entry = formEntry();
     if (!hasContent(entry)) {
-      $('report-status').textContent = '調子か、どれか1つの項目を入れてください';
+      $('report-status').textContent = '調子を選ぶか、どれか1つの欄に書いてください';
       $('report-status').className = 'status ng';
       return;
     }

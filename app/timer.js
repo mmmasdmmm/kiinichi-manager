@@ -361,7 +361,7 @@ const Timer = (() => {
   const toast = makeToast($('timer-toast')); // 取り消し（5秒）と、保存の失敗の知らせ
 
   // ---------- 新しいタイマー・編集（D-206）。下から出る画面1つ ----------
-  // 新しいとき：「テンプレートとして保存」がオンなら一覧に足し、オフなら足さずにその場で始める。編集のとき：名前・時間を直す／削除する
+  // 新しいとき：「「登録したタイマー」に入れる」がオンなら一覧に足し、オフなら足さずにその場で始める。編集のとき：名前・時間を直す／削除する
   const sheet = $('timer-sheet');
   let editing = null; // 編集しているテンプレートの id（新しく作るときは null）
   let keep = true;
@@ -388,7 +388,7 @@ const Timer = (() => {
     const first = t && firstOf(t);
     const changed = Boolean(first) && first.minutes !== t.minutes;
     $('timer-new-reset').hidden = !changed;
-    if (changed) $('timer-new-reset').textContent = `初めの時間（${first.minutes}分）に戻す`;
+    if (changed) $('timer-new-reset').textContent = `最初の時間（${first.minutes}分）に戻す`;
     $('timer-form-status').textContent = '';
     sheet.showModal();
     sheet.scrollTop = 0;

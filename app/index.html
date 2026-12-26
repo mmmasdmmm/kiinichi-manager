@@ -24,7 +24,7 @@
        ready  … 設定済み：通常の画面 -->
   <section id="onboard-safari" class="card onboard">
     <h2>ホーム画面に追加してから使ってください</h2>
-    <p>このアプリは、ホーム画面に追加したアイコンから開いたときだけ通知や記録が使えます（Safariで開いた画面とはデータが別になるため）。</p>
+    <p>通知と記録は、ホーム画面に追加したアイコンから開いたときだけ使えます。Safariで開いた画面とは、データが別になります。</p>
     <ol>
       <li>「共有」をタップ（見つからないときは、アドレスの横のボタンや「…」の中）</li>
       <li>「ホーム画面に追加」を選び、「ウェブアプリとして開く」をオンにして「追加」をタップ</li>
@@ -87,19 +87,24 @@
     </div>
   </section>
 
-  <!-- データの取り扱い（D-171 ⑪。D-175・D-176 で短く、固有名詞なし、設定画面の言葉づかいに）。初期設定と仕様関連の「詳しく」に写す（app.js） -->
+  <!-- データの取り扱い（D-171 ⑪。D-175・D-176 で短く、固有名詞なし、設定画面の言葉づかいに）。初期設定と通知とデータの「詳しく」に写す（app.js） -->
   <template id="privacy-text">
     <p><b>送信サーバーに保存する情報：</b>端末ID、通知の送信先、通知の種類と送信時刻、週報の作成回数、最終利用日時、招待時のメモ（名前など）。通知の時刻から、おおよその生活時間を推測できます。</p>
     <p><b>端末内に保存する情報：</b>予定、日報、記録、タスク、タイマーの使用回数、週報、通知の文面、立ち絵の画像、設定。機種変更や復元には、設定の「引っ越し」で書き出したファイルを使います。</p>
-    <p><b>週報：</b>作成時に、その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方と、過去3週間の調子・起床と就寝の時刻、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。</p>
+    <p><b>週報：</b>作成するときに、送信サーバーを通して、次の内容を外部のAIサービスへ送信します。</p>
+    <ul class="send-list">
+      <li>その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
+      <li>過去3週間の調子と、起床・就寝の時刻</li>
+      <li>前の週の週報と返事</li>
+    </ul>
     <ul class="note note-list">
-      <li>送信した内容がAIの学習に使われることはありません。AIサービスの規約で決まっています。</li>
+      <li>送信した内容は、AIの学習には使われません。AIサービスの規約で決まっています。</li>
       <li>端末IDなど、誰の記録か分かる情報は付けません。日報や予定に書いた人の名前などは、そのまま送信します。</li>
       <li>送信サーバーには保存しません。AIサービス側には、暗号化した状態で原則30日ほど残ります。不正利用の確認や法律への対応に必要なときは、それより長く残ることがあります。</li>
       <li>設定の「週報の作成」をオフにすると、送信しません。</li>
     </ul>
     <p><b>スプレッドシートへの控え：</b>設定した場合のみ、記録・日報・予定・タスクなどを、指定したスプレッドシートへ送信します。</p>
-    <p><b>登録の解除：</b>「登録を解除する」を押すと、送信サーバー上の情報を削除します。60日間使用がない場合も、自動で削除します。週報の作成回数は、約2か月後に削除します。</p>
+    <p><b>登録の解除：</b>「登録を解除する」を押すと、送信サーバー上の情報を削除します。60日間使わなかったときも、自動で削除します。週報の作成回数は、約2か月後に削除します。</p>
   </template>
 
   <div id="main">
@@ -197,14 +202,14 @@
             <button id="portrait-mode-spots" type="button" class="cut-btn quiet chip" aria-pressed="false">触る場所</button>
           </div>
           <div id="portrait-place-panel">
-            <p class="note">画面を指で動かして位置を合わせます。「全体を見る」で、この板を隠して確かめられます。</p>
+            <p class="note">画面を指でなぞると、立ち絵が動きます。「全体を見る」を押すと、この操作欄が隠れます。</p>
             <label for="portrait-scale">大きさ <span id="portrait-scale-value">100%</span></label>
             <input id="portrait-scale" class="range" type="range" min="50" max="300" step="5" value="100">
-            <label for="portrait-clear">部品の透け具合 <span id="portrait-clear-value">0%</span></label>
+            <label for="portrait-clear">ボタンなどの透け具合 <span id="portrait-clear-value">0%</span></label>
             <input id="portrait-clear" class="range" type="range" min="0" max="90" step="5" value="0">
           </div>
           <div id="portrait-spots-panel" hidden>
-            <p class="note">部位を選んで画像を押すと印を置きます（手・足は2か所まで）。板の下は「全体を見る」で。</p>
+            <p class="note">部位を選んで画像を押すと、印を置けます。手と足は2か所までです。操作欄に隠れた所に置くときは、「全体を見る」を押してください。</p>
             <div id="portrait-spot-parts" class="spot-parts" role="group" aria-label="部位"></div>
             <!-- 印の大きさ：画像の幅に対する % を、選んでいる部位の印にすぐ当てる（3〜40%。D-087） -->
             <label for="portrait-spot-size">印の大きさ <span id="portrait-spot-size-value">8%</span></label>
@@ -249,14 +254,14 @@
         <button id="routine-open" type="button" class="icon-chip routine-open" aria-expanded="false" aria-controls="routine-panel" aria-label="毎日の時刻">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>
         </button>
-        <button id="event-add-open" type="button" class="icon-chip" aria-label="予定を足す">
+        <button id="event-add-open" type="button" class="icon-chip" aria-label="予定を追加">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         </button>
       </div>
       <p id="routine-msg" class="status ok" role="status"></p>
       <section id="routine-panel" class="card routine-panel" aria-labelledby="routine-panel-title" hidden>
         <h2 id="routine-panel-title">毎日の時刻</h2>
-        <p class="note">ホームの記録ボタンを出す時間帯、予定の一覧、声掛けの時刻の基準になります（自動保存）。</p>
+        <p class="note">ホームに記録ボタンが出る時間帯、予定の一覧、声掛けの時刻は、この時刻をもとに決まります。変えると自動で保存します。</p>
         <!-- 日中の過ごし方（D-187）。仕事・学校・なし。変えると画面を読み直す -->
         <span class="form-label" id="routine-daytime-label">日中の過ごし方</span>
         <div id="routine-daytime" class="schedule-modes" role="group" aria-labelledby="routine-daytime-label">
@@ -286,11 +291,11 @@
           <small class="field-label-aside">この間は休日の時刻にします</small>
         </div>
         <ul id="routine-breaks" class="routine-breaks" aria-labelledby="routine-breaks-label"></ul>
-        <button id="routine-break-add" type="button" class="add-slot" aria-expanded="false" aria-controls="routine-break-form"><span>＋ 休みの期間を足す</span></button>
+        <button id="routine-break-add" type="button" class="add-slot" aria-expanded="false" aria-controls="routine-break-form"><span>＋ 休みの期間を追加</span></button>
         <div id="routine-break-form" class="routine-break-form" hidden>
           <div class="routine-break-dates">
             <div>
-              <span class="form-label" id="routine-break-start-label">始めの日</span>
+              <span class="form-label" id="routine-break-start-label">始まりの日</span>
               <label class="date-field">
                 <span class="date-field-text" id="routine-break-start-text" aria-hidden="true">-</span>
                 <input id="routine-break-start" type="date" aria-labelledby="routine-break-start-label">
@@ -306,7 +311,7 @@
           </div>
           <div class="form-actions">
             <button id="routine-break-cancel" type="button" class="cut-btn quiet">やめる</button>
-            <button id="routine-break-save" type="button" class="cut-btn">足す</button>
+            <button id="routine-break-save" type="button" class="cut-btn">追加</button>
           </div>
         </div>
         <p id="routine-status" class="status" role="status"></p>
@@ -380,8 +385,8 @@
               <label class="cut-btn quiet chip seg-date"><span class="seg-date-text">日付…</span><input id="task-plan-date" type="date" aria-label="やる日を日付で選ぶ"></label>
               <button type="button" class="cut-btn quiet chip" data-plan="none" aria-pressed="true">決めない</button>
             </div>
-            <p class="form-hint plan-by-repeat" hidden>曜日で決まります</p>
-            <span class="form-label" id="task-due-label"><b>期限</b> <small class="form-hint">しめきり。過ぎると「期限切れ」</small></span>
+            <p class="form-hint plan-by-repeat" hidden>くり返しで選んだ曜日になります</p>
+            <span class="form-label" id="task-due-label"><b>期限</b> <small class="form-hint">しめきり。過ぎると「期限切れ」になります</small></span>
             <div class="seg due-chips" role="group" aria-labelledby="task-due-label">
               <button type="button" class="cut-btn quiet chip" data-due="today" aria-pressed="false">今日</button>
               <button type="button" class="cut-btn quiet chip" data-due="tomorrow" aria-pressed="false">明日</button>
@@ -469,7 +474,7 @@
             <h2 id="timer-list-title">登録したタイマー</h2>
             <button id="timer-new-open" type="button" class="add-slot timer-new"><span class="add-slot-plus" aria-hidden="true">＋</span>新しいタイマー</button>
           </div>
-          <p id="timer-empty" class="note" hidden>登録したタイマーはありません。「新しいタイマー」から足せます。</p>
+          <p id="timer-empty" class="note" hidden>登録したタイマーはありません。「新しいタイマー」から追加できます。</p>
           <ul id="timer-list" class="task-list" aria-labelledby="timer-list-title"></ul>
         </section>
       </div>
@@ -539,7 +544,7 @@
         <!-- その週の週報で必ず読む欄（D-240）。週報を使わない端末には出さない（report.js） -->
         <div id="report-know-field" class="report-field">
           <label for="report-know">知っておいてほしいこと</label>
-          <textarea id="report-know" rows="2" maxlength="1000" placeholder="この週の週報に活かします"></textarea>
+          <textarea id="report-know" rows="2" maxlength="1000" placeholder="この週の週報を書くときに読みます"></textarea>
         </div>
         <label for="report-memo">明日へのメモ</label>
         <input id="report-memo" type="text" maxlength="200" autocomplete="off" enterkeyhint="done">
@@ -570,7 +575,7 @@
     <section id="view-settings" class="view">
       <header class="sub-header"><a href="#home" class="back">‹ ホーム</a><h1><span class="label-en" aria-hidden="true">SETTINGS</span>設定</h1></header>
       <p id="sync-alert" class="status ng sync-alert" role="status" hidden></p>
-      <p id="push-alert" class="status ng sync-alert" role="status" hidden>通知の登録が消えています。仕様関連の「通知の設定」で、招待コードを入力して登録し直してください。</p>
+      <p id="push-alert" class="status ng sync-alert" role="status" hidden>通知の登録が消えています。「通知とデータ」の「通知の設定」で、招待コードを入力して登録し直してください。</p>
       <!-- キィニチの話し方（距離感。D-082）。3つから1つ。この端末に覚える -->
       <section class="card">
         <h2 id="tone-title">キィニチの話し方</h2>
@@ -585,10 +590,10 @@
       <section class="card">
         <h2>声掛けの通知</h2>
         <div class="pref-row">
-          <span id="pref-voice-label">通知で声を掛ける</span>
+          <span id="pref-voice-label">通知で声をかける</span>
           <button id="pref-voice" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="pref-voice-label">オン</button>
         </div>
-        <p class="note">アプリを閉じていても声を掛けます。記録するか「今日はなし」にすると、取り消します。</p>
+        <p class="note">アプリを閉じていても声をかけます。先に記録するか「今日はなし」にすると、その声掛けは取り消します。</p>
         <!-- 声掛けの量（D-213）：3つから選ぶ。項目ごとの細かい選び方は、開いたときだけ出す -->
         <div id="call-options">
           <h3 class="call-head" id="call-head">声掛けの量</h3>
@@ -603,9 +608,9 @@
           <p id="call-status" class="status ng" role="status"></p>
         </div>
         <details class="more"><summary>詳しく</summary><ul class="note note-list">
-          <li>どの量でも、時刻のある予定の10分前には通知します。「ひかえめ」のほかは、就寝の1時間前にも、夕食・入浴・歯磨きが残っていれば通知します。</li>
-          <li>毎日の時刻ごとの通知を押して開くと、開いた時刻で記録します（取り消せます）。</li>
-          <li>休憩の声掛けは通知せず、仕事・学校の時間にしばらくぶりに開いたとき、ホームに出します。</li>
+          <li>時刻のある予定は、どの量でも10分前に通知します。「ひかえめ」以外では、就寝の1時間前にも通知します。夕食・入浴・歯磨きのどれかが未記録のときだけです。</li>
+          <li>起床や食事などの通知を押すと、アプリが開き、その時刻で記録します（取り消せます）。</li>
+          <li>休憩の声掛けは通知しません。仕事・学校の時間にしばらくぶりに開いたとき、ホームに出します。</li>
           <li>タイマーとポモドーロの通知は、この設定をオフにしても届きます。</li>
           <li>通知の種類と送信時刻は送信サーバーに、文面は端末内に保存します。</li>
         </ul></details>
@@ -637,9 +642,9 @@
         </div>
         <p class="note">オンにすると、予定と1時間以上ずれた記録は、記録した時刻で表示します。</p>
         <details class="more"><summary>詳しく</summary><ul class="note note-list">
-          <li>オンのときは、まだ記録していない食事・入浴も、ずれたものと重なれば後ろにずらして表示します。</li>
-          <li>変わるのは表示だけです。毎日の時刻と声掛けの時刻、記録の内容は、どちらでも変わりません。</li>
-          <li>週次サマリーに出る「毎日の時刻の見直し」の提案は、オフのときも出ます。</li>
+          <li>オンのとき、ずれた記録と、まだ記録していない食事・入浴が重なると、食事・入浴を後ろにずらして表示します。</li>
+          <li>変わるのは表示だけです。毎日の時刻と声掛けの時刻、記録の内容は変わりません。</li>
+          <li>週次サマリーの「毎日の時刻の見直し」は、オフのときも出ます。</li>
           <li>設定は端末内に保存します。</li>
         </ul></details>
       </section>
@@ -657,9 +662,14 @@
         <p class="note">日報をもとに、キィニチが1週間を振り返ります。週に1回作成し、週次サマリーに出します。</p>
         <details class="more"><summary>詳しく</summary><ul class="note note-list">
           <li>日曜の日報を保存したときに作成します。保存しなかった週は、月曜以降に開いたときに作成します。</li>
-          <li>作成時に、その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方と、過去3週間の調子・起床と就寝の時刻、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。</li>
+          <li>作成するときに、送信サーバーを通して、次の内容を外部のAIサービスへ送信します。
+            <ul class="send-list">
+              <li>その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
+              <li>過去3週間の調子と、起床・就寝の時刻</li>
+              <li>前の週の週報と返事</li>
+            </ul></li>
           <li>タイマーの使用回数は、最後まで進んだ回数と曜日だけです。自分で付けた名前は送信しません。</li>
-          <li>送信した内容がAIの学習に使われることはありません。AIサービスの規約で決まっています。</li>
+          <li>送信した内容は、AIの学習には使われません。AIサービスの規約で決まっています。</li>
           <li>端末IDなど、誰の記録か分かる情報は付けません。日報や予定に書いた人の名前などは、そのまま送信します。</li>
           <li>送信サーバーには保存しません。AIサービス側には、暗号化した状態で原則30日ほど残ります。不正利用の確認や法律への対応に必要なときは、それより長く残ることがあります。</li>
           <li>作成した週報は、端末内に保存します。</li>
@@ -688,8 +698,8 @@
         <p id="portrait-status" class="status ng portrait-status" role="status"></p>
         <details class="more"><summary>詳しく</summary><p class="note">選んだ画像をホームの背景に出します。位置・大きさ・透け具合は、ホームの画面で合わせられます。画像は端末内に保存し、送信サーバーやスプレッドシートへは送信しません。</p></details>
       </section>
-      <!-- 仕様関連はふだん開かないので、日常の設定の下にまとめて別の画面へ（2026-11-17 利用者の修正依頼。D-051） -->
-      <a href="#system" class="cut-btn quiet sub-link" data-view="system">仕様関連<span aria-hidden="true">›</span></a>
+      <!-- 通知とデータはふだん開かないので、日常の設定の下にまとめて別の画面へ（2026-11-17 利用者の修正依頼。D-051） -->
+      <a href="#system" class="cut-btn quiet sub-link" data-view="system">通知とデータ<span aria-hidden="true">›</span></a>
     </section>
 
     <!-- 週次サマリー（D-102。docs/weekly_summary_design.md 段階2）：今週の振り返り・来週の予定・気になる点。「‹ ホーム」で戻る -->
@@ -734,7 +744,7 @@
             <p id="weekly-reply-ack" class="line weekly-reply-ack" hidden></p>
             <button id="weekly-reply-open" type="button" class="cut-btn quiet chip" hidden>返事をする</button>
             <form id="weekly-reply-form" class="task-form" hidden>
-              <label for="weekly-reply-input">キィニチへの返事（次の週報に活かします）</label>
+              <label for="weekly-reply-input">キィニチへの返事（次の週報を書くときに読みます）</label>
               <textarea id="weekly-reply-input" rows="3" maxlength="300"></textarea>
               <div class="form-actions">
                 <button id="weekly-reply-cancel" type="button" class="cut-btn quiet">やめる</button>
@@ -749,9 +759,14 @@
         <!-- 週報を使う前の同意（D-171 ⑤）。招待で登録した端末で、週報の権限があり、まだ同意していないときだけ。送るものを増やしたら、もう一度確認する（D-240） -->
         <div id="weekly-consent" class="weekly-consent" hidden>
           <p id="weekly-consent-more" class="note" hidden>送信する内容が増えたので、もう一度確認をお願いします。増えたのは、予定の名前、食事と入浴の時刻、過去3週間の調子と起床・就寝の時刻です。</p>
-          <p class="note">週報の作成時に、その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方と、過去3週間の調子・起床と就寝の時刻、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。</p>
+          <p class="note">週報を作成するときに、送信サーバーを通して、次の内容を外部のAIサービスへ送信します。</p>
+          <ul class="note send-list">
+            <li>その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
+            <li>過去3週間の調子と、起床・就寝の時刻</li>
+            <li>前の週の週報と返事</li>
+          </ul>
           <ul class="note note-list">
-            <li>送信した内容がAIの学習に使われることはありません。AIサービスの規約で決まっています。</li>
+            <li>送信した内容は、AIの学習には使われません。AIサービスの規約で決まっています。</li>
             <li>端末IDなど、誰の記録か分かる情報は付けません。日報や予定に書いた人の名前などは、そのまま送信します。</li>
             <li>送信サーバーには保存しません。AIサービス側には、暗号化した状態で原則30日ほど残ります。不正利用の確認や法律への対応に必要なときは、それより長く残ることがあります。</li>
             <li>設定の「週報の作成」をオフにすると、送信しません。</li>
@@ -782,15 +797,15 @@
         </section>
         <button id="summary-apply" type="button" class="cut-btn primary summary-apply" hidden disabled>案を選ぶと反映できます</button>
         <div id="summary-toast" class="toast" role="status" hidden></div>
-        <details class="more"><summary>詳しく</summary><p class="note">来週の予定・毎日の時刻・タスクの見込み時間から、重なりや無理のありそうな日を探します。予定を自動で変えることはありません。端末内で調べ、送信はしません。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">来週の予定・毎日の時刻・タスクの見込み時間から、予定の重なりや、無理のありそうな日を探します。見つけても、自動で予定を変えることはありません。端末内で調べ、送信はしません。</p></details>
       </section>
       <!-- 見直しの提案を変えたときの知らせ（取り消せる）。カードの外に置く（カードの中だと次のカードの下に隠れる） -->
       <div id="routine-review-toast" class="toast" role="status" hidden></div>
     </section>
 
-    <!-- 仕様関連：起動状態（確認用）・通知の再設定・スプレッドシートへの控え。「‹ 設定」で戻る -->
+    <!-- 通知とデータ：起動状態（確認用）・通知の再設定・スプレッドシートへの控え。「‹ 設定」で戻る -->
     <section id="view-system" class="view">
-      <header class="sub-header"><a href="#settings" class="back">‹ 設定</a><h1><span class="label-en" aria-hidden="true">SYSTEM</span>仕様関連</h1></header>
+      <header class="sub-header"><a href="#settings" class="back">‹ 設定</a><h1><span class="label-en" aria-hidden="true">SYSTEM</span>通知とデータ</h1></header>
       <section class="card">
         <h2>起動状態（確認用）</h2>
         <dl>
@@ -851,7 +866,7 @@
       </section>
       <section class="card">
         <h2>スプレッドシートへの控え</h2>
-        <p class="status ng sync-caution">アプリを削除すると、「引っ越し」で書き出したファイルがない限り、記録は復元できません。</p>
+        <p class="status ng sync-caution">アプリを削除すると、記録も消えます。元に戻すには、「引っ越し」で書き出したファイルが必要です。</p>
         <p class="note">記録・日報・予定・タスクなどを変更すると、指定したスプレッドシートへ控えを送信します。スプレッドシートで編集した内容は、アプリに反映しません。送信先の URL と合言葉は、端末内に保存します。</p>
         <label for="sync-url" class="note">送信先の URL（https://script.google.com/…）</label>
         <input id="sync-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" class="field">
@@ -905,7 +920,7 @@
   <dialog id="event-sheet" class="sheet event-sheet" aria-labelledby="event-form-title">
     <form id="event-form" class="task-form">
       <div class="sheet-head">
-        <h2 id="event-form-title">予定を足す</h2>
+        <h2 id="event-form-title">予定を追加</h2>
       </div>
       <label for="event-title" class="field-label">予定の名前</label>
       <input id="event-title" type="text" maxlength="200" autocomplete="off" enterkeyhint="done">
@@ -959,7 +974,7 @@
       <!-- メモ（D-165。任意。通知には入れない） -->
       <label for="event-memo" class="field-label field-label-row"><span>メモ</span><small class="field-label-aside">任意</small></label>
       <textarea id="event-memo" rows="2" maxlength="500"></textarea>
-      <button id="event-delete" type="button" class="cut-btn quiet danger event-delete" hidden>この予定を消す</button>
+      <button id="event-delete" type="button" class="cut-btn quiet danger event-delete" hidden>この予定を削除</button>
       <div class="form-actions event-actions">
         <p id="event-form-status" class="status ng" role="status"></p>
         <button id="event-cancel" type="button" class="cut-btn quiet">やめる</button>
@@ -968,7 +983,7 @@
     </form>
   </dialog>
 
-  <!-- 新しいタイマー・タイマーの編集（D-206）。下から出る画面（予定を足す画面と同じ部品）。「テンプレートとして保存」がオフのときは、主ボタンが「開始」になる。金の塗りは主ボタン1つ -->
+  <!-- 新しいタイマー・タイマーの編集（D-206）。下から出る画面（予定を足す画面と同じ部品）。「「登録したタイマー」に入れる」がオフのときは、主ボタンが「開始」になる。金の塗りは主ボタン1つ -->
   <dialog id="timer-sheet" class="sheet event-sheet" aria-labelledby="timer-form-title">
     <form id="timer-form" class="task-form">
       <div class="sheet-head"><h2 id="timer-form-title" tabindex="-1">新しいタイマー</h2></div>
@@ -976,10 +991,10 @@
       <input id="timer-new-name" type="text" maxlength="30" autocomplete="off" enterkeyhint="next">
       <label for="timer-new-min" class="field-label">時間（分）</label>
       <input id="timer-new-min" type="number" inputmode="numeric" min="1" max="600" step="1" autocomplete="off" enterkeyhint="done">
-      <button id="timer-new-reset" type="button" class="cut-btn quiet chip timer-reset" hidden>初めの時間に戻す</button>
+      <button id="timer-new-reset" type="button" class="cut-btn quiet chip timer-reset" hidden>最初の時間に戻す</button>
       <div id="timer-keep-row" class="timer-keep">
         <div class="pref-row">
-          <span id="timer-keep-label">テンプレートとして保存</span>
+          <span id="timer-keep-label">「登録したタイマー」に入れる</span>
           <button id="timer-keep" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="timer-keep-label" aria-describedby="timer-keep-hint">オン</button>
         </div>
         <p id="timer-keep-hint" class="form-hint"></p>
@@ -1055,7 +1070,7 @@
   <dialog id="event-scope" class="sheet scope-sheet" aria-labelledby="event-scope-title">
     <form method="dialog">
       <div class="sheet-head">
-        <h2 id="event-scope-title">くり返しの予定を直す</h2>
+        <h2 id="event-scope-title">くり返しの予定を編集</h2>
       </div>
       <p id="event-scope-text" class="scope-name"></p>
       <p id="event-scope-note" class="form-hint" hidden></p>
@@ -1108,8 +1123,8 @@
           <label class="cut-btn quiet chip seg-date"><span class="seg-date-text">日付…</span><input id="edit-plan-date" type="date" aria-label="やる日を日付で選ぶ"></label>
           <button type="button" class="cut-btn quiet chip" data-plan="none" aria-pressed="true">決めない</button>
         </div>
-        <p class="form-hint plan-by-repeat" hidden>曜日で決まります</p>
-        <span class="form-label" id="edit-due-label"><b>期限</b> <small class="form-hint">しめきり。過ぎると「期限切れ」</small></span>
+        <p class="form-hint plan-by-repeat" hidden>くり返しで選んだ曜日になります</p>
+        <span class="form-label" id="edit-due-label"><b>期限</b> <small class="form-hint">しめきり。過ぎると「期限切れ」になります</small></span>
         <div class="seg due-chips" role="group" aria-labelledby="edit-due-label">
           <button type="button" class="cut-btn quiet chip" data-due="today" aria-pressed="false">今日</button>
           <button type="button" class="cut-btn quiet chip" data-due="tomorrow" aria-pressed="false">明日</button>
@@ -1175,7 +1190,7 @@
       <button id="ring-color-close" type="button" class="cut-btn quiet chip">閉じる</button>
     </div>
     <div id="ring-color-pick" class="swatches" role="group" aria-labelledby="ring-color-heading"></div>
-    <button id="ring-color-reset" type="button" class="cut-btn quiet">はじめの色に戻す</button>
+    <button id="ring-color-reset" type="button" class="cut-btn quiet">最初の色に戻す</button>
   </dialog>
 
   <!-- 輪の空いている所に入れる（D-112）：予定／タスク／自由時間／そのほか -->
@@ -1197,7 +1212,7 @@
         <button type="button" class="cut-btn quiet chip" data-kind="free" aria-pressed="false">自由時間</button>
         <button type="button" class="cut-btn quiet chip" data-kind="other" aria-pressed="false">そのほか</button>
       </div>
-      <p id="slot-event-note" class="note" hidden>予定として入れます（次の画面で名前・くり返し・メモを入れます）。</p>
+      <p id="slot-event-note" class="note" hidden>次の画面で、詳細を入力します。</p>
       <div id="slot-task" hidden>
         <!-- 1行に1つ（名前は左、日付は右。D-223）。新しく作る欄は「＋ 新しいタスク」を押してから -->
         <span class="form-label" id="slot-task-label">やるタスク</span>
@@ -1215,7 +1230,7 @@
         <button id="slot-cancel" type="button" class="cut-btn quiet">やめる</button>
         <button id="slot-save" type="submit" class="cut-btn primary">入れる</button>
       </div>
-      <button id="slot-delete" type="button" class="cut-btn quiet danger" hidden>消す</button>
+      <button id="slot-delete" type="button" class="cut-btn quiet danger" hidden>削除</button>
       <p id="slot-status" class="status ng" role="status"></p>
     </form>
   </dialog>
@@ -1267,7 +1282,7 @@
         <button id="records-sheet-close" type="button" class="cut-btn quiet chip">閉じる</button>
       </span>
     </div>
-    <p id="records-sheet-note" class="note sheet-note" hidden>時刻を選んで「入れる」を押してください（手で入れられるのは、各項目1日1回）。</p>
+    <p id="records-sheet-note" class="note sheet-note" hidden>時刻を選んで「入れる」を押してください。手動で入れられるのは、どの項目も1日1回です。</p>
     <ul id="records-list" class="sheet-list"></ul>
     <p id="records-sheet-status" class="status ng" role="status"></p>
   </dialog>

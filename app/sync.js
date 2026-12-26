@@ -90,11 +90,11 @@ const Sync = (() => {
     }
     $('sync-status').textContent = text;
     $('sync-status').className = cls;
-    // 失敗は設定のいちばん上にも出す（CR-F11。仕様関連を開かないと気づけないため）
+    // 失敗は設定のいちばん上にも出す（CR-F11。通知とデータを開かないと気づけないため）
     const alert = $('sync-alert');
     if (alert) {
       alert.hidden = !(c.url && c.token && c.error);
-      alert.textContent = alert.hidden ? '' : `スプレッドシートへの控えを送信できていません（${c.error}）。「仕様関連」で確認できます`;
+      alert.textContent = alert.hidden ? '' : `スプレッドシートへの控えを送信できていません（${c.error}）。「通知とデータ」で確認できます`;
     }
   }
 
@@ -144,8 +144,8 @@ const Sync = (() => {
     $('sync-token').addEventListener('change', () => { setConf({ token: $('sync-token').value.trim(), dirty: true, error: '' }); show(); });
     $('sync-now').addEventListener('click', async () => {
       const c = conf();
-      if (!c.url || !c.token) { $('sync-status').textContent = '送信先の URL と合言葉を入れてください'; $('sync-status').className = 'status ng'; return; }
-      if (!/^https:\/\//.test(c.url)) { $('sync-status').textContent = 'URL は https:// で始まるものを入れてください'; $('sync-status').className = 'status ng'; return; }
+      if (!c.url || !c.token) { $('sync-status').textContent = '送信先の URL と合言葉を入力してください'; $('sync-status').className = 'status ng'; return; }
+      if (!/^https:\/\//.test(c.url)) { $('sync-status').textContent = 'URL は https:// で始まるものを入力してください'; $('sync-status').className = 'status ng'; return; }
       $('sync-status').textContent = '送信しています…';
       $('sync-status').className = 'status';
       Sound.play((await send(true)) ? 'decide' : 'open'); // 送れた＝決定、だめ＝開ける（D-145）

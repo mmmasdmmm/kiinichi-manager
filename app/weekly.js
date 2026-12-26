@@ -300,7 +300,7 @@ const Weekly = (() => {
   $('weekly-reply-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('weekly-reply-input').value.trim().slice(0, REPLY_MAX);
-    if (!text) { $('weekly-reply-status').textContent = '返事を入れてください'; return; }
+    if (!text) { $('weekly-reply-status').textContent = '返事を書いてください'; return; }
     const all = load();
     const w = all[replyWeek];
     if (!w) return;

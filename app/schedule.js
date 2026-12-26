@@ -94,7 +94,7 @@ const Schedule = (() => {
     li.tabIndex = 0;
     li.setAttribute('role', 'button');
     const when = ev.allDay ? '終日' : `${hm(ev.at)}〜${ev.ref.endHm}`;
-    li.setAttribute('aria-label', `${ev.title} ${when}${ev.ref.repeat.length ? `（${Calendar.repeatText(ev.ref.repeat)}）` : ''}。直す`);
+    li.setAttribute('aria-label', `${ev.title} ${when}${ev.ref.repeat.length ? `（${Calendar.repeatText(ev.ref.repeat)}）` : ''}。編集`);
     const go = document.createElement('span');
     go.className = 'row-go';
     go.setAttribute('aria-hidden', 'true');
@@ -219,7 +219,7 @@ const Schedule = (() => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'routine-summary-btn block-btn';
-      btn.setAttribute('aria-label', `${t.title} ${bl.start}〜${bl.end}。時間を直す`);
+      btn.setAttribute('aria-label', `${t.title} ${bl.start}〜${bl.end}。時間を編集`);
       btn.append(time, title);
       btn.addEventListener('click', () => Slot.open(date, bl));
       li.append(btn);
@@ -1042,7 +1042,7 @@ const Schedule = (() => {
       editing = block;
       taskId = block && block.taskId ? block.taskId : null;
       color = block && block.color ? block.color : 'c6';
-      $('slot-heading').textContent = block ? `${labelShort(day)}の${BLOCK_KINDS[block.kind]}を直す` : `${labelShort(day)} この時間に入れる`;
+      $('slot-heading').textContent = block ? `${labelShort(day)}の${BLOCK_KINDS[block.kind]}を編集` : `${labelShort(day)} この時間に入れる`;
       $('slot-start').value = block ? block.start : hhmm(startMin);
       $('slot-end').value = block ? block.end : hhmm(endMin);
       more = false;
@@ -1069,12 +1069,12 @@ const Schedule = (() => {
     $('slot-delete').addEventListener('click', () => {
       if (!editing || !Blocks.remove(editing.id)) { $('slot-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
       Sound.play('open'); // 削除（R8）
-      done(`「${editing.title}」を消しました`);
+      done(`「${editing.title}」を削除しました`);
     });
     $('slot-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const start = $('slot-start').value, end = $('slot-end').value;
-      if (!ROUTINE_TIME.test(start) || !ROUTINE_TIME.test(end) || end <= start) { $('slot-status').textContent = '終わりは始まりより後にしてください（その日の中）'; return; }
+      if (!ROUTINE_TIME.test(start) || !ROUTINE_TIME.test(end) || end <= start) { $('slot-status').textContent = '終わりは、同じ日のうちで、始まりより後の時刻にしてください'; return; }
       if (!kind) { $('slot-status').textContent = '種類を選んでください'; return; }
       const toMin = (v) => { const [h, m] = v.split(':').map(Number); return h * 60 + m; };
       const minutes = toMin(end) - toMin(start);
@@ -1094,7 +1094,7 @@ const Schedule = (() => {
         title = (Tasks.load().find((t) => t.id === tid) || {}).title || name;
       } else if (kind === 'other') {
         title = $('slot-name').value.trim();
-        if (!title) { $('slot-status').textContent = '名前を入れてください'; return; }
+        if (!title) { $('slot-status').textContent = '名前を入力してください'; return; }
       }
       const saved = Blocks.put({ ...(editing ? { id: editing.id } : {}), date, start, end, kind, title, taskId: tid, color: kind === 'other' ? color : null });
       if (!saved) { $('slot-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
@@ -1202,7 +1202,7 @@ const Schedule = (() => {
     Sound.play('open'); // 下から出る画面を開ける（D-145）
     editing = ref;
     const now = new Date();
-    $('event-form-title').textContent = ref ? '予定を直す' : '予定を足す';
+    $('event-form-title').textContent = ref ? '予定を編集' : '予定を追加';
     $('event-delete').hidden = !ref;
     $('event-form-status').textContent = '';
     $('event-status').textContent = '';
@@ -1270,9 +1270,9 @@ const Schedule = (() => {
       const { d, every, name } = scopeTexts(target, s);
       const nextEvery = Calendar.repeatText(data.repeat);
       scope = await scopeDialog(changed
-        ? { title: 'くり返しの予定を直す', name, note: '曜日を変えるときは、この回から先をまとめて変えます',
+        ? { title: 'くり返しの予定を編集', name, note: '曜日を変えるときは、この回から先をまとめて変えます',
           after: nextEvery ? `${d} から先を、${nextEvery}にします` : `${d} から先のくり返しをやめて、この回だけにします` }
-        : { title: 'くり返しの予定を直す', name, one: `${d} の${target.title}だけを直します`, after: `${d} から先の、${every}の${target.title}を直します` });
+        : { title: 'くり返しの予定を編集', name, one: `${d} の${target.title}だけを編集します`, after: `${d} から先の、${every}の${target.title}を編集します` });
       if (!scope) return;
     }
     let out;
@@ -1287,7 +1287,7 @@ const Schedule = (() => {
     const every = out.series ? Calendar.repeatText(out.series.days) : '';
     const rep = s && scope === 'one' ? '（この回だけ）' : s ? (every ? `（この回から ${every}）` : '（くり返しを終えました）') : every ? `（${every}）` : '';
     closeForm();
-    $('event-status').textContent = target ? `「${name}」を直しました${rep}` : `「${name}」を足しました${rep}`;
+    $('event-status').textContent = target ? `「${name}」を編集しました${rep}` : `「${name}」を追加しました${rep}`;
     render(new Date(), true);
   });
   // 消す：確かめてから。消したあと5秒は取り消せる（D-165 ⑥）
@@ -1298,10 +1298,10 @@ const Schedule = (() => {
     const s = Calendar.seriesOf(target);
     if (s) {
       const { d, every, name } = scopeTexts(target, s);
-      scope = await scopeDialog({ title: 'くり返しの予定を消す', name, danger: true,
-        one: `${d} の${target.title}だけを消します`, after: `${d} から先の、${every}の${target.title}を消します` });
+      scope = await scopeDialog({ title: 'くり返しの予定を削除', name, danger: true,
+        one: `${d} の${target.title}だけを削除します`, after: `${d} から先の、${every}の${target.title}を削除します` });
       if (!scope) return;
-    } else if (!(await confirmDialog(`「${target.title}」を消しますか？`))) return;
+    } else if (!(await confirmDialog(`「${target.title}」を削除しますか？`))) return;
     const snap = Calendar.snapshot();
     try {
       Calendar.remove(target.id, scope);
@@ -1312,7 +1312,7 @@ const Schedule = (() => {
     Sound.play('open'); // 消した（R8）
     closeForm();
     render(new Date(), true);
-    toast.show(scope === 'after' ? `「${target.title}」をこの回から消しました` : `「${target.title}」を消しました`, () => { Calendar.restore(snap); render(new Date(), true); });
+    toast.show(scope === 'after' ? `「${target.title}」をこの回から削除しました` : `「${target.title}」を削除しました`, () => { Calendar.restore(snap); render(new Date(), true); });
   });
 
   $('schedule-mode-month').addEventListener('click', () => setMode('month'));

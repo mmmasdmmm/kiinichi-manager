@@ -341,7 +341,7 @@ class PwaTest(unittest.TestCase):
             elif req.url.endswith("/api/register"):
                 p = json.loads(req.post_data)
                 if p["invite"] != "ABCD-EFGH-JKLM":
-                    route.fulfill(status=403, content_type="application/json", headers=cors, body='{"error":"招待コードが違うか、期限が切れたか、もう使われています","code":"bad_invite"}')
+                    route.fulfill(status=403, content_type="application/json", headers=cors, body='{"error":"この招待コードは使えません。入力の間違いか、期限切れか、使用済みです","code":"bad_invite"}')
                 else:
                     route.fulfill(status=200, content_type="application/json", headers=cors, body=json.dumps({"ok": True, "id": p["id"], "role": "member", "weekly": False}))
             else:
@@ -383,7 +383,7 @@ class PwaTest(unittest.TestCase):
         # 違う招待コード → 送信サーバーの理由を出し、登録しない
         page.fill("#setup-invite", "WRONG")
         page.click("#setup-start")
-        page.wait_for_function("document.getElementById('setup-status').textContent.includes('招待コードが違う')", timeout=5_000)
+        page.wait_for_function("document.getElementById('setup-status').textContent.includes('この招待コードは使えません')", timeout=5_000)
         self.assertEqual(page.get_attribute("#onboard-setup", "data-page"), "code")
         self.assertIsNone(page.evaluate("localStorage.getItem('push.device')"))
         # 正しい招待コード → この画面で登録まで済ませる。戻っても、もう一度は使わない
@@ -412,7 +412,7 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(sub.url.startswith("https://kiinichi-push-v2.numwm.workers.dev/"))
         self.assertEqual(sub.headers["authorization"], f"Bearer {p['id']}.{p['secret']}")
         self.assertFalse(any("kiinichi-push.numwm" in c.url for c in calls), "前の送信サーバーは呼ばない")
-        # 仕様関連の通知の設定：この端末・解除と作り直しのボタン。管理者向けは出ない
+        # 通知とデータの通知の設定：この端末・解除と作り直しのボタン。管理者向けは出ない
         page.goto(self.base + "index.html?mode=standalone#system")
         self.assertEqual(page.get_attribute("body", "data-state"), "ready")
         self.assertIn(p["id"][:6], page.text_content("#push-device"))
@@ -489,9 +489,9 @@ class PwaTest(unittest.TestCase):
         page.wait_for_function("document.getElementById('onboard-setup').dataset.page === 'level'", timeout=5_000)
         said("setup.level")
         self.assertEqual(page.text_content("#setup-level [aria-pressed=true]"), "ふつう")
-        want = {"low": ("起床・就寝", "起床と就寝の時刻になったら声を掛けます。", ["tone", "code", "level", "sleep", "day"]),
-                "normal": ("起床・朝食・昼食・夕食・就寝", "起床と就寝は時刻になったら、食事は30分過ぎても記録がなければ声を掛けます。", ["tone", "code", "level", "sleep", "day", "meal"]),
-                "high": ("起床・朝食・始業・昼食・終業・夕食・入浴・就寝", "「ふつう」に加えて、始業・終業・入浴も時刻になったら声を掛けます。", ["tone", "code", "level", "sleep", "day", "meal"])}
+        want = {"low": ("起床・就寝", "起床と就寝の時刻になったら声をかけます。", ["tone", "code", "level", "sleep", "day"]),
+                "normal": ("起床・朝食・昼食・夕食・就寝", "起床と就寝は、時刻になったら声をかけます。食事は、30分過ぎても記録がなければ声をかけます。", ["tone", "code", "level", "sleep", "day", "meal"]),
+                "high": ("起床・朝食・始業・昼食・終業・夕食・入浴・就寝", "「ふつう」に加えて、始業・終業・入浴も時刻になったら声をかけます。", ["tone", "code", "level", "sleep", "day", "meal"])}
         for level, (on, note, flow) in want.items():
             page.click(f"#setup-level [data-level={level}]")
             self.assertEqual((lamps(), page.text_content("#setup-level-note"), page.evaluate("Setup.flow()")), (on, note, flow))
@@ -503,7 +503,7 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_visible("[data-time=bath]"))
         for _ in range(3):
             page.click("#setup-back")
-        self.assertEqual((lamps(), page.text_content("#setup-level-note")), ("起床・朝食・昼食・夕食・入浴・就寝", "「ふつう」に加えて、入浴も時刻になったら声を掛けます。"))
+        self.assertEqual((lamps(), page.text_content("#setup-level-note")), ("起床・朝食・昼食・夕食・入浴・就寝", "「ふつう」に加えて、入浴も時刻になったら声をかけます。"))
         page.click("#setup-level [data-level=normal]")
         self.setup_next(page, "sleep")
         self.setup_next(page, "day"); said("setup.day")
@@ -2234,11 +2234,11 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#task-repeat-label"), "くり返し")  # 曜日はフォームにそのまま（D-125）
         for d in ("1", "3", "5"):  # 月・水・金
             page.click(f"#task-form .repeat-chips [data-day='{d}']")
-        # やる日は曜日で決まる。帯は消さずに押せなくし、「曜日で決まります」と出す（D-132）
+        # やる日は曜日で決まる。帯は消さずに押せなくし、「くり返しで選んだ曜日になります」と出す（D-132）
         self.assertTrue(page.is_visible("#task-form .plan-chips"))
         self.assertIn("is-off", page.get_attribute("#task-form .plan-chips", "class"))
         self.assertTrue(page.is_disabled("#task-form .plan-chips [data-plan=today]"))
-        self.assertEqual(page.text_content("#task-form .plan-by-repeat"), "曜日で決まります")
+        self.assertEqual(page.text_content("#task-form .plan-by-repeat"), "くり返しで選んだ曜日になります")
         self.assertTrue(page.is_visible("#task-form .plan-by-repeat"))
         page.click("#task-submit")
         t = tasks(page)[0]
@@ -2729,7 +2729,7 @@ class PwaTest(unittest.TestCase):
         self.assertIn("rgb(232, 196, 92)", st[2])
 
     def test_every_screen_heading_has_gold_line(self):
-        """設定・仕様関連の見出しの下にも、ほかの画面と同じ金の線（D-064 ⑥、CR-F05）"""
+        """設定・通知とデータの見出しの下にも、ほかの画面と同じ金の線（D-064 ⑥、CR-F05）"""
         page = self.clock_page(10, 0)
         for view in ("schedule", "tasks", "timer", "report", "settings", "system"):
             page.evaluate(f"location.hash = '#{view}'")
@@ -2740,7 +2740,7 @@ class PwaTest(unittest.TestCase):
             self.assertIn("rgba(232, 196, 92, 0.55)", line, view)
 
     def test_no_rounded_buttons_anywhere(self):
-        """角丸のボタンを残さない。初期設定の主ボタンと仕様関連の「通知を有効にする」も斜めの角の主ボタン（D-064 ⑦、CR-S01, CR-S03）"""
+        """角丸のボタンを残さない。初期設定の主ボタンと通知とデータの「通知を有効にする」も斜めの角の主ボタン（D-064 ⑦、CR-S01, CR-S03）"""
         html = (APP_DIR / "index.html").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"<button(?![^>]*class=)[^>]*>", html), [])  # 部品の形の付いていない素のボタンがない
         page = self.new_page(permissions=["notifications"])
@@ -2756,7 +2756,7 @@ class PwaTest(unittest.TestCase):
         self.assertIn("polygon", st[1])
 
     def test_system_fields_are_not_black_holes(self):
-        """仕様関連の入力欄も、ほかの画面と同じ「地より少し明るい面」。最奥の黒にしない（D-064 ⑦、CR-F01）"""
+        """通知とデータの入力欄も、ほかの画面と同じ「地より少し明るい面」。最奥の黒にしない（D-064 ⑦、CR-F01）"""
         page = self.clock_page(10, 0, "#system")
         page.wait_for_selector("#view-system", state="visible")
         want = page.eval_on_selector("#sync-url", "e => { const i = document.createElement('input'); e.after(i); const v = getComputedStyle(i).backgroundColor; i.remove(); return v; }")
@@ -2827,7 +2827,7 @@ class PwaTest(unittest.TestCase):
         """「知っておいてほしいこと」は週報のための欄（D-240）。「週報の作成」をオフにした端末・週報の権限がない端末には出さない。書いてあれば出す"""
         page = self.report_page()
         self.assertTrue(page.is_visible("#report-know"))
-        self.assertEqual(page.get_attribute("#report-know", "placeholder"), "この週の週報に活かします")
+        self.assertEqual(page.get_attribute("#report-know", "placeholder"), "この週の週報を書くときに読みます")
         page.evaluate("Prefs.set('weekly', false); Report.render()")
         self.assertTrue(page.is_hidden("#report-know"))
         self.assertTrue(page.is_visible("#report-memo"))
@@ -2856,7 +2856,7 @@ class PwaTest(unittest.TestCase):
     def test_report_empty_is_not_saved(self):
         page = self.report_page()
         page.click("#report-save")
-        self.assertIn("1つの項目", page.text_content("#report-status"))
+        self.assertIn("1つの欄", page.text_content("#report-status"))
         self.assertIsNone(page.evaluate("localStorage.getItem('db.reports')"))
 
     def test_report_before_4am_counts_as_previous_day(self):
@@ -3048,7 +3048,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual([page.text_content("#timer-done-title"), page.text_content("#timer-done-at")], ["入浴", "09:57"])
 
     def test_timer_one_off_is_not_added_to_list(self):
-        """「テンプレートとして保存」をオフにすると、一覧に足さずにその場で始まる。名前は任意（D-206）"""
+        """「「登録したタイマー」に入れる」をオフにすると、一覧に足さずにその場で始まる。名前は任意（D-206）"""
         page = self.timer_page()
         page.click("#timer-new-open")
         self.assertEqual([page.get_attribute("#timer-keep", "aria-checked"), page.text_content("#timer-new-save")], ["true", "保存"])  # はじめはオン
@@ -4055,14 +4055,14 @@ class PwaTest(unittest.TestCase):
           svg.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: true })); }""", [hh, mm])
         tap(10, 45)  # 予定の弧 → 押すとすぐ今までの画面（D-129）
         self.assertTrue(page.is_visible("#event-form"))
-        self.assertEqual(page.text_content("#event-form-title"), "予定を直す")
+        self.assertEqual(page.text_content("#event-form-title"), "予定を編集")
         page.click("#event-cancel")
         tap(16, 10)  # 仕事の時間 → 押すとすぐ何を入れるかを選ぶ（D-112・D-129）。16:00〜17:00
         self.assertTrue(page.is_visible("#slot"))
         self.assertEqual([page.input_value("#slot-start"), page.input_value("#slot-end")], ["16:00", "17:00"])
-        page.click("#slot .slot-kinds [data-kind=event]")  # 予定 → 今までの「予定を足す」へ
+        page.click("#slot .slot-kinds [data-kind=event]")  # 予定 → 今までの「予定を追加」へ
         page.click("#slot-save")
-        self.assertEqual(page.text_content("#event-form-title"), "予定を足す")
+        self.assertEqual(page.text_content("#event-form-title"), "予定を追加")
         self.assertEqual([page.input_value("#event-date"), page.input_value("#event-start"), page.input_value("#event-end")], ["2026-11-30", "16:00", "17:00"])
         page.click("#event-cancel")
         tap(9, 45)  # 次の予定（10:00）の手前まで
@@ -4276,7 +4276,7 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.evaluate("JSON.parse(localStorage.getItem('db.tasks')).find((t) => t.id === 'a').done"))
         self.assertTrue(page.is_hidden("#slot"))
         page.click("#schedule-days .block-btn:has-text('読書')")
-        self.assertEqual([page.text_content("#slot-heading"), page.input_value("#slot-start")], ["11/30(月)のタスクを直す", "10:00"])
+        self.assertEqual([page.text_content("#slot-heading"), page.input_value("#slot-start")], ["11/30(月)のタスクを編集", "10:00"])
         self.assertEqual(page.text_content("#slot-tasks [aria-pressed=true] .slot-task-name"), "読書")
 
     def test_slot_task_list_one_per_line(self):
@@ -4366,7 +4366,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(rows, [["タスク", "資料14:00〜15:30"], ["タスク", "読書20:30〜21:30"], ["16:00", "自由時間"], ["17:00", "散歩そのほか"]])
         # 押して直す・消す
         page.click("#schedule-days .block-btn:has-text('自由時間')")
-        self.assertEqual(page.text_content("#slot-heading"), "11/30(月)の自由時間を直す")
+        self.assertEqual(page.text_content("#slot-heading"), "11/30(月)の自由時間を編集")
         page.click("#slot-delete")
         self.assertNotIn("自由時間", [b["title"] for b in json.loads(page.evaluate("localStorage.getItem('db.blocks')"))])
         # 色（D-111・D-239）：はじめは毎日のルーティンが寒色、自分で入れたものが金の系統。設定で変える
@@ -4981,7 +4981,7 @@ class PwaTest(unittest.TestCase):
                 self.assertEqual([page.text_content("#report-save"), page.text_content("#report-status")], ["更新する", ""])
                 if "addDone" in put:  # タスクだけでは、押しても完了にならない（4つの欄のどれかが要る）
                     page.click("#report-save")
-                    self.assertIn("1つの項目", page.text_content("#report-status"))
+                    self.assertIn("1つの欄", page.text_content("#report-status"))
                     self.assertNotIn("formAt", json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"])
                     page.fill("#report-memo", "請求書を確認する")
                 page.click("#report-save")
@@ -5134,7 +5134,7 @@ class PwaTest(unittest.TestCase):
             self.quit_timer(page)
         # 初めの時間に戻す
         page.click("#timer-list li[data-id=work] .timer-edit")
-        self.assertEqual(page.text_content("#timer-new-reset"), "初めの時間（25分）に戻す")
+        self.assertEqual(page.text_content("#timer-new-reset"), "最初の時間（25分）に戻す")
         page.click("#timer-new-reset")
         self.assertEqual(page.text_content("#timer-list li[data-id=work] .timer-min"), "25分")
         # 名前を変えたら、終わったときのセリフも名前に合わせる
@@ -5260,7 +5260,7 @@ class PwaTest(unittest.TestCase):
         page.click(row % "dinner" + " button:text-is('入れる')")
         self.assertEqual(page.text_content("#records-sheet-status"), "「夕食」を 19:10 で入れました")
         self.assertEqual(page.text_content(row % "dinner" + " .sheet-state"), "✓ 19:10（手入力）")
-        self.assertEqual(page.text_content(row % "dinner" + " .sheet-acts"), "今日は入れ済み")  # 1日1回
+        self.assertEqual(page.text_content(row % "dinner" + " .sheet-acts"), "今日は入力済み")  # 1日1回
         self.assertEqual(page.evaluate("Records.day().dinner"), {"time": "19:10", "at": ms(19, 10), "manual": True})
         # 記録済みの起床を直す（入れ替え）
         page.fill(row % "wake" + " input", "06:50")
@@ -5277,7 +5277,7 @@ class PwaTest(unittest.TestCase):
         page.click(row % "break" + " button:text-is('入れる')")
         self.assertEqual([r["time"] for r in page.evaluate("Records.day().break")], ["13:00", "15:00"])
         self.assertEqual(page.text_content(row % "break" + " .sheet-state"), "✓ 2回・最後 15:00（手入力）")
-        self.assertEqual(page.text_content(row % "break" + " .sheet-acts"), "今日は入れ済み")
+        self.assertEqual(page.text_content(row % "break" + " .sheet-acts"), "今日は入力済み")
         # 鉛筆をもう一度押すと、いつものボタンに戻る。手で入れた印は残る
         page.click("#records-sheet-edit")
         self.assertEqual(page.query_selector_all("#records-list input"), [])
@@ -5527,8 +5527,8 @@ class PwaTest(unittest.TestCase):
             page.fill("#routine-break-end", end)
             page.click("#routine-break-save")
             return page.text_content("#routine-status")
-        self.assertEqual(add("2026-11-13", "2026-11-12"), "終わりの日は、始めの日と同じ日かそれよりあとにしてください")
-        self.assertEqual(add("2026-11-01", "2026-11-03"), "過ぎた期間は足せません")
+        self.assertEqual(add("2026-11-13", "2026-11-12"), "終わりの日は、始まりの日以降にしてください")
+        self.assertEqual(add("2026-11-01", "2026-11-03"), "過ぎた期間は追加できません")
         self.assertEqual(add("2026-11-11", "2027-02-15"), "1つの期間は92日までにしてください")
         self.assertEqual(add("2026-11-11", "2026-11-13"), "11/11(水)〜11/13(金)を休みの期間にしました")
         self.assertTrue(page.is_hidden("#routine-break-form"))
@@ -5540,8 +5540,8 @@ class PwaTest(unittest.TestCase):
         page.evaluate("RoutineDay.open({ id: 'wake', title: '起床', day: '2026-11-12' })")
         self.assertIn("休日（休みの期間）の時刻", page.text_content("#routine-day-base"))
         page.click("#routine-day-close")
-        page.click("#routine-breaks li button:text-is('消す')")
-        self.assertEqual(page.text_content("#routine-status"), "11/11(水)〜11/13(金)の休みの期間を消しました")
+        page.click("#routine-breaks li button:text-is('削除')")
+        self.assertEqual(page.text_content("#routine-status"), "11/11(水)〜11/13(金)の休みの期間を削除しました")
         self.assertEqual(page.locator("#routine-breaks li").count(), 0)
         self.assertEqual(page.evaluate("Routine.typeOf(parseDay('2026-11-12'))"), "weekday")
 
@@ -5884,7 +5884,7 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
         self.assertTrue(page.is_hidden("#weekly-consent-more"))
         for where in ("#weekly-consent", "#view-settings section:has(#pref-weekly) details"):
-            for text in ("予定の名前", "過去3週間の調子・起床と就寝の時刻"):
+            for text in ("予定の名前", "過去3週間の調子と、起床・就寝の時刻"):
                 self.assertIn(text, page.text_content(where))
 
     KNOW = {"2026-11-09": {"mood": "tired", "log": "資料作り", "know": "今週は薬で眠い", "savedAt": 1}, "2026-11-11": {"mood": "normal", "log": "会議", "concern": "前の欄", "savedAt": 2},
@@ -6131,6 +6131,7 @@ class PwaTest(unittest.TestCase):
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         self.addCleanup(lambda: self.assertEqual(errors, [], "JSエラーが出ている"))
+        page.clock.set_fixed_time(datetime(2026, 11, 9, 12, 10, 0))  # 記録のボタンが出ている時刻にそろえる（検査を動かした時刻によって落ちていた）
         page.goto(self.base + "index.html?mode=standalone")
         page.wait_for_function("dialogue !== null", timeout=3_000)
         page.evaluate("location.hash = '#settings'")
@@ -6715,7 +6716,7 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_visible("#weekly-reply-form"))
         self.assertEqual(page.get_attribute("#weekly-reply-input", "maxlength"), "300")
         page.click("#weekly-reply-send")  # 空では送らない
-        self.assertIn("返事を入れてください", page.text_content("#weekly-reply-status"))
+        self.assertIn("返事を書いてください", page.text_content("#weekly-reply-status"))
         page.fill("#weekly-reply-input", "もう少し短く書いてほしい")
         page.click("#weekly-reply-send")
         page.wait_for_selector("#weekly-reply-ack", state="visible")
@@ -6845,7 +6846,7 @@ class PwaTest(unittest.TestCase):
     def test_wrong_admin_key_says_which_is_wrong(self):
         """管理者用の鍵が違うとき（D-179）：招待コードより長い入力なら「管理者用の鍵が一致しません」と言い分ける。
         登録しないまま。招待コードの欄は大文字にしない"""
-        bad = {"error": "招待コードが違うか、期限が切れたか、もう使われています", "code": "bad_invite"}
+        bad = {"error": "この招待コードは使えません。入力の間違いか、期限切れか、使用済みです", "code": "bad_invite"}
         page, calls = self.v2_voice_page(respond=lambda h, p, b: (403, bad) if p == "register" else None)
         page.goto(self.base + "index.html?mode=standalone#system")
         page.wait_for_function("dialogue !== null")
@@ -6860,7 +6861,7 @@ class PwaTest(unittest.TestCase):
         # 招待コード（12文字）のときは、送信サーバーの言葉のまま
         page.fill("#push-invite", "K7QM-3WZP-H2RA")
         page.click("#push-join-go")
-        page.wait_for_function("document.getElementById('push-action').textContent.includes('招待コードが違う')", timeout=5_000)
+        page.wait_for_function("document.getElementById('push-action').textContent.includes('この招待コードは使えません')", timeout=5_000)
 
     def test_register_by_invite_in_settings_schedules_voice(self):
         """未登録の端末（D-171 ⑨・D-185）：声掛けの予約はしない → 通知の設定で招待コード（管理者は管理者用の鍵）を入れて登録すると、
@@ -7022,7 +7023,6 @@ class PwaTest(unittest.TestCase):
         page.click(f"#call-pick [data-call={mode}]")
         page.wait_for_selector("#call-dialog", state="hidden")
 
-    def test_call_modes_per_item(self):
     def test_night_call_names_what_is_left(self):
         """就寝1時間前（D-241）：まだ記録のないものの名前が、通知の本文にも、通知から開いたホームにも入る。呼び方は話し方で違う。
         開くまでに記録したものは、ホームの文から外す。全部済んでいれば、ふつうに開く"""
@@ -7067,6 +7067,7 @@ class PwaTest(unittest.TestCase):
         self.assertIn(text(), some("風呂と歯磨き"))
         self.assertNotIn("items=", page.url)
 
+    def test_call_modes_per_item(self):
         """「項目ごとに選ぶ」（D-098・D-213）：閉じていて、開くと毎日の時刻の8項目が1行ずつ。押した項目だけ ちょうど／30分後／なし を選ぶ。
         どの項目にもセリフがあり、選んだとおりの時刻に予約する。記録したら送らない"""
         page = self.clock_page(6, 0, "#settings", routes=self.REAL_LINES)
@@ -7084,7 +7085,7 @@ class PwaTest(unittest.TestCase):
         page.click("#call-list li[data-id=lunch] button")
         self.assertEqual(page.text_content("#call-heading"), "昼食の声掛け")
         self.assertEqual(page.eval_on_selector_all("#call-pick small", "els => els.map((e) => e.textContent)"),
-                         ["12:00 になったら", "12:30 になっても記録がなければ", "声を掛けません"])
+                         ["12:00 になったら", "12:30 になっても記録がなければ", "声をかけません"])
         self.assertEqual(page.eval_on_selector_all("#call-pick [aria-pressed=true]", "els => els.map((e) => e.dataset.call)"), ["late"])
         page.click("#call-close")
         self.assertEqual(self.call_modes(page), self.CALLS_BEFORE)  # 閉じるだけなら変わらない
@@ -7115,15 +7116,15 @@ class PwaTest(unittest.TestCase):
         note = lambda: page.text_content("#call-level-note")
         calls = lambda: sorted(k.replace("2026-11-09", "").strip(":").replace("::", ":") for k in self.call_plan(page) if not k.startswith("night"))
         self.assertEqual(pressed(), ["ふつう"])  # 起床＝ちょうど・食事＝30分後・就寝＝ちょうど は「ふつう」
-        self.assertEqual(note(), "起床と就寝は時刻になったら、食事は30分過ぎても記録がなければ声を掛けます。")
+        self.assertEqual(note(), "起床と就寝は、時刻になったら声をかけます。食事は、30分過ぎても記録がなければ声をかけます。")
         self.assertEqual(calls(), ["call:wake", "meal:breakfast", "meal:dinner", "meal:lunch", "sleep"])
         page.click("#call-levels [data-level=low]")
         self.assertEqual([pressed(), calls()], [["ひかえめ"], ["call:wake", "sleep"]])  # 起床と就寝だけ（D-225）
-        self.assertEqual(note(), "起床と就寝の時刻になったら声を掛けます。")
+        self.assertEqual(note(), "起床と就寝の時刻になったら声をかけます。")
         self.assertFalse([k for k in self.call_plan(page) if k.startswith("night")])  # 就寝の1時間前の確認も送らない
         page.click("#call-levels [data-level=high]")
         self.assertEqual([pressed(), calls()], [["しっかり"], ["call:bath", "call:wake", "call:work_end", "call:work_start", "meal:breakfast", "meal:dinner", "meal:lunch", "sleep"]])
-        self.assertEqual(note(), "「ふつう」に加えて、仕事開始・仕事終わり・入浴も時刻になったら声を掛けます。")
+        self.assertEqual(note(), "「ふつう」に加えて、仕事開始・仕事終わり・入浴も時刻になったら声をかけます。")
         page.click("#call-each")
         self.pick_call(page, "bath", "off")
         self.assertEqual([pressed(), note()], [[], "今は項目ごとの設定です。上の3つから選ぶと、その内容に変わります。"])
@@ -7171,7 +7172,7 @@ class PwaTest(unittest.TestCase):
         page = self.clock_page(10, 0, "#settings", size=(375, 667), safe=(20, 0), init_script=init)
         self.assertEqual(page.text_content("#call-levels [aria-pressed=true]"), "ふつう")
         page.click("#call-levels [data-level=high]")
-        self.assertEqual(page.text_content("#call-level-note"), "「ふつう」に加えて、入浴も時刻になったら声を掛けます。")
+        self.assertEqual(page.text_content("#call-level-note"), "「ふつう」に加えて、入浴も時刻になったら声をかけます。")
         page.click("#call-each")
         self.assertEqual(page.eval_on_selector_all("#call-list li", "els => els.map((li) => li.dataset.id)"), ["wake", "breakfast", "lunch", "dinner", "bath", "sleep"])
         for item, first in (("wake", "平日 06:30・休日 09:00 になったら"), ("lunch", "平日 12:00 になったら"), ("bath", "21:00 になったら"), ("sleep", "翌朝が平日 23:00・休日 00:00 になったら")):
@@ -7434,14 +7435,14 @@ class PwaTest(unittest.TestCase):
         page.wait_for_function("document.getElementById('sync-status').textContent.includes('に送信しました')", timeout=3_000)
         self.assertEqual(len(posts), 1)
 
-    # ---------- 設定と仕様関連（D-051） ----------
+    # ---------- 設定と通知とデータ（D-051） ----------
     def test_settings_daily_items_then_system_screen(self):
         page = self.clock_page(10, 0, "#settings")
         cards = page.eval_on_selector_all("#view-settings .card h2", "els => els.map(e => e.textContent)")
         self.assertEqual(cards, ["キィニチの話し方", "声掛けの通知", "効果音", "1日の予定表", "1日の輪の色", "週報", "キィニチの一言", "立ち絵"])  # 日常の設定だけ（1日の予定表は D-229。毎日の時刻は予定の画面へ。D-060 ⑭。立ち絵は D-066。話し方は D-082。効果音は D-139）
         self.assertNotIn("移りました", page.text_content("#view-settings"))  # 移したときのお知らせは消した（D-064 ⑨）
         link = page.eval_on_selector("#view-settings .sub-link", "e => [e.textContent, e.getBoundingClientRect().top > document.querySelector('#view-settings .card:last-of-type').getBoundingClientRect().bottom]")
-        self.assertEqual(link, ["仕様関連›", True])  # いちばん下
+        self.assertEqual(link, ["通知とデータ›", True])  # いちばん下
         page.click("#view-settings .sub-link")
         page.wait_for_selector("#view-system", state="visible")
         self.assertTrue(page.is_hidden("#view-settings"))
@@ -7520,12 +7521,12 @@ class PwaTest(unittest.TestCase):
         page.fill("#event-end", "18:00")
         page.click("#event-save")
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
-        self.assertIn("「歯医者」を足しました", page.text_content("#event-status"))
+        self.assertIn("「歯医者」を追加しました", page.text_content("#event-status"))
         self.assertIn(["17:30", "歯医者"], [r[:2] for r in self.schedule_rows(page, "2026-11-09")])
         first = self.stored_events(page)[0]
         # 直す：終日にする（id はそのまま）
         page.click("#schedule-days .schedule-day[data-date='2026-11-09'] .event-row")
-        self.assertEqual(page.text_content("#event-form-title"), "予定を直す")
+        self.assertEqual(page.text_content("#event-form-title"), "予定を編集")
         self.assertEqual(page.input_value("#event-title"), "歯医者")
         page.click("#event-allday")
         self.assertTrue(page.is_hidden("#event-times"))
@@ -7539,14 +7540,14 @@ class PwaTest(unittest.TestCase):
         self.show_day(page, "2026-11-10")
         page.click("#schedule-days .schedule-day[data-date='2026-11-10'] .event-row")
         page.click("#event-delete")
-        self.assertIn("消しますか", page.text_content("#confirm-text"))
+        self.assertIn("削除しますか", page.text_content("#confirm-text"))
         page.click("#confirm-cancel")
         self.assertEqual(len(self.stored_events(page)), 1)
         page.click("#event-delete")
         page.click("#confirm-ok")
         page.wait_for_selector("#event-form", state="hidden", timeout=3_000)
         page.wait_for_selector("#schedule-toast:not([hidden])", timeout=3_000)
-        self.assertIn("「歯医者」を消しました", page.text_content("#schedule-toast"))
+        self.assertIn("「歯医者」を削除しました", page.text_content("#schedule-toast"))
         self.assertEqual(self.stored_events(page), [])
         self.assertNotIn("歯医者", page.text_content("#schedule-days"))
         page.click("#schedule-toast .undo")
@@ -7598,7 +7599,7 @@ class PwaTest(unittest.TestCase):
         page.fill("#event-date", "2026-11-09")
         page.fill("#event-end-date", "2026-11-08")
         page.click("#event-save")
-        self.assertIn("始まりの日と同じか後", page.text_content("#event-form-status"))
+        self.assertIn("始まりの日以降", page.text_content("#event-form-status"))
         page.fill("#event-end-date", "2026-12-10")  # 32日
         page.click("#event-save")
         self.assertIn("31日まで", page.text_content("#event-form-status"))
@@ -7641,10 +7642,10 @@ class PwaTest(unittest.TestCase):
         page.click("#event-save")
         page.wait_for_selector("#event-scope[open]", timeout=3_000)
         self.assertTrue(page.is_visible("#event-scope-one"))
-        self.assertEqual(page.text_content("#event-scope-title"), "くり返しの予定を直す")
+        self.assertEqual(page.text_content("#event-scope-title"), "くり返しの予定を編集")
         self.assertEqual(page.text_content("#event-scope-text"), "「英会話」（毎週 月・水）")
-        self.assertEqual(page.text_content("#event-scope-one"), "この回だけ11/11(水) の英会話だけを直します")  # 何が変わるかを添える（D-168）
-        self.assertEqual(page.text_content("#event-scope-after-sub"), "11/11(水) から先の、毎週 月・水の英会話を直します")
+        self.assertEqual(page.text_content("#event-scope-one"), "この回だけ11/11(水) の英会話だけを編集します")  # 何が変わるかを添える（D-168）
+        self.assertEqual(page.text_content("#event-scope-after-sub"), "11/11(水) から先の、毎週 月・水の英会話を編集します")
         page.click("#event-scope-cancel")  # やめると何も変えない
         self.assertTrue(page.is_visible("#event-form"))
         self.assertEqual(len([e for e in self.stored_events(page) if e["title"] == "英会話"]), 24)
@@ -7675,11 +7676,11 @@ class PwaTest(unittest.TestCase):
         page.click("#schedule-days .schedule-day[data-date='2026-11-23'] .event-row")
         page.click("#event-delete")
         page.wait_for_selector("#event-scope[open]", timeout=3_000)
-        self.assertEqual(page.text_content("#event-scope-title"), "くり返しの予定を消す")
-        self.assertEqual(page.text_content("#event-scope-after-sub"), "11/23(月) から先の、毎週 月の英会話を消します")
+        self.assertEqual(page.text_content("#event-scope-title"), "くり返しの予定を削除")
+        self.assertEqual(page.text_content("#event-scope-after-sub"), "11/23(月) から先の、毎週 月の英会話を削除します")
         page.click("#event-scope-after")
         page.wait_for_selector("#schedule-toast:not([hidden])", timeout=3_000)
-        self.assertIn("この回から消しました", page.text_content("#schedule-toast"))
+        self.assertIn("この回から削除しました", page.text_content("#schedule-toast"))
         self.assertEqual(sorted(e["date"] for e in self.stored_events(page)), ["2026-11-09", "2026-11-11", "2026-11-16"])
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.eventSeries')")), [])
         page.click("#schedule-toast .undo")
@@ -7807,7 +7808,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual([page.text_content(row + " .schedule-time"), page.text_content(row + " .schedule-end"), page.text_content(row + " .row-go")], ["18:00", "〜19:30", "›"])
         self.assertEqual(page.get_attribute(row, "role"), "button")
         page.click(row + " .schedule-title")
-        self.assertEqual(page.text_content("#event-form-title"), "予定を直す")
+        self.assertEqual(page.text_content("#event-form-title"), "予定を編集")
         self.assertEqual(page.input_value("#event-title"), "夜の電話")
         page.click("#event-cancel")
         page.wait_for_selector("#event-sheet", state="hidden", timeout=3_000)
@@ -7854,7 +7855,7 @@ class PwaTest(unittest.TestCase):
                 sizes = rows.nth(1).evaluate("(e) => ['.memo-edit', '.memo-full p'].map((s) => getComputedStyle(e.querySelector(s)).fontSize)")
                 self.assertEqual(sizes[0], sizes[1])  # メモの文字より大きくしない
                 edit.click()
-                self.assertEqual([page.text_content("#event-form-title"), page.input_value("#event-title"), page.input_value("#event-memo")], ["予定を直す", "打ち合わせ", long])
+                self.assertEqual([page.text_content("#event-form-title"), page.input_value("#event-title"), page.input_value("#event-memo")], ["予定を編集", "打ち合わせ", long])
                 page.click("#event-cancel")
                 page.wait_for_selector("#event-sheet", state="hidden", timeout=3_000)
                 rows.nth(2).click()  # 入りきるメモの行
@@ -8179,7 +8180,7 @@ class PwaTest(unittest.TestCase):
         notes = page.eval_on_selector_all("#view-settings .card > p.note", "els => els.map(e => [e.textContent, Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight || 20))])")
         texts = [t for t, _ in notes]
         self.assertIn("日報をもとに、キィニチが1週間を振り返ります。週に1回作成し、週次サマリーに出します。", texts)  # D-201
-        self.assertIn("アプリを閉じていても声を掛けます。記録するか「今日はなし」にすると、取り消します。", texts)
+        self.assertIn("アプリを閉じていても声をかけます。先に記録するか「今日はなし」にすると、その声掛けは取り消します。", texts)
         self.assertIn("オフにすると、タスク・タイマー・予定・日報の一言を出しません。", texts)
         for sel in ("#view-settings .card .more",):
             self.assertGreaterEqual(len(page.query_selector_all(sel)), 3)
@@ -8189,10 +8190,13 @@ class PwaTest(unittest.TestCase):
         heights = page.eval_on_selector_all("#view-settings .card > p.note", "els => els.map(e => e.getBoundingClientRect().height)")
         line = page.eval_on_selector("#view-settings .card > p.note", "e => parseFloat(getComputedStyle(e).fontSize) * 1.5")
         page.set_viewport_size({"width": 393, "height": 852})
-        self.assertTrue(all(h <= line * 2 + 2 for h in page.eval_on_selector_all("#view-settings .card > p.note", "els => els.map(e => e.getBoundingClientRect().height)")))  # 2行以内
+        rows = dict(page.eval_on_selector_all("#view-settings .card > p.note", "els => els.map(e => [e.textContent, e.getBoundingClientRect().height])"))
+        for text in (page.text_content("#tone-note"), "アプリを閉じていても声をかけます。先に記録するか「今日はなし」にすると、その声掛けは取り消します。"):
+            self.assertLessEqual(rows.pop(text), line * 3 + 2)  # この2つは3行まで（利用者の決めた文。D-241）
+        self.assertEqual([t for t, h in rows.items() if h > line * 2 + 2], [])  # 2行以内
         page.evaluate("location.hash = '#system'")
         text = page.text_content("#view-system")
-        self.assertIn("アプリを削除すると、「引っ越し」で書き出したファイルがない限り、記録は復元できません", text)
+        self.assertIn("アプリを削除すると、記録も消えます。元に戻すには、「引っ越し」で書き出したファイルが必要です", text)
         self.assertIn("機種変更のときに使います", text)  # 引っ越し（D-200 ⑤）
         self.assertIn("ほかの人から受け取ったファイルは読み込まないでください", text)
 
@@ -8201,16 +8205,17 @@ class PwaTest(unittest.TestCase):
         週報で送信するものの文は、設定・同意・データの取り扱いの3か所で同じ"""
         page = self.clock_page(10, 0, "#settings")
         texts = page.eval_on_selector_all("#view-settings .more .note:not(ul), #view-settings .more li, #view-summary .more .note:not(ul), #weekly-consent p, #weekly-consent li, #view-system .more li, #view-system [data-privacy] p",
-                                          "els => els.map(e => e.textContent.trim())")
+                                          "els => els.map(e => { const c = e.cloneNode(true); for (const u of c.querySelectorAll('ul')) u.remove(); return c.textContent.trim(); })")
         self.assertGreater(len(texts), 25)
         self.assertEqual([t for t in texts if len(t) > 110], [])
         card = lambda sel: page.evaluate("s => document.querySelector(s).closest('section.card').textContent", sel)
         for sel in ("#tone-note", "#sound-volume", "#pref-follow", "#ring-colors", "#pref-weekly", "#pref-voice", "#portrait-state"):  # 保存先
             self.assertIn("端末内に保存し", card(sel), sel)
-        sends = "その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方と、過去3週間の調子・起床と就寝の時刻、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。"
+        sends = ["その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方", "過去3週間の調子と、起床・就寝の時刻", "前の週の週報と返事"]  # 箇条書き（D-241）
         for sel in ("#view-settings", "#weekly-consent", "#view-system [data-privacy]"):
             text = page.text_content(sel)
-            for part in (sends, "AIの学習に使われることはありません。", "送信サーバーには保存しません。", "原則30日ほど残ります。", "それより長く残ることがあります。",
+            self.assertEqual(page.eval_on_selector_all(sel + " .send-list li", "els => els.map(e => e.textContent)"), sends, sel)
+            for part in ("するときに、送信サーバーを通して、次の内容を外部のAIサービスへ送信します。", "送信した内容は、AIの学習には使われません。", "送信サーバーには保存しません。", "原則30日ほど残ります。", "それより長く残ることがあります。",
                          "日報や予定に書いた人の名前などは、そのまま送信します。", "オフにすると、"):  # 学習と、内容の守られ方（D-237）
                 self.assertIn(part, text, sel)
         for word in ("最終利用日時", "招待時のメモ"):  # 送信サーバーに実際に保存しているもの
@@ -8794,7 +8799,7 @@ class PwaTest(unittest.TestCase):
         page.evaluate("location.hash = '#report'")
         page.wait_for_selector("#view-report", state="visible")
         self.press_sounds(page, [("#report-form .mood", ["select"])])
-        # 設定：「詳しく」・輪の色・仕様関連へ
+        # 設定：「詳しく」・輪の色・通知とデータへ
         page = self.clock_page(10, 0, "#settings", init_script=FAKE_AUDIO)
         page.wait_for_selector("#view-settings", state="visible")
         self.press_sounds(page, [

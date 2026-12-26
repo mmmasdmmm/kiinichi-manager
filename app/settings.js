@@ -86,7 +86,7 @@ const Settings = (() => {
   async function register(invite) {
     const base = V2_URL;
     const code = String(invite || '').trim();
-    if (!code) throw new Error('招待コードを入れてください');
+    if (!code) throw new Error('招待コードを入力してください');
     const id = randomKey(16), secret = randomKey(32);
     let r;
     try {

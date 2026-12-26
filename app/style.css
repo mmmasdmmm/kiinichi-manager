@@ -877,7 +877,7 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 }
 
 /* 入力欄：黒い穴ではなく、地より少し明るい面＋見える縁。選んでいる欄は金の縁（CR-F01） */
-input, textarea, select, .field { background: var(--color-field); } /* 縁は --color-border のまま（入力欄の上で 3:1 以上）。.field（仕様関連の欄）も同じ（D-064 ⑦） */
+input, textarea, select, .field { background: var(--color-field); } /* 縁は --color-border のまま（入力欄の上で 3:1 以上）。.field（通知とデータの欄）も同じ（D-064 ⑦） */
 input:focus, textarea:focus { border-color: var(--color-accent); }
 
 /* 控えめなボタン・チップ：最奥の黒をやめ、面 1 段目に。選択中は白い縁＋太字、未選択は文字を一段弱く（CR-F02） */
@@ -1082,7 +1082,7 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 #call-status:empty { display: none; }
 .routine-days .cut-btn { margin-top: 0; min-width: var(--tap); padding: 0; }
 
-/* 設定の一番下の「仕様関連 ›」（D-051）。控えめなボタンの見た目で、押すと別の画面へ */
+/* 設定の一番下の「通知とデータ ›」（D-051）。控えめなボタンの見た目で、押すと別の画面へ */
 .sub-link {
   display: flex; align-items: center; justify-content: space-between; min-height: var(--size-btn-primary);
   margin-top: var(--space-5); padding: 0 var(--space-4); text-decoration: none; font-weight: 600;
@@ -1197,6 +1197,12 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 .note-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
 .note-list li { padding-left: var(--space-3); position: relative; }
 .note-list li::before { content: ''; position: absolute; left: 0; top: 0.75em; width: 0.4em; height: 1.5px; background: var(--color-text-secondary); }
+/* 週報で送る内容の箇条書き（D-241）。前の文の続きなので一段下げ、点は丸にして、並びの線と見分ける */
+.send-list { list-style: none; margin: var(--space-1) 0 0; padding: 0 0 0 var(--space-2); display: grid; gap: var(--space-1); }
+.note.send-list { margin-top: calc(-1 * var(--space-1)); } /* 週報の確認：前の段落の下の余白を詰める */
+.send-list + .note-list { margin-top: var(--space-3); }
+.send-list li { padding-left: var(--space-3); position: relative; }
+.send-list li::before { content: ''; position: absolute; left: 0; top: 0.65em; width: var(--space-1); height: var(--space-1); border-radius: 50%; background: var(--color-text-secondary); }
 .sync-caution { margin: 0 0 var(--space-2); }
 /* 夕方の提案中の取り消しの表示：セリフの面の中、選択肢の下に置く（NEXT を隠さない。D-060 ⑫） */
 .dialogue .toast.in-dialogue { position: static; margin-top: var(--space-2); font-size: var(--fs-footnote); }
@@ -1407,7 +1413,7 @@ input:is([type="date"], [type="time"]) { min-width: 0; padding: 0; border: 0; bo
 input:is([type="date"], [type="time"])::-webkit-date-and-time-value { text-align: center; }
 input:is([type="date"], [type="time"]):is(:focus, :focus-visible) { box-shadow: inset 0 0 0 2px var(--color-accent); }
 
-/* 設定・仕様関連の見出しの下にも、ほかの画面と同じ「右へ消える金の線」（CR-F05）。「‹ ホーム」と見出しの下端はそろえたまま（D-022 ⑥） */
+/* 設定・通知とデータの見出しの下にも、ほかの画面と同じ「右へ消える金の線」（CR-F05）。「‹ ホーム」と見出しの下端はそろえたまま（D-022 ⑥） */
 .view > .sub-header {
   padding-bottom: var(--space-2);
   background: linear-gradient(90deg, var(--color-gold-line), transparent) left bottom / 100% 1px no-repeat;

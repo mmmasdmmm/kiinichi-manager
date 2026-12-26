@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v86';
+const APP_VERSION = 'phase3-v87';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -26,7 +26,7 @@ function isSetupDone() {
 }
 // 通知が許可されているか。許可のない端末では、送信サーバーに予約を入れない（D-225）
 function pushAllowed() { return 'Notification' in window && Notification.permission === 'granted'; }
-const PUSH_OFF = '通知がオフです。「設定」→「仕様関連」で有効にできます'; // タイマーの画面に出す理由
+const PUSH_OFF = '通知がオフです。「設定」→「通知とデータ」で有効にできます'; // タイマーの画面に出す理由
 function decideState() {
   if (!isStandalone()) return 'safari';
   return isSetupDone() ? 'ready' : 'setup';
@@ -101,7 +101,7 @@ function enterView(from, to) {
 document.addEventListener('animationend', (e) => { const v = e.animationName === 'view-in' && e.target.closest && e.target.closest('.view-enter'); if (v) v.classList.remove('view-enter'); });
 function showView() {
   const name = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
-  if (shownView !== null && shownView !== name) window.scrollTo(0, 0); // 別の画面に移ったら上から見せる（設定の下から仕様関連へ移ったときなど）
+  if (shownView !== null && shownView !== name) window.scrollTo(0, 0); // 別の画面に移ったら上から見せる（設定の下から通知とデータへ移ったときなど）
   enterView(shownView, name);
   shownView = name;
   for (const v of VIEWS) document.getElementById('view-' + v).hidden = v !== name;
@@ -286,7 +286,7 @@ function applyOpenParams(params, now = new Date()) {
   resetHomeLine(); // 開き直した：一言の重さを数え直す（D-161）
   if (openToRecord(params, now)) return;
   if (showMuted(now)) { markPrimary(now); return; }
-  const trigger = params.get('trigger');
+  let trigger = params.get('trigger');
   const index = params.has('line') ? Number(params.get('line')) : undefined; // Number(null) は 0 になるため has を確かめる
   const hash = params.get('h') || undefined; // 通知の文の印（D-081）。古い通知にはない
   const fromPush = params.get('source') === 'webpush';
@@ -687,7 +687,7 @@ function manualDefault(kind, st, now) {
 function saveManual(k, input) {
   const now = new Date();
   const time = input.value;
-  if (!ROUTINE_TIME.test(time)) { setSheetStatus('時刻を入れてください'); input.focus(); return; }
+  if (!ROUTINE_TIME.test(time)) { setSheetStatus('時刻を選んでください'); input.focus(); return; }
   if (routineMinutes(time) > logicalMinutes(now)) { setSheetStatus('これから先の時刻は入れられません'); input.focus(); return; }
   if (Records.manualUsed(k.id, Records.day(now))) return;
   if (!Records.setManual(k.id, time, now)) { setSheetStatus(SAVE_FAILED); Sound.play('open'); return; }
@@ -698,7 +698,7 @@ function manualActs(k, st, used, now) {
   if (used) {
     const note = document.createElement('span');
     note.className = 'sheet-used';
-    note.textContent = '今日は入れ済み';
+    note.textContent = '今日は入力済み';
     return [note];
   }
   const input = document.createElement('input');
@@ -831,9 +831,9 @@ const CALL_LABELS = { on: 'ちょうど', late: '30分後', off: 'なし' };
 let callsOpen = false; // 「項目ごとに選ぶ」を開いているか（覚えない）
 let callKind = null;   // 選ぶ画面を開いている項目
 function callLevelText(level) {
-  if (level === 'low') return '起床と就寝の時刻になったら声を掛けます。';
-  if (level === 'normal') return '起床と就寝は時刻になったら、食事は30分過ぎても記録がなければ声を掛けます。';
-  if (level === 'high') return `「ふつう」に加えて、${[...(DAYTIME.uses ? [DAYTIME.start, DAYTIME.end] : []), '入浴'].join('・')}も時刻になったら声を掛けます。`;
+  if (level === 'low') return '起床と就寝の時刻になったら声をかけます。';
+  if (level === 'normal') return '起床と就寝は、時刻になったら声をかけます。食事は、30分過ぎても記録がなければ声をかけます。';
+  if (level === 'high') return `「ふつう」に加えて、${[...(DAYTIME.uses ? [DAYTIME.start, DAYTIME.end] : []), '入浴'].join('・')}も時刻になったら声をかけます。`;
   return '今は項目ごとの設定です。上の3つから選ぶと、その内容に変わります。';
 }
 function renderCalls() {
@@ -884,7 +884,7 @@ function openCall(id, label) {
   callKind = id;
   document.getElementById('call-heading').textContent = `${label}の声掛け`;
   const now = Prefs.callMode(id);
-  const texts = { on: `${callTimes(id, 0)}になったら`, late: `${callTimes(id, 30)}になっても記録がなければ`, off: '声を掛けません' };
+  const texts = { on: `${callTimes(id, 0)}になったら`, late: `${callTimes(id, 30)}になっても記録がなければ`, off: '声をかけません' };
   document.getElementById('call-pick').replaceChildren(...Object.keys(CALL_LABELS).map((mode) => {
     const li = document.createElement('li');
     const b = document.createElement('button');
@@ -1006,9 +1006,9 @@ document.getElementById('pref-sound-select').addEventListener('click', () => { S
 applySound();
 // キィニチの話し方（D-082）。変えたら声掛けの通知の文も選び直す（notify.js が tonechange を聞く）
 const TONE_NOTES = {
-  client: 'あなたは仕事を頼んだ依頼人です。無愛想ですが礼儀正しく、仕事は確実です（はじめはこれ）。',
-  friend: 'あなたは親しい友人です。言い方は短く、軽い皮肉や本音が少し混ざります。',
-  sweet: 'あなたは気を許した相手です。手間を引き受け、休んでいいと言い、短く素直に褒めます。',
+  client: 'あなたは依頼人です。キィニチは無愛想ですが礼儀正しく、引き受けたことは確実にこなします（最初はこの設定です）。',
+  friend: 'あなたは親しい友人です。キィニチの言い方は短く、ときどき軽い皮肉や本音が混ざります。',
+  sweet: 'あなたは、キィニチが気を許した相手です。手間を引き受け、休んでいいと言い、短く素直に褒めてくれます。',
 };
 function applyTone() {
   const t = currentTone();
@@ -1040,7 +1040,7 @@ async function enablePush(prepare) {
   }
   // 許可ダイアログは利用者の操作の直後に出す必要がある（iOSの制約）
   const permission = pushAllowed() ? 'granted' : await Notification.requestPermission();
-  if (permission !== 'granted') throw new Error('通知が許可されませんでした（' + permission + '）');
+  if (permission !== 'granted') throw new Error('通知が許可されませんでした');
   if (prepare) await prepare();
   const { publicKey } = await Settings.api('/api/vapid-public-key', { auth: false });
   const reg = await navigator.serviceWorker.ready;
@@ -1090,7 +1090,7 @@ function explainError(e) {
   return e.message;
 }
 
-// ---------- 通知の設定（仕様関連。D-173） ----------
+// ---------- 通知の設定（通知とデータ。D-173） ----------
 const $id = (id) => document.getElementById(id);
 for (const el of document.querySelectorAll('[data-privacy]')) el.append($id('privacy-text').content.cloneNode(true));
 function renderPush() {
@@ -1132,7 +1132,7 @@ $id('push-rotate').addEventListener('click', () => {
     .finally(renderPush);
 });
 $id('push-unregister').addEventListener('click', async () => {
-  const ok = await confirmDialog('この端末の登録を解除します。通知は届かなくなり、送信サーバー上の端末ID・通知の送信先・予約を削除します。この端末の日報や記録は削除されません。', '解除する', true);
+  const ok = await confirmDialog('この端末の登録を解除します。通知は届かなくなり、送信サーバー上の端末ID・通知の送信先・予約を削除します。この端末の日報や記録は残ります。', '解除する', true);
   if (!ok) return;
   pushAction('解除しています…');
   try {
@@ -1171,8 +1171,8 @@ function inviteMessage(r) {
     `3. ホーム画面のアイコンから開き、招待コード「${r.code}」を入力する`,
     '4. 通知の確認で「許可」を選ぶ',
     '',
-    `招待コードは1回のみ使用でき、有効期限は${until}です。iOS 16.4 以降が必要です。`,
-    '記録は iPhone の中に保存されるので、アプリを削除すると消えます。機種変更のときは、先に「設定」→「仕様関連」→「引っ越し」で書き出してください。',
+    `招待コードは1回だけ使えます。有効期限は${until}です。iOS 16.4 以降が必要です。`,
+    '記録は iPhone の中に保存されるので、アプリを削除すると消えます。機種変更のときは、先に「設定」→「通知とデータ」→「引っ越し」で書き出してください。',
   ].join('\n');
 }
 $id('invite-copy').addEventListener('click', async () => {

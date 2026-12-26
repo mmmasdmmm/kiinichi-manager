@@ -437,12 +437,12 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'cut-btn quiet chip';
-      del.textContent = '消す';
-      del.setAttribute('aria-label', `${breakLabel(b)}の休みの期間を消す`);
+      del.textContent = '削除';
+      del.setAttribute('aria-label', `${breakLabel(b)}の休みの期間を削除`);
       del.addEventListener('click', () => {
         if (update((x) => { x.breaks = x.breaks.filter((y) => !(y.start === b.start && y.end === b.end)); })) {
           Sound.play('open');
-          $('routine-status').textContent = `${breakLabel(b)}の休みの期間を消しました`;
+          $('routine-status').textContent = `${breakLabel(b)}の休みの期間を削除しました`;
         }
         render();
       });
@@ -489,13 +489,13 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
   $('routine-break-save').addEventListener('click', () => {
     const b = { start: $('routine-break-start').value, end: $('routine-break-end').value };
     const say = (m) => { $('routine-status').textContent = m; Sound.play('open'); };
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.start) || !/^\d{4}-\d{2}-\d{2}$/.test(b.end)) return say('始めの日と終わりの日を選んでください');
-    if (b.end < b.start) return say('終わりの日は、始めの日と同じ日かそれよりあとにしてください');
-    if (b.end < dateStr(logicalDay(new Date()))) return say('過ぎた期間は足せません');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.start) || !/^\d{4}-\d{2}-\d{2}$/.test(b.end)) return say('始まりの日と終わりの日を選んでください');
+    if (b.end < b.start) return say('終わりの日は、始まりの日以降にしてください');
+    if (b.end < dateStr(logicalDay(new Date()))) return say('過ぎた期間は追加できません');
     if (breakDays(b) > BREAK_MAX_DAYS) return say(`1つの期間は${BREAK_MAX_DAYS}日までにしてください`);
     const r = Routine.load();
     if (r.breaks.some((y) => y.start === b.start && y.end === b.end)) return say('同じ期間がもうあります');
-    if (upcoming(r).length >= BREAK_MAX_COUNT) return say(`休みの期間は${BREAK_MAX_COUNT}個までです。いらないものを消してください`);
+    if (upcoming(r).length >= BREAK_MAX_COUNT) return say(`休みの期間は${BREAK_MAX_COUNT}個までです。いらないものを削除してください`);
     if (!update((x) => { x.breaks = Routine.breaksOf([...x.breaks, b]); })) return;
     Sound.play('decide');
     showBreakForm(false);
@@ -576,7 +576,7 @@ const RoutineDay = (() => {
   dlg.addEventListener('click', (e) => { if (e.target === e.currentTarget) dlg.close(); });
   $('routine-day-save').addEventListener('click', () => {
     const v = $('routine-day-time').value;
-    if (!ROUTINE_TIME.test(v)) { $('routine-day-status').textContent = '時刻を入れてください'; return; }
+    if (!ROUTINE_TIME.test(v)) { $('routine-day-status').textContent = '時刻を選んでください'; return; }
     const base = Routine.baseTimesFor(parseDay(target.day))[target.id];
     apply(v === base ? undefined : v); // 平日・休日の時刻と同じなら、上書きを消す
   });

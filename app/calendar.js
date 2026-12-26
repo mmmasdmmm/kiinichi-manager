@@ -104,23 +104,23 @@ const Calendar = (() => {
   const daysBetween = (a, b) => Math.round((parseDay(b) - parseDay(a)) / 86400000);
   function clean(data) {
     const title = String(data.title || '').trim();
-    if (!title) throw new Error('予定の名前を入れてください');
+    if (!title) throw new Error('予定の名前を入力してください');
     if (title.length > TITLE_MAX) throw new Error(`予定の名前は${TITLE_MAX}字までです`);
     const memo = String(data.memo || '').trim();
     if (memo.length > MEMO_MAX) throw new Error(`メモは${MEMO_MAX}字までです`);
     const repeat = days7(data.repeat);
     const color = data.color === undefined ? undefined : color8(data.color); // undefined：色を渡さない直し方（輪の上で動かすなど）。今の色のまま
     const allDay = data.allDay === true;
-    if (!DAY.test(data.date || '')) throw new Error(allDay ? '始まりの日と終わりの日を入れてください' : '日付と時刻を入れてください');
+    if (!DAY.test(data.date || '')) throw new Error(allDay ? '始まりの日と終わりの日を選んでください' : '日付と時刻を選んでください');
     if (allDay) {
       const endDate = repeat.length ? data.date : data.endDate; // くり返す終日の予定は1日だけ（D-166 ⑤）
-      if (!DAY.test(endDate || '')) throw new Error('始まりの日と終わりの日を入れてください');
+      if (!DAY.test(endDate || '')) throw new Error('始まりの日と終わりの日を選んでください');
       const n = daysBetween(data.date, endDate) + 1;
-      if (n < 1) throw new Error('終わりの日は、始まりの日と同じか後の日にしてください');
+      if (n < 1) throw new Error('終わりの日は、始まりの日以降にしてください');
       if (n > MAX_ALLDAY_DAYS) throw new Error(`終日の予定は${MAX_ALLDAY_DAYS}日までです`);
       return { title, memo, color, allDay, date: data.date, endDate, start: null, end: null, repeat };
     }
-    if (!HHMM.test(data.start || '') || !HHMM.test(data.end || '')) throw new Error('日付と時刻を入れてください');
+    if (!HHMM.test(data.start || '') || !HHMM.test(data.end || '')) throw new Error('日付と時刻を選んでください');
     if (data.start === data.end) throw new Error('終わりは始まりと違う時刻にしてください');
     return { title, memo, color, allDay, date: data.date, endDate: null, start: data.start, end: data.end, repeat };
   }
@@ -208,7 +208,7 @@ const Calendar = (() => {
     let list = load();
     let series = loadSeries();
     const old = list.find((e) => e.id === id);
-    if (!old) throw new Error('予定が見つかりません（消されたかもしれません）');
+    if (!old) throw new Error('予定が見つかりません（削除されたかもしれません）');
     if (c.color === undefined) c.color = old.color;
     const s = old.seriesId ? series.find((x) => x.id === old.seriesId) : null;
     if (s && scope === 'after') {
