@@ -61,7 +61,7 @@ class StyleTest(unittest.TestCase):
     def test_decoration_images_are_cached(self):
         """装飾の画像はすべて Service Worker の ASSETS に入っている（オフラインでも同じ見た目）。立ち絵は任意なので除く。"""
         sw = (ROOT / "app" / "sw.js").read_text(encoding="utf-8")
-        imgs = sorted(p.name for p in (ROOT / "app" / "img").glob("*.svg"))
+        imgs = sorted(set(re.findall(r'url\("img/([^"/]+)"\)', CSS.read_text(encoding="utf-8"))))  # 画面で使っているもの
         self.assertTrue(imgs)
         for name in imgs:
             self.assertIn(f"'./img/{name}'", sw, name)

@@ -40,7 +40,7 @@ const ASSETS = [
   './img/canopy-vines.svg',
   './img/fret.svg',
   './img/grain.svg',
-  './img/mini-emblem.svg',
+  './img/mini-face.png',
   './manifest.webmanifest',
   './icons/icon-180.png',
   './icons/icon-192.png',

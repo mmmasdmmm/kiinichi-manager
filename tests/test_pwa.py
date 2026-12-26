@@ -6481,7 +6481,7 @@ class PwaTest(unittest.TestCase):
         png = "data:image/png;base64," + base64.b64encode(make_png(30, 60, (200, 50, 50, 255))).decode()
         page = self.clock_page(10, 0, query="#system", init_script="if (!localStorage.getItem('db.portrait')) { localStorage.setItem('db.portrait', %s); localStorage.setItem('db.faces', %s); }"
                                % (json.dumps(json.dumps(self.FACE_BASE)), json.dumps(json.dumps({"soft": self.FACE_ALL["soft"]}))))
-        page.evaluate("(u) => fetch('img/mini-emblem.svg').then(() => { const b = Uint8Array.from(atob(u.split(',')[1]), (c) => c.charCodeAt(0)); return Portrait.putAll({ portrait: new Blob([b], { type: 'image/png' }), 'face:soft': new Blob([b], { type: 'image/png' }) }); })", png)
+        page.evaluate("(u) => fetch('img/mini-face.png').then(() => { const b = Uint8Array.from(atob(u.split(',')[1]), (c) => c.charCodeAt(0)); return Portrait.putAll({ portrait: new Blob([b], { type: 'image/png' }), 'face:soft': new Blob([b], { type: 'image/png' }) }); })", png)
         page.evaluate("navigator.canShare = undefined")
         with page.expect_download() as dl:
             page.click("#move-export")
@@ -7848,11 +7848,30 @@ class PwaTest(unittest.TestCase):
         page = self.clock_page(18, 40, day=8, init_script=init)  # 11/8 は日曜
         self.assertTrue(page.is_hidden("#bubble-choices"))
 
-    def test_mini_dialogue_has_small_emblem(self):
-        page = self.timer_page()
-        bg = page.eval_on_selector("#timer-say", "e => [getComputedStyle(e, '::before').backgroundImage, getComputedStyle(e, '::before').width]")
-        self.assertIn("mini-emblem.svg", bg[0])
-        self.assertEqual(bg[1], "40px")
+    def test_mini_dialogue_shows_face_level_with_line(self):
+        """各画面の一言の横の顔（D-226）：絵が読めて、1〜3行のどれでも、面の上下の余白がそろい、顔は文の高さの真ん中。タイマーは1行でも2行でも面の高さが同じ"""
+        for size in ((360, 740), (375, 667), (393, 852)):
+            page = self.clock_page(10, 0, size=size)
+            for view in ("schedule", "tasks", "timer", "report"):
+                page.evaluate("(v) => { location.hash = '#' + v; }", view)
+                page.wait_for_selector(f"#{view}-say")
+                heights = {}
+                for text in ("今日の分はまだだ。", "今日が期限のものから、先に手をつけてくれ。", "今日が期限のものから、先に手をつけてくれ。残りは明日に回していい。"):
+                    m = page.evaluate("""async ([v, text]) => {
+                      const e = document.getElementById(v + '-say'), l = e.querySelector('.line'), b = getComputedStyle(e, '::before'), img = new Image();
+                      l.textContent = text; img.src = b.backgroundImage.slice(5, -2); await img.decode();
+                      const R = e.getBoundingClientRect(), L = l.getBoundingClientRect(), N = e.querySelector('.nameplate').getBoundingClientRect();
+                      return { file: img.src.split('/').pop(), natural: img.naturalWidth / img.naturalHeight, w: parseFloat(b.width), h: parseFloat(b.height), align: b.alignSelf,
+                        rows: Math.round(L.height / parseFloat(getComputedStyle(l).lineHeight)), top: N.top - R.top, bottom: R.bottom - L.bottom, panel: R.height, wide: document.documentElement.scrollWidth - innerWidth };
+                    }""", [view, text])
+                    with self.subTest(size=size, view=view, rows=m["rows"]):
+                        self.assertEqual([m["file"], m["w"], m["align"], m["wide"]], ["mini-face.png", 60, "center", 0])
+                        self.assertAlmostEqual(m["w"] / m["h"], m["natural"], delta=0.01)  # 絵を縦横にゆがめない
+                        self.assertAlmostEqual(m["top"], m["bottom"], delta=0.6)  # 文の下だけ空かない
+                    heights[m["rows"]] = m["panel"]
+                self.assertTrue({1, 2} <= set(heights), heights)
+                if view == "timer":
+                    self.assertAlmostEqual(heights[1], heights[2], delta=0.6)
 
     # ---------- R5 の利用者の決定（D-060 ⑫⑬⑮） ----------
     def test_undo_toast_moves_into_dialogue_during_proposal(self):
