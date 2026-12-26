@@ -1860,7 +1860,7 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#view-summary", state="visible")
         self.assertTrue(page.is_visible("#weekly"))
         self.assertTrue(page.evaluate("!!document.querySelector('#view-summary #weekly')"))
-        self.assertEqual(page.text_content("#summary-review-title"), "先週のふりかえり（11/9(月)〜11/15(日)）")
+        self.assertEqual(page.text_content("#summary-review-title"), "先週のふりかえり11/9(月)〜11/15(日)")
         self.assertIn("日報 3 日分", page.text_content("#weekly-basis"))
         self.assertNotIn("Claude", page.text_content("#weekly-basis"))  # AI の名前は出さない（D-169）
         self.assertTrue(page.text_content("#weekly-basis").endswith("と記録から書いています"))
@@ -1873,7 +1873,7 @@ class PwaTest(unittest.TestCase):
         page, calls = self.weekly_page(reports, day=15, hour=21)  # 日曜の夜でも、日曜の日報がまだなら先週（11/2〜。日報なし）
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
         self.assertEqual(calls, [])
-        self.assertEqual(page.text_content("#summary-review-title"), "先週のふりかえり（11/2(月)〜11/8(日)）")
+        self.assertEqual(page.text_content("#summary-review-title"), "先週のふりかえり11/2(月)〜11/8(日)")
         self.assertEqual(page.text_content("#weekly-line"), "今週は記録が少ない。振り返りは、書いた週にまとめてやる。")  # 書いた日が0日：決まった一言
         self.assertTrue(page.is_hidden("#weekly-basis"))
         self.assertTrue(page.is_hidden("#weekly-reply"))
@@ -1885,7 +1885,7 @@ class PwaTest(unittest.TestCase):
         self.assertIn('<unfinished>日（日報まで。夜の記録はまだ）</unfinished>', calls[0]["input"])
         self.assertIn('<week start="2026-11-09" end="2026-11-15" label="今週" />', calls[0]["input"])
         page.evaluate("location.hash = '#summary'")
-        self.assertEqual(page.text_content("#summary-review-title"), "今週のふりかえり（11/9(月)〜11/15(日)）")
+        self.assertEqual(page.text_content("#summary-review-title"), "今週のふりかえり11/9(月)〜11/15(日)")
         self.assertIn("今週の日報 4 日分", page.text_content("#weekly-basis"))
         # 次の日（月曜）は同じ週を「先週」として出し、作り直さない
         weekly = page.evaluate("localStorage.getItem('db.weekly')")
@@ -1894,6 +1894,63 @@ class PwaTest(unittest.TestCase):
         page2.wait_for_selector("#weekly", state="visible", timeout=5_000)
         self.assertEqual(calls2, [])
         self.assertIn("先週のふりかえり", page2.text_content("#summary-review-title"))
+
+    PAST_WEEKS = {"2026-10-20": {"mood": "good", "log": "引っ越しの見積もり", "savedAt": 1}, "2026-11-03": {"mood": "tired", "log": "消えたい", "tasks": ["請求書", "掃除"], "savedAt": 2}}
+
+    def test_review_can_go_back_to_past_weeks(self):
+        """D-234：‹ › で過ぎた週のふりかえりを見られる。調子・週報・返事・数はその週のもの。新しい週報は作らず、返事・書き直し・見直しの提案は出さない。
+        日報も週報もない週はそう書く。いちばん古い週で止まる。来週の予定は変えない。開き直したら新しい週に戻る"""
+        old = {"2026-11-02": {"parts": {**self.WEEK_PARTS, "headline": "静かな週だった。"}, "tone": "friend", "v": "weekly-v2", "level": "short", "at": 1, "reply": {"text": "ゆっくりした", "at": 2, "edits": 0}}}
+        init = "if (!localStorage.getItem('db.weekly')) localStorage.setItem('db.weekly', %s);" % json.dumps(json.dumps(old))
+        page, calls = self.weekly_page({**self.PAST_WEEKS, **self.WEEK_REPORTS}, extra_init=init)
+        page.wait_for_selector("#weekly-reply-open", state="visible", timeout=5_000)
+        title = lambda: page.text_content("#summary-review-title")
+        off = lambda: [page.is_disabled("#review-prev"), page.is_disabled("#review-next")]
+        nxt = page.text_content("#summary-next-title")
+        self.assertEqual([title(), off(), len(calls)], ["先週のふりかえり11/9(月)〜11/15(日)", [False, True], 1])
+        for b in ("#review-prev", "#review-next"):
+            box = page.locator(b).bounding_box()
+            self.assertGreaterEqual(min(box["width"], box["height"]), 44)
+
+        page.click("#review-prev")
+        self.assertEqual([title(), off()], ["2週前のふりかえり11/2(月)〜11/8(日)", [False, False]])
+        self.assertEqual(page.text_content("#weekly-line"), "静かな週だった。")
+        self.assertEqual(page.text_content("#weekly-basis"), "日報 1 日分と記録から書いています")
+        self.assertEqual(page.text_content("#weekly-reply-text"), "あなたの返事：ゆっくりした")
+        self.assertTrue(page.is_visible("#weekly-safety"))  # 相談先の案内は、その週の日報で決まる（D-150）
+        self.assertEqual(page.eval_on_selector_all("#summary-moods .summary-mood-word", "els => els.map((e) => e.textContent)"), ["—", "疲れた", "—", "—", "—", "—", "—"])
+        self.assertEqual(page.eval_on_selector_all("#summary-facts dd", "els => els.map((e) => e.textContent)"), ["1日", "2件"])
+        for sel in ("#weekly-reply-open", "#weekly-redo", "#weekly-consent", "#routine-review", "#weekly-none", "#weekly-status"):  # 話し方は依頼人（書いたときは友人）でも、書き直しは出さない
+            self.assertTrue(page.is_hidden(sel), sel)
+        self.assertEqual(page.text_content("#summary-next-title"), nxt)
+
+        page.click("#review-prev")  # 日報も週報もない週
+        self.assertEqual(title(), "3週前のふりかえり10/26(月)〜11/1(日)")
+        self.assertTrue(page.is_visible("#weekly-none"))
+        self.assertTrue(page.is_hidden("#weekly"))
+        page.click("#review-prev")  # 日報はあるが、週報を作らなかった週。今から作らない
+        self.assertEqual([title(), off()], ["4週前のふりかえり10/19(月)〜10/25(日)", [True, False]])
+        self.assertTrue(page.is_visible("#weekly-none"))
+        page.wait_for_timeout(300)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(sorted(json.loads(page.evaluate("localStorage.getItem('db.weekly')"))), ["2026-11-02", "2026-11-09"])
+
+        page.click("#review-next")
+        self.assertEqual(title(), "3週前のふりかえり10/26(月)〜11/1(日)")
+        page.evaluate("location.hash = '#home'")
+        page.evaluate("location.hash = '#summary'")
+        self.assertEqual([title(), off()], ["先週のふりかえり11/9(月)〜11/15(日)", [False, True]])
+        self.assertTrue(page.is_visible("#weekly-reply-open"))
+
+    def test_review_arrows_only_with_past_weeks(self):
+        """D-234：前の週の日報も週報もなければ ‹ › を出さない。週報の作成がオフなら、過ぎた週にも「週報はありません」を出さない"""
+        page, _ = self.weekly_page(self.WEEK_REPORTS)
+        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+        self.assertTrue(page.is_hidden("#review-nav"))
+        page, calls = self.weekly_page({**self.PAST_WEEKS, **self.WEEK_REPORTS}, extra_init="localStorage.setItem('db.prefs', JSON.stringify({ voice: false, weekly: false }));")
+        page.click("#review-prev")
+        self.assertTrue(page.is_hidden("#weekly-none"))
+        self.assertEqual(calls, [])
 
     def test_sync_error_shown_on_settings(self):
         """スプレッドシートへの控えが失敗したら、設定のいちばん上に出す（CR-F11）。"""
@@ -5709,7 +5766,7 @@ class PwaTest(unittest.TestCase):
         for word in ("声掛け", "記録が無かった", "使わなかった", "previous_week", "前の週との違い"):
             self.assertNotIn(word, x)
         self.assertNotIn("summary", c)  # 前の送信サーバー向けの形は送らない（D-185）
-        self.assertEqual(page.text_content("#summary-review-title"), "先週のふりかえり（11/9(月)〜11/15(日)）")
+        self.assertEqual(page.text_content("#summary-review-title"), "先週のふりかえり11/9(月)〜11/15(日)")
         self.assertEqual(page.text_content("#weekly-line"), "月曜の資料作りから始まって、金曜は片づけまで済ませた。")
         self.assertEqual(page.eval_on_selector_all("#weekly-item-list li", "els => els.map((e) => e.textContent)"), ["疲れたと書いた日が2日あった。（月・金）"])
         self.assertEqual(page.text_content("#weekly-next-text"), "金曜のメモどおり、買い物から始めるといい。（金）")

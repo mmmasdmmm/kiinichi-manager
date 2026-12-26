@@ -1257,6 +1257,12 @@ body.no-screen-lines .dialogue-mini:not(.setup-say):not(.weekly-say):not(.routin
 #weekly-redo { justify-self: start; margin-top: var(--space-2); }
 /* 相談先の案内（D-150）：キャラクターの面ではなく、普通の注意の文として出す */
 .weekly-safety { margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); font-size: var(--fs-footnote); line-height: var(--lh-body); border-left: 2px solid var(--color-line); background: var(--color-surface-2); }
+/* ふりかえりの見出し（D-234）：左に「先週のふりかえり」と日付、右に前後の週へ移る ‹ ›（.cal-nav）。前の週がなければ ‹ › は出さない */
+.review-head { display: flex; align-items: center; }
+.review-head h2 { flex: 1; margin: 0; }
+.review-head small { display: block; font-size: var(--fs-footnote); font-weight: 500; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.review-nav { flex: none; display: flex; }
+.cal-nav:disabled { opacity: 0.3; }
 .summary-facts-more { margin-top: var(--space-3); }
 
 /* ---------- ほかの記録（D-046）：画面の下から出る一覧。最奥の黒の面（確認ダイアログと同じ） ---------- */

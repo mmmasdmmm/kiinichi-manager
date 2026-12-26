@@ -712,7 +712,14 @@
       <!-- ふりかえり（D-148。docs/research/2026-12-05_weekly_report/weekly_report_spec.md §4-2）：日曜の日報を保存したあとはその週、
            それまでは先週。見出し → 相談先の案内（重い言葉があった週だけ）→ 調子の7日 → キィニチの週報 → 記録の数（たためる） -->
       <section class="card" aria-labelledby="summary-review-title">
-        <h2 id="summary-review-title">先週のふりかえり</h2>
+        <!-- ‹ › で前後の週へ移る（D-234）。過ぎた週は見るだけで、週報を新しく作らない。前の週の日報も週報もなければ ‹ › は出さない -->
+        <div class="review-head">
+          <h2 id="summary-review-title" aria-live="polite"><span id="summary-review-week">先週のふりかえり</span><small id="summary-review-span"></small></h2>
+          <div id="review-nav" class="review-nav" hidden>
+            <button id="review-prev" type="button" class="cal-nav" aria-label="前の週">‹</button>
+            <button id="review-next" type="button" class="cal-nav" aria-label="次の週">›</button>
+          </div>
+        </div>
         <!-- 相談先の案内（D-150。キャラクターの口調ではない普通の言葉。週報の結果に関係なく、日報に重い言葉があった週に出す） -->
         <p id="weekly-safety" class="weekly-safety" hidden>つらい気持ちが続くときは、一人で抱えずに話してください。電話や SNS の相談窓口があります（<a href="https://www.mhlw.go.jp/mamorouyokokoro/" target="_blank" rel="noopener">厚生労働省「まもろうよ こころ」</a>）。</p>
         <span class="form-label" id="summary-moods-label">調子</span>
@@ -749,6 +756,7 @@
             </form>
           </div>
         </section>
+        <p id="weekly-none" class="note" hidden>この週の週報はありません</p>
         <p id="weekly-status" class="status" role="status"></p>
         <!-- 週報を使う前の同意（D-171 ⑤）。招待で登録した端末で、週報の権限があり、まだ同意していないときだけ -->
         <div id="weekly-consent" class="weekly-consent" hidden>

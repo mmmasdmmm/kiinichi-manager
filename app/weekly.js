@@ -36,6 +36,23 @@ const Weekly = (() => {
     return { key: dateStr(start), days: weekDays(start), current, label: current ? '今週' : '先週' };
   }
 
+  // 見ている週（D-234）。null＝いちばん新しい週（target）。‹ › で移り、画面を開き直したら新しい週に戻す
+  let viewKey = null;
+  window.addEventListener('hashchange', () => { viewKey = null; });
+  function shown(now = new Date()) {
+    const latest = target(now);
+    if (!viewKey || viewKey >= latest.key) return { ...latest, past: false };
+    const start = parseDay(viewKey);
+    const ago = Math.round((weekStartOf(logicalDay(now)) - start) / (7 * 86400000));
+    return { key: viewKey, days: weekDays(start), current: false, past: true, label: ago === 1 ? '先週' : `${ago}週前` };
+  }
+  // さかのぼれるいちばん古い週：日報か週報が残っている、いちばん古い日の週
+  function oldestKey() {
+    const key = [...Object.keys(load()), ...Object.keys(Report.load())].filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort()[0];
+    return key ? dateStr(weekStartOf(parseDay(key))) : null;
+  }
+  function move(n, now = new Date()) { viewKey = dateStr(addDays(shown(now).days[0], 7 * n)); }
+
   // ---------- 入力（prompt §3） ----------
   const flat = (t, n = CUT) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
   const freeText = (r) => (r ? [r.log, r.concern, r.memo, r.left, r.done, r.tomorrow].filter(Boolean).join('').trim() : '');
@@ -197,7 +214,7 @@ const Weekly = (() => {
   const REPLY_MAX = 300;
   const REPLY_EDITS = 1; // 書いたあと書き直せる回数
   let replyWeek = null;
-  function renderReply(weekKey, reply, can = true) {
+  function renderReply(weekKey, reply, can = true, readOnly = false) { // readOnly：過ぎた週（書いた返事を見せるだけ。返事は次の週の週報に使うので、あとからは書かない）
     if (replyWeek !== weekKey) { $('weekly-reply-ack').hidden = true; $('weekly-reply-form').hidden = true; }
     replyWeek = weekKey;
     $('weekly-reply').hidden = !can;
@@ -205,7 +222,7 @@ const Weekly = (() => {
     $('weekly-reply-text').hidden = !has;
     if (has) $('weekly-reply-text').textContent = `あなたの返事：${reply.text}`;
     const canEdit = !has || (reply.edits || 0) < REPLY_EDITS;
-    $('weekly-reply-open').hidden = !canEdit || !$('weekly-reply-form').hidden;
+    $('weekly-reply-open').hidden = readOnly || !canEdit || !$('weekly-reply-form').hidden;
     $('weekly-reply-open').textContent = has ? '返事を書き直す' : '返事をする';
   }
   $('weekly-reply-open').addEventListener('click', () => {
@@ -283,39 +300,47 @@ const Weekly = (() => {
   });
 
   function render(now = new Date()) {
-    const week = target(now);
+    const latest = target(now);
+    const week = shown(now); // 過ぎた週（past）は見るだけ：作る・書き直す・同意を聞くことはしない（D-234）
     const all = load();
     const saved = all[week.key];
     const on = Prefs.get('weekly');
     const reports = Report.load();
     const level = levelOf(week.days, reports);
     const allow = Settings.weekly(); // ok / consent（使う前の同意がまだ）/ none（鍵がない・週報の権限がない。D-171 ⑤）
-    $('summary-review-title').textContent = `${week.label}のふりかえり（${span(week.days)}）`;
+    $('summary-review-week').textContent = `${week.label}のふりかえり`;
+    $('summary-review-span').textContent = span(week.days);
+    const oldest = oldestKey();
+    $('review-nav').hidden = !(oldest && oldest < latest.key);
+    $('review-prev').disabled = !(oldest && oldest < week.key);
+    $('review-next').disabled = !week.past;
     // 相談先の案内（D-150）：その週の日報に重い言葉があれば、AI の結果に関係なく出す
     $('weekly-safety').hidden = !week.days.some((d) => HEAVY.test(freeText(reports[dateStr(d)])));
-    // 日報の画面の入口（D-114・D-115）
-    $('weekly-entry').hidden = !(on && saved);
-    $('weekly-entry').firstChild.textContent = `${week.label}のふりかえり`;
-    $('weekly-entry').setAttribute('aria-label', `${week.label}のふりかえりを週次サマリーで見る`);
-    const showFixed = on && !saved && (level === 'none' || failed === week.key);
+    // 日報の画面の入口（D-114・D-115）。いつもいちばん新しい週
+    $('weekly-entry').hidden = !(on && all[latest.key]);
+    $('weekly-entry').firstChild.textContent = `${latest.label}のふりかえり`;
+    $('weekly-entry').setAttribute('aria-label', `${latest.label}のふりかえりを週次サマリーで見る`);
+    const showFixed = on && !saved && !week.past && (level === 'none' || failed === week.key);
     $('weekly').hidden = !(on && (saved || showFixed));
+    $('weekly-none').hidden = !(on && !saved && week.past);
+    $('weekly-status').hidden = week.past; // 作成中・失敗の知らせは、いちばん新しい週のこと
     $('weekly-redo').hidden = true;
     if (on && saved) {
       if (saved.parts) showParts(saved.parts);
       else { showLine(null); putLine($('weekly-line'), saved.text || ''); } // 前の形（1段落。古い送信サーバー）
       const n = week.days.filter((d) => reports[dateStr(d)]).length;
       $('weekly-basis').hidden = false;
-      $('weekly-basis').textContent = `${week.label}の日報 ${n} 日分と記録から書いています`; // CR-G05（AI の名前は出さない。D-169）
+      $('weekly-basis').textContent = `${week.past ? '' : `${week.label}の`}日報 ${n} 日分と記録から書いています`; // CR-G05（AI の名前は出さない。D-169）
       // 話し方を変えた週は、今の話し方で1回だけ書き直せる（W-6）
-      $('weekly-redo').hidden = !(saved.parts && saved.tone && saved.tone !== currentTone() && !saved.redone && allow === 'ok');
-      renderReply(week.key, saved.reply);
+      $('weekly-redo').hidden = week.past || !(saved.parts && saved.tone && saved.tone !== currentTone() && !saved.redone && allow === 'ok');
+      renderReply(week.key, saved.reply, !week.past || Boolean(saved.reply && saved.reply.text), week.past);
     } else if (showFixed) {
       showLine(level === 'none' ? 'weekly_empty.none' : 'weekly_empty.failed'); // 決まった一言（spec §5）
       $('weekly-basis').hidden = true;
       renderReply(week.key, null, false);
     }
-    $('weekly-consent').hidden = !(on && !saved && level !== 'none' && allow === 'consent' && !declined);
-    if (!on || saved || level === 'none' || allow !== 'ok') return;
+    $('weekly-consent').hidden = !(on && !saved && !week.past && level !== 'none' && allow === 'consent' && !declined);
+    if (!on || saved || week.past || level === 'none' || allow !== 'ok') return;
     const key = `${week.key}|${currentTone()}`;
     if (tried.has(key)) return;
     tried.add(key);
@@ -335,5 +360,5 @@ const Weekly = (() => {
   // 起動時（report.js の最初の描画はこのファイルより前に走るため、ここで入口のチップと、まだなら作る）。閉じている間に終わったタイマーを数えたあとにする
   document.addEventListener('DOMContentLoaded', () => render());
 
-  return { target, levelOf, input, facts, lifeOf, clean, render, load };
+  return { target, shown, move, levelOf, input, facts, lifeOf, clean, render, load };
 })();

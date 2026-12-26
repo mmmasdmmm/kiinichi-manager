@@ -168,16 +168,16 @@ const Summary = (() => {
     return out;
   }
 
-  // ---------- ふりかえりの数（D-148・D-150）：週報と同じ週（日曜の日報を保存したあとはその週、それまでは先週。Weekly.target） ----------
+  // ---------- ふりかえりの数（D-148・D-150）：週報と同じ週（日曜の日報を保存したあとはその週、それまでは先週。‹ › で前の週も見られる。Weekly.shown） ----------
   // 割合（記録 ◯%）は採点に見えるのでやめ、数だけにする（P-11）
   function review(now = new Date()) {
-    const week = Weekly.target(now);
+    const week = Weekly.shown(now);
     const days = week.days;
     const reports = Report.load();
     const from = days[0].getTime(), to = addDays(days[6], 1).getTime();
     const doneList = Tasks.load().filter((t) => t.done && t.doneAt >= from && t.doneAt < to);
     const named = days.flatMap((d) => { const r = reports[dateStr(d)]; return r && Array.isArray(r.tasks) ? r.tasks : []; });
-    const tasksDone = Math.max(doneList.length, named.length); // 完了して7日たったタスクは消えるので、日報に入れた名前の数も見る
+    const tasksDone = Math.max(doneList.length, named.length); // 完了したタスクは90日で消えるので（D-216）、日報に入れた名前の数も見る
     // 見込みと実際（D-117）：その週に完了したタスクのうち、見込み時間とタイマーの記録の両方があるもの
     let estSum = 0, actSum = 0, paired = 0;
     for (const t of doneList) {
@@ -221,6 +221,9 @@ const Summary = (() => {
     }));
     Weekly.render(now); // 週報（AI）。なければここで作ってもらう（D-114・D-148）
     renderSuggestions(now); // 毎日の時刻の見直しの提案（D-159）
+  }
+  for (const [id, n] of [['review-prev', -1], ['review-next', 1]]) {
+    $(id).addEventListener('click', () => { Weekly.move(n); renderReview(new Date()); });
   }
   function dayRow(day, result, now) {
     const key = dateStr(day);
@@ -432,7 +435,7 @@ const Summary = (() => {
   const reviewVars = (s) => ({ label: s.label, hour: s.hour, value: s.value });
   const reviewToast = makeToast($('routine-review-toast'));
   function renderSuggestions(now = new Date()) {
-    const list = suggestions(now);
+    const list = Weekly.shown(now).past ? [] : suggestions(now); // 直近7日の話なので、過ぎた週では出さない（D-234）
     $('routine-review').hidden = !list.length;
     $('routine-review-list').replaceChildren(...list.map((s) => {
       const li = el('li', 'routine-review-item');
