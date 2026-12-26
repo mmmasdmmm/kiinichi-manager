@@ -39,6 +39,7 @@ class DialogueTest(unittest.TestCase):
                                        "after_report", "after_tasks_left", "after_concern", "after_looking_forward", "after_event"])  # 後ろの5つは D-162
         self.assertEqual(ids("rare"), ["open", "day7", "day30", "day100"])
         self.assertEqual(ids("first_launch"), ["default"])
+        self.assertEqual(ids("setup"), ["code", "level", "sleep", "day", "day_time", "meal", "meal_bath", "done"])  # 初期設定（D-225）
         text = json.dumps(data, ensure_ascii=False)
         self.assertNotIn("{meal}", text)  # 記録のくせは朝・昼・夜を入れて3つに分けた
         for word in ("オレ", "〜ぜ"):  # アハウの話し方は「／ アハウ：」の後ろだけ
