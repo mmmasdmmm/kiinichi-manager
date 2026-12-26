@@ -9,7 +9,7 @@ import struct
 import threading
 import zlib
 import unittest
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -138,7 +138,8 @@ class PwaTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         handler = functools.partial(QuietHandler, directory=str(APP_DIR))
-        cls.server = HTTPServer(("127.0.0.1", 0), handler)
+        # 1人ずつしか応対しない HTTPServer だと、ブラウザが先に開いて何も送らない接続があるとき、次の読み込みが止まる
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.server.server_port}/"
         cls.pw = sync_playwright().start()
