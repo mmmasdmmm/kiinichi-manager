@@ -33,13 +33,15 @@ const Settings = (() => {
   function setDevice(d) { if (d) set('device', JSON.stringify(d)); else remove('device'); }
   // 通知・週報の呼び出しに使える鍵があるか
   function ready() { return Boolean(device()); }
-  // 週報を作ってよいか：週報の権限がある端末で、送るものに同意したあと（D-171 ⑤）
+  // 週報を作ってよいか：週報の権限がある端末で、送るものに同意したあと（D-171 ⑤）。
+  // 送るものを増やしたら CONSENT を上げる。前の内容に同意した端末（true）にも、もう一度確認する（D-240）
+  const CONSENT = 2;
   function weekly() {
     const d = device();
     if (!d || !d.weekly) return 'none';
-    return d.consent ? 'ok' : 'consent';
+    return d.consent === CONSENT ? 'ok' : 'consent';
   }
-  function consentWeekly() { const d = device(); if (d) setDevice({ ...d, consent: true }); }
+  function consentWeekly() { const d = device(); if (d) setDevice({ ...d, consent: CONSENT }); }
 
   function authHeader() {
     const d = device();

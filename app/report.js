@@ -1,14 +1,16 @@
-// 日報画面（D-026 ②, D-027）。1日1件、「調子（3段階）・記録・気になったこと・明日へのメモ」（欄は D-149。どれも任意）。
+// 日報画面（D-026 ②, D-027）。1日1件、「調子（3段階）・記録・知っておいてほしいこと・明日へのメモ」（欄は D-149・D-240。どれも任意）。
+// 「知っておいてほしいこと」（know）は、その週の週報で必ず読む欄（weekly.js）。週報を使わない端末には出さない（読まれないため）。
 // 完了して「日報に入れる」にしたタスクの名前は、本人が書いた文と分けて tasks に持つ（D-149。今までは「できたこと」に「・名前」を足していた）。
-// 前の版の「やり残したこと」（left）は古い名前のまま残し、これまでの日報に出す（W-7）。
+// 前の版の「やり残したこと」（left）と「気になったこと」（concern）は古い名前のまま残し、これまでの日報に出す（W-7・D-240）。
 // 日付の区切りは朝4時（4時より前に書いた日報は前日の分。D-027, D-034）。
 // 書きかけは入力のたびに端末に保存し、開き直したら戻す（D-033）。
 // 保存は localStorage の db.reports（D-043。形は docs/data_schema.md）。util.js（日付・保存）、dialogue.js（セリフ）、ui.js を使う。
 
 const Report = (() => {
   const KEY = DB.reports;
-  const DRAFT_KEY = DB.reportDraft; // { date, mood, log, concern, memo } … 保存前の書きかけ（1件だけ）
-  const FIELDS = [['log', 'report-log'], ['concern', 'report-concern'], ['memo', 'report-memo']]; // 自由に書く欄
+  const DRAFT_KEY = DB.reportDraft; // { date, mood, log, know, memo } … 保存前の書きかけ（1件だけ）
+  const FIELDS = [['log', 'report-log'], ['know', 'report-know'], ['memo', 'report-memo']]; // 自由に書く欄
+  const OLD = ['left', 'concern']; // 前の版の欄。書きかけに残っていたら、消さずに日報へ移す
   const HISTORY_STEP = 7; // 「これまでの日報」は7日分ずつ出す（D-031）。データは消さない
   const MOODS = { good: '元気', normal: 'ふつう', tired: '疲れた' };
   const $ = (id) => document.getElementById(id);
@@ -21,7 +23,7 @@ const Report = (() => {
   const reportDate = todayKey; // 日報の日付（4時より前は前日）
   function dateLabel(key) { return labelLong(parseDay(key)); }
   const tasksOf = (e) => (e && Array.isArray(e.tasks) ? e.tasks.filter((x) => typeof x === 'string' && x) : []);
-  function hasContent(e) { return Boolean(e && (e.mood || e.log || e.concern || e.memo || e.left || tasksOf(e).length)); }
+  function hasContent(e) { return Boolean(e && (e.mood || e.log || e.know || e.concern || e.memo || e.left || tasksOf(e).length)); }
 
   // ---------- 書きかけ（D-033） ----------
   function loadDraft() {
@@ -46,7 +48,7 @@ const Report = (() => {
     if (!d || d.date === today) return;
     const entry = { mood: d.mood || null };
     for (const [k] of FIELDS) entry[k] = String(d[k] || '').trim();
-    if (d.left) entry.left = String(d.left).trim();
+    for (const k of OLD) if (d[k]) entry[k] = String(d[k]).trim();
     if (hasContent(entry)) {
       const all = load();
       all[d.date] = { ...(all[d.date] || {}), ...entry, savedAt: Date.now() }; // 完了したタスク（tasks）は残す
@@ -61,7 +63,7 @@ const Report = (() => {
     mood = value;
     for (const b of document.querySelectorAll('#report-form .mood')) b.setAttribute('aria-pressed', String(b.dataset.mood === value));
   }
-  // 記入完了（D-228）：この画面で、調子・記録・気になったこと・明日へのメモのどれかを入れて「保存する」「更新する」を押した日。
+  // 記入完了（D-228）：この画面で、調子・記録・知っておいてほしいこと・明日へのメモのどれかを入れて「保存する」「更新する」を押した日。
   // 仕事終わりに答えた調子や、完了したタスクが入っただけの日は、日報があっても（savedAt があっても）まだ記入完了ではない
   const isFiled = (r) => Boolean(r && r.formAt);
   // 画面を開いたときの一言（Q-A）：今日の分がまだ／記入完了。保存した直後は、返事（report_saved.*）だけを出す（C10-02）
@@ -116,7 +118,7 @@ const Report = (() => {
     }
     det.append(sum);
     const dl = document.createElement('dl');
-    const rows = [['記録', r.log], ['完了したタスク', tasksOf(r).join('、')], ['気になったこと', r.concern], ['明日へのメモ', r.memo], ['やり残したこと', r.left]];
+    const rows = [['記録', r.log], ['完了したタスク', tasksOf(r).join('、')], ['知っておいてほしいこと', r.know], ['明日へのメモ', r.memo], ['気になったこと', r.concern], ['やり残したこと', r.left]];
     for (const [label, value] of rows) {
       if (!value) continue;
       const dt = document.createElement('dt'); dt.textContent = label;
@@ -184,7 +186,7 @@ const Report = (() => {
     const key = shownDate || reportDate(now); // 画面に出している日付の日報として保存する（4時をまたいで開いていても食い違わない）
     const all = load();
     const draft = loadDraft();
-    if (draft && draft.date === key && draft.left && !(all[key] && all[key].left)) entry.left = String(draft.left).trim(); // 前の版の書きかけ
+    if (draft && draft.date === key) for (const k of OLD) if (draft[k] && !(all[key] && all[key][k])) entry[k] = String(draft[k]).trim(); // 前の版の書きかけ
     // 完了したタスク・前の版の「やり残したこと」は残す。formAt：画面から保存した時点（日曜はこれで週報をその週の分にする。W-1）
     all[key] = { ...(all[key] || {}), ...entry, savedAt: now.getTime(), formAt: now.getTime() };
     if (!save(all)) {
@@ -220,7 +222,7 @@ const Report = (() => {
   function changeTasks(at, fn) {
     const key = todayKey(at);
     const all = load();
-    const r = all[key] || { mood: null, log: '', concern: '', memo: '' };
+    const r = all[key] || { mood: null, log: '', know: '', memo: '' };
     const next = fn(r);
     if (hasContent(next)) all[key] = { ...next, savedAt: r.savedAt || Date.now() };
     else delete all[key]; // タスクだけだった日報から、そのタスクを外したら空になった
@@ -240,7 +242,7 @@ const Report = (() => {
   function setMoodFor(value, at = new Date()) {
     const key = todayKey(at);
     const all = load();
-    const r = all[key] || { mood: null, log: '', concern: '', memo: '' };
+    const r = all[key] || { mood: null, log: '', know: '', memo: '' };
     all[key] = { ...r, mood: value, savedAt: r.savedAt || Date.now() };
     if (!save(all)) return false;
     window.dispatchEvent(new Event('moodchange')); // ホームの表情（face.js）
@@ -270,8 +272,15 @@ const Report = (() => {
     });
   }
 
+  // 週報を使わない端末（権限がない・「週報の作成」がオフ）では、読まれない欄を出さない。書いてあれば出す
+  function renderKnow() {
+    $('report-know-field').hidden = !((Prefs.get('weekly') && Settings.weekly() !== 'none') || $('report-know').value);
+  }
+  for (const name of ['pushserverchange', 'pushrolechange']) window.addEventListener(name, renderKnow);
+
   function render(now = new Date()) {
     fillForm(now);
+    renderKnow();
     renderHistory(now);
     renderSay();
     if (typeof Weekly !== 'undefined') Weekly.render(now); // 週報（weekly.js。入口のチップと、まだなら作る）

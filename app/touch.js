@@ -235,8 +235,7 @@ const Scenes = (() => {
     if (sleep && sleep.time && planned && routineMinutes(sleep.time) > routineMinutes(planned) + LATE_MIN) keys.push({ key: 'home.after_late' });
     const left = Tasks.load().filter((t) => !t.done && t.due === y).length;
     if (left) keys.push({ key: 'home.after_tasks_left', vars: { n: left } });
-    if (yr && String(yr.concern || '').trim()) keys.push({ key: 'home.after_concern' });
-    const looking = yr && [yr.log, yr.concern, yr.memo].some((t) => String(t || '').includes('楽しみ'));
+    const looking = yr && [yr.log, yr.know, yr.memo].some((t) => String(t || '').includes('楽しみ'));
     if (looking && Calendar.eventsOn(logicalDay(now)).length) keys.push({ key: 'home.after_looking_forward' });
     const title = eventToRead(s, now);
     if (title) keys.push({ key: 'home.after_event', vars: { title }, title });

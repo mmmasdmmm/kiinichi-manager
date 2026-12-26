@@ -55,8 +55,8 @@ const SAVE_FAILED = '保存できませんでした。もう一度試してく�
 const DB = {
   meta: 'db.meta',               // { schema: 6 }
   tasks: 'db.tasks',             // [ { id, title, due, priority, subtasks: [ { id, title, done, doneAt } ], done, doneAt, createdAt, updatedAt, toReport } ]
-  reports: 'db.reports',         // { 'YYYY-MM-DD': { mood, log, concern, memo, tasks: [名前], left（旧）, savedAt } } … 欄は D-149
-  reportDraft: 'db.reportDraft', // { date, mood, log, concern, memo } … 保存前の書きかけ（この端末だけ）
+  reports: 'db.reports',         // { 'YYYY-MM-DD': { mood, log, know, memo, tasks: [名前], concern（旧）, left（旧）, savedAt } } … 欄は D-149・D-240
+  reportDraft: 'db.reportDraft', // { date, mood, log, know, memo } … 保存前の書きかけ（この端末だけ）
   records: 'db.records',         // { 'YYYY-MM-DD': { wake: { time: '07:12', at: 1794190000000 }, … } } … 日付は朝4時区切り
   timer: 'db.timer',             // { list: [ { id, name, minutes } ], running, done, cancelPending } … list は一覧のテンプレート（初めの4つも利用者が足したものも同じ形。D-206）
   pomodoro: 'db.pomodoro',       // { conf: { work, short, long, rounds, autoBreak, autoWork }, run } … ポモドーロの設定と、動いている回（D-207。この端末だけ）
@@ -67,7 +67,7 @@ const DB = {
   sync: 'db.sync',               // { url, token, lastAt, lastSig, dirty, error } … スプレッドシートへの控えの送り先と状態（D-050。この端末だけ）
   events: 'db.events',           // [ { id, title, memo, color, allDay, date, endDate, start, end, seriesId, createdAt, updatedAt } ] … 予定（D-164〜D-166。端末が正本。スプレッドシートに控え）
   eventSeries: 'db.eventSeries', // [ { id, title, memo, color, allDay, start, end, days, from, through, createdAt, updatedAt } ] … 予定のくり返しのもと（D-166）
-  weekly: 'db.weekly',           // { 週の初めの日付: { parts, tone, v, level, at, reply, redone }（古いものは { text, at }） } … 週報（D-058・D-148）
+  weekly: 'db.weekly',           // { 週の初めの日付: { parts, tone, v, level, at, know, reply, redone }（古いものは { text, at }） } … 週報（D-058・D-148）
   stats: 'db.stats',             // { days: { 日付: { notified, missed, skipped, unused, timers } }, closedThrough, lineShown } … 内部の記録（D-060 ⑩。この端末だけ・見せない）
   portrait: 'db.portrait',     // { w, h, alpha, scale, x, y, ui, at } … 写真から選んだ立ち絵の置き方と部品の透け具合（D-066, D-067。画像は IndexedDB。この端末だけ）
   faces: 'db.faces',           // 前の版で入れた「表情ごとの画像」の控え（D-219）。もう使わない（D-236）。初期設定に戻すと消える

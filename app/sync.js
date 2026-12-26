@@ -32,8 +32,9 @@ const Sync = (() => {
     const reports = Object.keys(reportsAll).sort().map((date) => {
       const r = reportsAll[date] || {};
       const tasks = Array.isArray(r.tasks) ? r.tasks.join('、') : '';
-      // 欄は D-149。done・tomorrow は貼り替える前の GAS（できたこと・明日いちばんにやること の列）のために同じ中身を添える
-      return { date, mood: MOODS[r.mood] || '', log: r.log || '', concern: r.concern || '', memo: r.memo || '', tasks, left: r.left || '', done: r.log || '', tomorrow: r.memo || '', savedAt: stamp(r.savedAt) };
+      // 欄は D-149。done・tomorrow は貼り替える前の GAS（できたこと・明日いちばんにやること の列）のために同じ中身を添える。
+      // 知っておいてほしいこと（D-240）も、列がまだない GAS では「気になったこと」の列に入るように concern に入れる
+      return { date, mood: MOODS[r.mood] || '', log: r.log || '', concern: r.concern || r.know || '', know: r.know || '', concernOld: r.concern || '', memo: r.memo || '', tasks, left: r.left || '', done: r.log || '', tomorrow: r.memo || '', savedAt: stamp(r.savedAt) };
     });
     const taskList = (Store.read(DB.tasks, []) || []).filter((t) => t && t.id);
     const tasks = taskList.map((t) => ({
