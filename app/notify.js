@@ -4,7 +4,7 @@
 //     食事 meal:<日付>:<項目>／就寝 sleep:<日付>／ほか call:<日付>:<項目>
 //     セリフ：食事の30分後 midday_check.meal_overdue、就寝ちょうど before_sleep.default、ほかは call_on_time.<項目>・call_late.<項目>（文がなければ送らない。仮案は D-213）
 //   （休憩の90分後の通知はやめた。休憩はアプリを開いたときにホームで促す：touch.js の BreakCall。D-194。予約済みの break:<日付> は次のすり合わせで取り消される）
-//   夜     night:<日付>                 就寝の1時間前。夕食・入浴・歯磨きの残りの数でセリフを変える。残りがなければ送らない
+//   夜     night:<日付>                 就寝の1時間前。夕食・入浴・歯磨きの残りの数でセリフを変える。残りがなければ送らない。「ひかえめ」のときも送らない（D-225）
 //   予定   event:<日付>:<印>            時刻のある予定の10分前（D-054・D-167）。予定の名前を本文に差し込む（メモは入れない）
 // 本文・題名・押したときの URL は端末の控え（notice.js の Notice。IndexedDB）にだけ置き、送信サーバーにはキーと時刻と汎用の一言だけを渡す（D-171 ④）。
 // 予定の印は予定の id だけから作る（名前・時刻は混ぜない。キーから予定が分からないように）
@@ -68,7 +68,7 @@ const Voice = (() => {
         : id === 'sleep' && mode === 'on' ? 'before_sleep.default' : `call_${mode === 'on' ? 'on_time' : 'late'}.${id}`;
       add(item(key, atOf(now, planned[id] + (mode === 'late' ? LATE_AFTER : 0)), trigger, null, { id, label }));
     }
-    if (planned.sleep !== null && st('sleep') === 'none') {
+    if (Prefs.callLevel() !== 'low' && planned.sleep !== null && st('sleep') === 'none') {
       const left = ['dinner', 'bath', 'brush'].filter((id) => (id === 'brush' || planned[id] !== null) && st(id) === 'none').length;
       if (left > 0) add(item(`night:${date}`, atOf(now, planned.sleep - NIGHT_BEFORE), left >= 3 ? 'night_check.many_left' : 'night_check.some_left'));
     }

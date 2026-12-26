@@ -238,7 +238,7 @@ migrateData();
 // callModes：毎日の時刻の項目ごとの声掛け 'on'（時刻ちょうど）・'late'（30分後、まだ記録がなければ）・'off'（D-098）。
 // CALL_LEVELS：3つの量（D-213）。選ぶと callModes を丸ごと置き換える。今の量は callModes から決める（別には覚えない）
 const CALL_LEVELS = {
-  low: { wake: 'off', breakfast: 'late', work_start: 'off', lunch: 'late', work_end: 'off', dinner: 'late', bath: 'off', sleep: 'off' },
+  low: { wake: 'on', breakfast: 'off', work_start: 'off', lunch: 'off', work_end: 'off', dinner: 'off', bath: 'off', sleep: 'on' }, // D-225（前は食事3つ）
   normal: { wake: 'on', breakfast: 'late', work_start: 'off', lunch: 'late', work_end: 'off', dinner: 'late', bath: 'off', sleep: 'on' },
   high: { wake: 'on', breakfast: 'late', work_start: 'on', lunch: 'late', work_end: 'on', dinner: 'late', bath: 'on', sleep: 'on' },
 };

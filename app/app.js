@@ -823,7 +823,7 @@ const CALL_LABELS = { on: 'ちょうど', late: '30分後', off: 'なし' };
 let callsOpen = false; // 「項目ごとに選ぶ」を開いているか（覚えない）
 let callKind = null;   // 選ぶ画面を開いている項目
 function callLevelText(level) {
-  if (level === 'low') return '朝食・昼食・夕食に、30分過ぎても記録がなければ声を掛けます。';
+  if (level === 'low') return '起床と就寝の時刻になったら声を掛けます。';
   if (level === 'normal') return '起床と就寝は時刻になったら、食事は30分過ぎても記録がなければ声を掛けます。';
   if (level === 'high') return `「ふつう」に加えて、${[...(DAYTIME.uses ? [DAYTIME.start, DAYTIME.end] : []), '入浴'].join('・')}も時刻になったら声を掛けます。`;
   return '今は項目ごとの設定です。上の3つから選ぶと、その内容に変わります。';

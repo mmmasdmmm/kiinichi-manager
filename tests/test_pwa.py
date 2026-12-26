@@ -6709,8 +6709,9 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(note(), "起床と就寝は時刻になったら、食事は30分過ぎても記録がなければ声を掛けます。")
         self.assertEqual(calls(), ["call:wake", "meal:breakfast", "meal:dinner", "meal:lunch", "sleep"])
         page.click("#call-levels [data-level=low]")
-        self.assertEqual([pressed(), calls()], [["ひかえめ"], ["meal:breakfast", "meal:dinner", "meal:lunch"]])
-        self.assertEqual(note(), "朝食・昼食・夕食に、30分過ぎても記録がなければ声を掛けます。")
+        self.assertEqual([pressed(), calls()], [["ひかえめ"], ["call:wake", "sleep"]])  # 起床と就寝だけ（D-225）
+        self.assertEqual(note(), "起床と就寝の時刻になったら声を掛けます。")
+        self.assertFalse([k for k in self.call_plan(page) if k.startswith("night")])  # 就寝の1時間前の確認も送らない
         page.click("#call-levels [data-level=high]")
         self.assertEqual([pressed(), calls()], [["しっかり"], ["call:bath", "call:wake", "call:work_end", "call:work_start", "meal:breakfast", "meal:dinner", "meal:lunch", "sleep"]])
         self.assertEqual(note(), "「ふつう」に加えて、仕事開始・仕事終わり・入浴も時刻になったら声を掛けます。")
