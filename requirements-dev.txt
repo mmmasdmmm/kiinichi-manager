@@ -2,3 +2,4 @@
 # 画面テスト（tests/test_pwa.py）は、これに加えて Chrome（/usr/bin/google-chrome）が必要
 playwright>=1.48
 PyYAML>=6
+Pillow>=10   # アイコンを作る scripts/build_icons.py と、そのテスト

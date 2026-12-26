@@ -42,9 +42,10 @@ const ASSETS = [
   './img/grain.svg',
   './img/mini-face.png',
   './manifest.webmanifest',
-  './icons/icon-180.png',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
+  './icons/kinich-120.png',
+  './icons/kinich-180.png',
+  './icons/kinich-192.png',
+  './icons/kinich-512.png',
   './send.html',
   './send.js',
   './settings.js',
@@ -142,7 +143,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(resolveMessage(msg).catch(() => msg).then((shown) =>
     self.registration.showNotification(shown.title || 'キィニチくん', {
       body: shown.body || '',
-      icon: 'icons/icon-192.png',
+      icon: 'icons/kinich-192.png',
       tag: msg.tag || 'kiinichi',
       data: { url: appUrl(shown.url) },
     })));

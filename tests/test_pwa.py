@@ -178,7 +178,24 @@ class PwaTest(unittest.TestCase):
         self.assertTrue({"192x192", "512x512"} <= sizes)
         for icon in m["icons"]:
             self.assertTrue((APP_DIR / icon["src"]).exists(), icon["src"])
-        self.assertTrue((APP_DIR / "icons/icon-180.png").exists())  # apple-touch-icon
+
+    def test_every_icon_setting_uses_the_same_drawing(self):
+        """アプリのアイコン（D-227）：iPhone のホーム画面・マニフェスト・通知・キャッシュのどれも、利用者の64マスの絵から作った新しい画像を指す"""
+        html = (APP_DIR / "index.html").read_text(encoding="utf-8")
+        touch = re.findall(r'<link rel="apple-touch-icon" sizes="(\d+)x\1" href="([^"]+)">', html)
+        self.assertEqual(touch, [("120", "icons/kinich-120.png"), ("180", "icons/kinich-180.png")])
+        self.assertEqual(html.count('rel="apple-touch-icon"'), 2)
+        manifest = [(i["sizes"].split("x")[0], i["src"]) for i in json.loads((APP_DIR / "manifest.webmanifest").read_text(encoding="utf-8"))["icons"]]
+        self.assertEqual(manifest, [("192", "icons/kinich-192.png"), ("512", "icons/kinich-512.png")])
+        sw = (APP_DIR / "sw.js").read_text(encoding="utf-8")
+        self.assertIn("icon: 'icons/kinich-192.png'", sw)
+        for size, src in touch + manifest:
+            self.assertIn(f"'./{src}'", sw)
+            head = (APP_DIR / src).read_bytes()[:26]
+            self.assertEqual((int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")), (int(size), int(size)), src)
+            self.assertIn(head[25], (2, 3), src)  # 透明な所がない（iPhone は透明を黒く塗る）
+        for name in ("index.html", "manifest.webmanifest", "sw.js"):
+            self.assertNotIn("icons/icon-", (APP_DIR / name).read_text(encoding="utf-8"), name)  # 前のアイコンはどこからも使わない
 
     def test_page_loads_and_service_worker_registers(self):
         page = self.new_page()
