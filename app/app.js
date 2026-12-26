@@ -1083,7 +1083,7 @@ function repairPush() {
 
 function explainError(e) {
   if (/許可されませんでした/.test(e.message)) {
-    return e.message + '。iPhoneの「設定」→「通知」→「マネージャー」で通知をオンにしてから、もう一度押してください';
+    return e.message + '。iPhoneの「設定」→「通知」で、このアプリ（ホーム画面のアイコンと同じ名前）の通知をオンにしてから、もう一度押してください';
   }
   return e.message;
 }

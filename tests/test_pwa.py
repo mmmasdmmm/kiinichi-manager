@@ -179,6 +179,15 @@ class PwaTest(unittest.TestCase):
         for icon in m["icons"]:
             self.assertTrue((APP_DIR / icon["src"]).exists(), icon["src"])
 
+    def test_name_under_the_icon_is_the_same_everywhere(self):
+        """ホーム画面のアイコンの下の名前（D-238）：iPhone 用の指定・題名・マニフェストで同じ。省略されない長さで、アプリの名前の一部"""
+        html = (APP_DIR / "index.html").read_text(encoding="utf-8")
+        m = json.loads((APP_DIR / "manifest.webmanifest").read_text(encoding="utf-8"))
+        names = [re.search(r'<title>(.*?)</title>', html)[1], re.search(r'name="apple-mobile-web-app-title" content="(.*?)"', html)[1], m["short_name"]]
+        self.assertEqual(names, ["一日サポート"] * 3)
+        self.assertLessEqual(len(m["short_name"]), 7)
+        self.assertIn(m["short_name"], m["name"])
+
     def test_every_icon_setting_uses_the_same_drawing(self):
         """アプリのアイコン（D-227）：iPhone のホーム画面・マニフェスト・通知・キャッシュのどれも、利用者の64マスの絵から作った新しい画像を指す"""
         html = (APP_DIR / "index.html").read_text(encoding="utf-8")
