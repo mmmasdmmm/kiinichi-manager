@@ -4816,6 +4816,51 @@ class PwaTest(unittest.TestCase):
         page.wait_for_function("document.getElementById('report-say-line').textContent !== '…'", timeout=3_000)
         self.assertEqual(self.visible_says(page, "report"), ["今日の分は受け取った。直すなら書き換えろ。"])
 
+    NOT_YET, FILED = "今日の分はまだだ。書けるときに書いておけ。", "今日の分は受け取った。直すなら書き換えろ。"
+
+    def report_say_is(self, page, text):
+        page.wait_for_function("(t) => document.getElementById('report-say-line').textContent === t", arg=text, timeout=3_000)
+
+    def test_answered_mood_or_done_task_is_not_a_filed_report(self):
+        """記入完了（D-228）：仕事終わりに調子を答えたり、タスクを完了しただけでは「まだ」のまま。日報の画面で入れて「更新する」を押したら完了"""
+        for put in ("Report.setMoodFor('good', new Date())", "Report.addDone('資料を送る', new Date())"):
+            with self.subTest(put=put):
+                page = self.report_page()
+                self.report_say_is(page, self.NOT_YET)
+                self.assertTrue(page.evaluate(put))  # 日報を開いたまま入ったとき
+                self.assertEqual([page.text_content("#report-save"), page.text_content("#report-status")], ["更新する", ""])
+                page.reload()
+                page.wait_for_function("dialogue !== null")
+                self.report_say_is(page, self.NOT_YET)
+                self.assertEqual([page.text_content("#report-save"), page.text_content("#report-status")], ["更新する", ""])
+                if "addDone" in put:  # タスクだけでは、押しても完了にならない（4つの欄のどれかが要る）
+                    page.click("#report-save")
+                    self.assertIn("1つの項目", page.text_content("#report-status"))
+                    self.assertNotIn("formAt", json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"])
+                    page.fill("#report-memo", "請求書を確認する")
+                page.click("#report-save")
+                page.wait_for_selector("#report-reply", state="visible", timeout=3_000)
+                page.reload()
+                page.wait_for_function("dialogue !== null")
+                self.report_say_is(page, self.FILED)
+                self.assertEqual(page.text_content("#report-status"), "保存済み（21:00）")
+                self.assertTrue(page.evaluate("Report.addDone('あとから終えた', new Date())"))  # 完了のあとにタスクが入っても、完了のまま
+                page.reload()
+                page.wait_for_function("dialogue !== null")
+                self.report_say_is(page, self.FILED)
+
+    def test_any_one_field_makes_a_filed_report(self):
+        """調子・記録・気になったこと・明日へのメモの、どれか1つだけでも記入完了（D-228）"""
+        for field in ("mood", "log", "concern", "memo"):
+            with self.subTest(field=field):
+                page = self.report_page()
+                page.click("#report-form .mood[data-mood=normal]") if field == "mood" else page.fill(f"#report-{field}", "ひとこと")
+                page.click("#report-save")
+                page.wait_for_selector("#report-reply", state="visible", timeout=3_000)
+                page.reload()
+                page.wait_for_function("dialogue !== null")
+                self.report_say_is(page, self.FILED)
+
     def test_task_check_reaction_only_when_completing(self):
         tasks = [{"id": "a", "title": "やる", "due": None, "done": False, "createdAt": 1},
                  {"id": "b", "title": "済み", "due": None, "done": True, "doneAt": int(datetime(2026, 11, 9, 9, 0).timestamp() * 1000), "createdAt": 2}]

@@ -61,12 +61,15 @@ const Report = (() => {
     mood = value;
     for (const b of document.querySelectorAll('#report-form .mood')) b.setAttribute('aria-pressed', String(b.dataset.mood === value));
   }
-  // 画面を開いたときの一言（Q-A）：今日の分をまだ保存していない／保存済み。保存した直後は、返事（report_saved.*）だけを出す（C10-02）
+  // 記入完了（D-228）：この画面で、調子・記録・気になったこと・明日へのメモのどれかを入れて「保存する」「更新する」を押した日。
+  // 仕事終わりに答えた調子や、完了したタスクが入っただけの日は、日報があっても（savedAt があっても）まだ記入完了ではない
+  const isFiled = (r) => Boolean(r && r.formAt);
+  // 画面を開いたときの一言（Q-A）：今日の分がまだ／記入完了。保存した直後は、返事（report_saved.*）だけを出す（C10-02）
   const say = makeSay($('report-say-line'));
   function renderSay() {
     const replying = !$('report-reply').hidden;
     $('report-say').hidden = replying;
-    if (!replying) say((load()[shownDate] || {}).savedAt ? 'report_status.saved' : 'report_status.not_yet');
+    if (!replying) say(isFiled(load()[shownDate]) ? 'report_status.saved' : 'report_status.not_yet');
   }
 
   let shownDate = null;
@@ -82,7 +85,7 @@ const Report = (() => {
     setMood(r.mood || null);
     for (const [k, id] of FIELDS) $(id).value = r[k] || '';
     renderTasks(saved);
-    $('report-status').textContent = draft ? '書きかけを戻しました（まだ保存していません）' : saved.savedAt ? `保存済み（${hm(new Date(saved.savedAt))}）` : '';
+    $('report-status').textContent = draft ? '書きかけを戻しました（まだ保存していません）' : isFiled(saved) ? `保存済み（${hm(new Date(saved.savedAt))}）` : '';
     $('report-status').className = 'status';
     $('report-save').textContent = saved.savedAt ? '更新する' : '保存する';
     $('report-reply').hidden = true;
@@ -227,7 +230,7 @@ const Report = (() => {
       const d = loadDraft();
       if (all[key]) {
         $('report-save').textContent = '更新する';
-        if (!d || d.date !== key) { $('report-status').textContent = `保存済み（${hm(new Date(all[key].savedAt))}）`; $('report-status').className = 'status'; }
+        if (isFiled(all[key]) && (!d || d.date !== key)) { $('report-status').textContent = `保存済み（${hm(new Date(all[key].savedAt))}）`; $('report-status').className = 'status'; }
       }
     }
     renderHistory();
@@ -246,7 +249,7 @@ const Report = (() => {
     if (shownDate === key) {
       setMood(value);
       $('report-save').textContent = '更新する';
-      if (!d || d.date !== key) { $('report-status').textContent = `保存済み（${hm(new Date(all[key].savedAt))}）`; $('report-status').className = 'status'; }
+      if (isFiled(all[key]) && (!d || d.date !== key)) { $('report-status').textContent = `保存済み（${hm(new Date(all[key].savedAt))}）`; $('report-status').className = 'status'; }
     }
     renderHistory();
     return true;
