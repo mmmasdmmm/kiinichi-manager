@@ -269,7 +269,7 @@ const Prefs = {
   setCallLevel(level) { return this.set('callModes', { ...CALL_LEVELS[level] }); },
 };
 // 前から使っていて声掛けを選んだことのない端末は、今までの届き方（起床はなし）を保存して、通知を勝手に増やさない（D-213）。
-// 新しく始める人は、初期設定を終えたときに「ふつう」を保存する（app.js の saveSetupRoutine）
+// 新しく始める人は、初期設定で選んだ量を保存する（setup.js。D-225）
 {
   const p = Store.read(DB.prefs, {});
   if (Store.read('setup.done') !== null && !(p && typeof p === 'object' && p.callModes)) Prefs.setCallMode('wake', 'off');

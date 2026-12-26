@@ -169,6 +169,7 @@ const Pomodoro = (() => {
     const have = reserved();
     const add = Object.keys(want).filter((k) => !have[k] || !have[k].ok);
     const drop = Object.keys(have).filter((k) => !want[k]);
+    if (Object.keys(want).length && !pushAllowed()) { setNotify('ng', PUSH_OFF); return; } // 通知を断った端末（D-225）
     if (!Object.keys(want).length && !drop.length) return;
     if (Object.keys(want).length) await Notice.put(want).catch(() => {}); // 本文と開く先は端末の控えにだけ置く
     if (add.length) setNotify('pending');

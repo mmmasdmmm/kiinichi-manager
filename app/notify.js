@@ -89,7 +89,7 @@ const Voice = (() => {
   let timer = null;
   function sync(now = new Date()) {
     chain = chain.then(async () => {
-      if (document.body.dataset.state !== 'ready' || !Settings.ready()) return;
+      if (document.body.dataset.state !== 'ready' || !Settings.ready() || !pushAllowed()) return; // 通知を断った端末の予約は入れない（D-225）
       const want = plan(now);
       const have = sent();
       // 先に端末の控えを書く（届いた通知の本文はここから出す）。書けなくても予約は続ける（届けば汎用の一言になる）

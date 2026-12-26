@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v80';
+const APP_VERSION = 'phase3-v81';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -20,11 +20,13 @@ const SETUP_DONE_KEY = 'setup.done';
 function isSetupDone() {
   let done = false;
   try { done = localStorage.getItem(SETUP_DONE_KEY) === '1'; } catch (_) {}
-  // 通知の許可を後から取り消した場合は設定し直してもらう
-  const granted = !('Notification' in window) || Notification.permission === 'granted';
-  // 設定を終えた端末と、招待で登録済みの端末は、やり直さなくてよい
-  return granted && (done || Settings.ready());
+  // 設定を終えた端末と、招待で登録して時刻も決めた端末は、やり直さなくてよい（登録だけ済ませて途中で閉じた端末は、続きから聞く）。
+  // 通知の許可は条件にしない：断っても、あとからオフにしても、そのまま使える（D-225）
+  return done || (Settings.ready() && Store.read(DB.routine) !== null);
 }
+// 通知が許可されているか。許可のない端末では、送信サーバーに予約を入れない（D-225）
+function pushAllowed() { return 'Notification' in window && Notification.permission === 'granted'; }
+const PUSH_OFF = '通知がオフです。「設定」→「仕様関連」で有効にできます'; // タイマーの画面に出す理由
 function decideState() {
   if (!isStandalone()) return 'safari';
   return isSetupDone() ? 'ready' : 'setup';
@@ -383,7 +385,11 @@ function todayPlansLine(now = new Date()) {
 const AGAIN_MS = 10 * 60 * 1000; // 同じ項目をこの間にもう一度記録したら短い確認（record_done.again）
 let lastRecord = { kind: null, at: 0 };
 const DEVIATION_KINDS = ['breakfast', 'lunch', 'dinner', 'bath'];
+// 初期設定を終えた日（D-225）：入れたばかりの時刻と比べて「早い」「遅い」「予定どおり」と言わない
+const isSetupDay = (now) => (Store.read(DB.scenes, {}) || {}).setup === todayKey(now);
+const WAKE_PLAIN = 1; // 起きたの返事のうち、予定どおりかどうかに触れない文（morning_wake.on_time の2つめ。3つの話し方とも）
 function recordTrigger(kind, now = new Date()) {
+  if (isSetupDay(now)) return kindOf(kind).trigger;
   if (kind === 'wake') return wakeTrigger(now);
   const base = kindOf(kind).trigger;
   if (!DEVIATION_KINDS.includes(kind)) return base;
@@ -569,7 +575,7 @@ function recordNow(kind) {
   const plans = kind === 'wake' ? todayPlansLine(now) : '';
   const takesMemo = kind === 'wake' || (!['work_end', 'sleep'].includes(kind) && Records.status('wake', Records.day(now)).state === 'done');
   const extra = again ? '' : plans || (takesMemo && typeof Scenes !== 'undefined' ? Scenes.memoForRecord(now) : '');
-  showLine(again ? 'record_done.again' : recordTrigger(kind, now), { extra });
+  showLine(again ? 'record_done.again' : recordTrigger(kind, now), { extra, index: kind === 'wake' && !again && isSetupDay(now) ? WAKE_PLAIN : undefined });
   if (kind === 'work_end') offerWorkEnd(now);
   applyRecords(now);
   return true;
@@ -1031,7 +1037,7 @@ async function enablePush(prepare) {
                                    : 'ホーム画面のアイコンから開いてください（Safariでは使えません）');
   }
   // 許可ダイアログは利用者の操作の直後に出す必要がある（iOSの制約）
-  const permission = await Notification.requestPermission();
+  const permission = pushAllowed() ? 'granted' : await Notification.requestPermission();
   if (permission !== 'granted') throw new Error('通知が許可されませんでした（' + permission + '）');
   if (prepare) await prepare();
   const { publicKey } = await Settings.api('/api/vapid-public-key', { auth: false });
@@ -1066,6 +1072,7 @@ function checkPush() {
 // 登録し直す。できたら true。タイマーと声掛けから同時に呼ばれても1回だけ行う
 let repairing = null;
 function repairPush() {
+  if (!pushAllowed()) return Promise.resolve(false); // 通知を断った端末（D-225）。確認の画面を勝手に出さない
   if (repairing) return repairing;
   repairing = enablePush()
     .then(() => { setText('push-status', '有効（送信サーバーに登録し直しました）', 'ok'); return true; })
@@ -1080,70 +1087,6 @@ function explainError(e) {
   }
   return e.message;
 }
-
-// 初期設定の毎日の時刻（D-187 ⑤）：まだ保存していない端末だけ聞く。日中の過ごし方は3つから1つ
-const setupRoutine = Store.read(DB.routine) === null;
-document.getElementById('setup-routine').hidden = !setupRoutine;
-let setupDaytime = DAYTIME.kind;
-for (const b of document.querySelectorAll('#setup-daytime [data-daytime]')) {
-  b.setAttribute('aria-pressed', String(b.dataset.daytime === setupDaytime));
-  b.addEventListener('click', () => {
-    setupDaytime = b.dataset.daytime;
-    Sound.play('select');
-    for (const x of document.querySelectorAll('#setup-daytime [data-daytime]')) x.setAttribute('aria-pressed', String(x === b));
-  });
-}
-// 起きる時刻・寝る時刻を確かめて保存する。だめなら理由を返す
-function saveSetupRoutine() {
-  if (!setupRoutine) return null;
-  const wake = document.getElementById('setup-wake').value, sleep = document.getElementById('setup-sleep').value;
-  if (!HHMM.test(wake) || !HHMM.test(sleep)) return '起きる時刻と寝る時刻を入れてください';
-  const [lo, hi] = BAND_RANGE.sleep;
-  const len = ((clockMin(wake) - clockMin(sleep)) % 1440 + 1440) % 1440;
-  if (len < lo || len > hi) return `寝る時刻から起きる時刻までは、${lo / 60}〜${hi / 60}時間にしてください`;
-  if (!Prefs.set('daytime', setupDaytime) || !Routine.save(Routine.defaults(wake, sleep, setupDaytime))) return SAVE_FAILED;
-  if (!Prefs.setCallLevel('normal')) return SAVE_FAILED; // 声掛けの量は「ふつう」から始める（D-213）
-  return null;
-}
-
-// 初回導線：招待コード（管理者は管理者用の鍵）→ 通知許可 → 登録 → 購読 を1回のボタン操作で行う（iOSは許可ダイアログに利用者の操作が必要。D-173）
-document.getElementById('setup-start').addEventListener('click', () => {
-  const status = document.getElementById('setup-status');
-  const invite = document.getElementById('setup-invite').value.trim();
-  let prepare = null;
-  if (!Settings.device()) { // 登録済みで、許可だけ取り直すときは招待コードは要らない
-    if (!invite) {
-      status.textContent = '招待コードを入力してください';
-      status.className = 'status ng';
-      return;
-    }
-    prepare = () => Settings.register(invite);
-  }
-  const bad = saveSetupRoutine();
-  if (bad) {
-    status.textContent = bad;
-    status.className = 'status ng';
-    return;
-  }
-  status.textContent = '設定中…';
-  status.className = 'status';
-  enablePush(prepare)
-    .then(() => {
-      Sound.play('decide'); // 有効にできた（D-145）
-      try { localStorage.setItem(SETUP_DONE_KEY, '1'); } catch (_) {}
-      setText('push-status', '有効（送信サーバーに登録済み）', 'ok');
-      document.body.dataset.state = 'ready';
-      Settings.announce(); // 声掛けの予約を、この送信サーバーに入れる
-      renderPush();
-      if (setupRoutine && setupDaytime !== DAYTIME.kind) location.reload(); // 日中の過ごし方の名前・記録を読み直す（D-187）
-      else window.dispatchEvent(new Event('routinechange'));
-    })
-    .catch((e) => {
-      Sound.play('open');
-      status.textContent = '失敗: ' + explainError(e);
-      status.className = 'status ng';
-    });
-});
 
 // ---------- 通知の設定（仕様関連。D-173） ----------
 const $id = (id) => document.getElementById(id);
@@ -1222,10 +1165,12 @@ function inviteMessage(r) {
   return [
     'キィニチくん manager の招待コードです。',
     `1. iPhone の Safari で開く：${url}`,
-    '2. 共有ボタン →「ホーム画面に追加」',
-    `3. ホーム画面のアイコンから開き、招待コード「${r.code}」を入力して「通知を有効にして始める」`,
+    '2. 「共有」→「ホーム画面に追加」を選び、「ウェブアプリとして開く」をオンにして追加する',
+    `3. ホーム画面のアイコンから開き、招待コード「${r.code}」を入力する`,
     '4. 通知の確認で「許可」を選ぶ',
+    '',
     `招待コードは1回のみ使用でき、有効期限は${until}です。iOS 16.4 以降が必要です。`,
+    '記録は iPhone の中に保存されるので、アプリを削除すると消えます。機種変更のときは、先に「設定」→「仕様関連」→「引っ越し」で書き出してください。',
   ].join('\n');
 }
 $id('invite-copy').addEventListener('click', async () => {
@@ -1289,7 +1234,7 @@ $id('stats-load').addEventListener('click', () => {
 document.getElementById('enable-push').addEventListener('click', () => {
   setText('push-status', '設定中…', '');
   enablePush()
-    .then(() => { Sound.play('decide'); setText('push-status', '有効（送信サーバーに登録済み）', 'ok'); }) // 有効にできた＝決定、だめ＝開ける（D-145）
+    .then(() => { Sound.play('decide'); setText('push-status', '有効（送信サーバーに登録済み）', 'ok'); Settings.announce(); }) // 有効にできた＝決定、だめ＝開ける（D-145）。断っていた間の声掛けの予約を入れる（D-225）
     .catch((e) => { Sound.play('open'); setText('push-status', '失敗: ' + explainError(e), 'ng'); });
 });
 

@@ -76,10 +76,10 @@ const JpHoliday = (() => {
 
 const Routine = {
   // はじめの値（D-187 ④。一般的な目安）：睡眠 23:00 から7時間30分（起床 6:30）・仕事 9:00〜18:00（学校は 8:30〜15:30）。
-  // 休日は同じで仕事なし。休日は土日。wake・sleep を渡すと、起床・就寝と朝食（起床の30分後）をそれに合わせる（初期設定。D-187 ⑤）
-  defaults(wake = '06:30', sleep = '23:00', daytime = DAYTIME.kind) {
+  // 休日は同じで仕事なし。休日は土日。wake・sleep を渡すと、起床・就寝と朝食（起床の30分後）をそれに合わせる（初期設定。D-187 ⑤）。rest はほかの項目の時刻（D-225）
+  defaults(wake = '06:30', sleep = '23:00', daytime = DAYTIME.kind, rest = {}) {
     const [ws, we] = daytime === 'school' ? ['08:30', '15:30'] : ['09:00', '18:00'];
-    const weekday = routineBandsFromPoints({ wake, breakfast: clockHm(clockMin(wake) + 30), work_start: ws, lunch: '12:00', work_end: we, dinner: '19:00', bath: '21:00', sleep });
+    const weekday = routineBandsFromPoints({ wake, breakfast: clockHm(clockMin(wake) + 30), work_start: ws, lunch: '12:00', work_end: we, dinner: '19:00', bath: '21:00', sleep, ...rest });
     return { weekday, holiday: { ...weekday, work: null }, holidays: [0, 6], publicHolidays: true, breaks: [], days: {} }; // publicHolidays：祝日も休日にする（D-094）。breaks：休みの期間（D-189）。days：その日だけの区分（D-190）
   },
   // D-187 より前のはじめの値（D-155。作者の時刻）。設定を終えていて毎日の時刻を保存していない端末は、これを保存して時刻を変えない（D-187 ⑥）

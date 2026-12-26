@@ -296,9 +296,9 @@ class PwaTest(unittest.TestCase):
         self.assertFalse(page.is_visible("#main"))
         self.assertFalse(page.is_visible("#onboard-setup"))
 
-    def setup_page(self):
+    def setup_page(self, init_script=""):
         """初期設定の画面と、2つの送信サーバーの偽物（呼ばれた内容を calls に残す）"""
-        page = self.new_page(permissions=["notifications"], init_script=FAKE_PUSH)
+        page = self.new_page(permissions=["notifications"], init_script=FAKE_PUSH + init_script)
         calls = []
 
         def fake_worker(route):
@@ -321,30 +321,59 @@ class PwaTest(unittest.TestCase):
                 route.fulfill(status=200, content_type="application/json", headers=cors, body='{"ok":true}')
 
         page.route("https://kiinichi-push-v2.numwm.workers.dev/**", fake_worker)
+        for url, handler in self.REAL_LINES.items():
+            page.route(url, handler)
         page.goto(self.base + "index.html?mode=standalone")
+        page.wait_for_function("dialogue !== null")
         self.assertEqual(page.get_attribute("body", "data-state"), "setup")
         self.assertFalse(page.is_visible("#main"))
         page.wait_for_selector("#sw-status.ok", state="attached", timeout=10_000)
         return page, calls
 
-    def test_first_launch_setup_with_invite_registers_device(self):
-        """友人の初期設定（D-173）：招待コード → 許可 → 端末の ID と鍵を作って登録 → 購読。鍵は端末にだけ置く"""
-        page, calls = self.setup_page()
-        # 何も入れずに押す → 招待コードを促し、setup のまま
+    def setup_next(self, page, now=None):
+        """初期設定の「次へ」を押し、次の画面が出るまで待つ。now は次の画面の名前"""
         page.click("#setup-start")
-        page.wait_for_function("document.getElementById('setup-status').textContent.includes('招待コード')", timeout=5_000)
-        self.assertEqual(page.get_attribute("body", "data-state"), "setup")
+        if now:
+            page.wait_for_function("(n) => document.getElementById('onboard-setup').dataset.page === n", arg=now, timeout=5_000)
+
+    def setup_to_level(self, page):
+        """話し方と招待コードを済ませて、声掛けの量の画面まで進む"""
+        self.setup_next(page, "code")
+        page.fill("#setup-invite", "ABCD-EFGH-JKLM")
+        self.setup_next(page, "level")
+
+    def setup_time(self, page, item):
+        return page.text_content(f"#onboard-setup [data-time={item}] .setup-time span")
+
+    def test_first_launch_setup_with_invite_registers_device(self):
+        """友人の初期設定（D-173・D-225）：話し方 → 招待コードで登録 → 声掛けの量 → 時刻 → 許可 → 購読。鍵は端末にだけ置く"""
+        page, calls = self.setup_page()
+        self.setup_next(page, "code")
+        # 何も入れずに押す → 招待コードを促し、進まない
+        page.click("#setup-start")
+        self.assertEqual(page.text_content("#setup-status"), "招待コードを入力してください")
         self.assertEqual(calls, [])
         # 違う招待コード → 送信サーバーの理由を出し、登録しない
         page.fill("#setup-invite", "WRONG")
         page.click("#setup-start")
         page.wait_for_function("document.getElementById('setup-status').textContent.includes('招待コードが違う')", timeout=5_000)
+        self.assertEqual(page.get_attribute("#onboard-setup", "data-page"), "code")
         self.assertIsNone(page.evaluate("localStorage.getItem('push.device')"))
-        # 正しい招待コード
+        # 正しい招待コード → この画面で登録まで済ませる。戻っても、もう一度は使わない
         page.fill("#setup-invite", "ABCD-EFGH-JKLM")
+        self.setup_next(page, "level")
+        registers = lambda: [c for c in calls if c.method == "POST" and c.url.endswith("/api/register")]
+        self.assertEqual(len(registers()), 2)
+        page.click("#setup-back")
+        self.assertTrue(page.evaluate("document.getElementById('setup-invite').readOnly"))
+        self.setup_next(page, "level")
+        self.assertEqual(len(registers()), 2)
+        self.assertEqual(page.get_attribute("body", "data-state"), "setup")
+        for now in ("sleep", "day", "meal"):
+            self.setup_next(page, now)
         page.click("#setup-start")
         page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
-        reg = [c for c in calls if c.method == "POST" and c.url.endswith("/api/register")][-1]
+        reg = registers()[-1]
         self.assertTrue(reg.url.startswith("https://kiinichi-push-v2.numwm.workers.dev/"))
         p = json.loads(reg.post_data)
         self.assertRegex(p["id"], r"^[A-Za-z0-9_-]{22}$")
@@ -364,35 +393,184 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_visible("#push-unregister") and page.is_visible("#push-rotate"))
         self.assertFalse(page.is_visible("#push-join") or page.is_visible("#owner-card"))
 
-    def test_first_launch_setup_asks_wake_sleep_and_daytime(self):
-        """初期設定で起きる時刻・寝る時刻・日中の過ごし方を聞く（D-187 ⑤）。間が短すぎれば保存しない。学校なら読み直して名前が変わる"""
+    def test_setup_asks_times_and_saves_at_the_end(self):
+        """時刻（D-225）：−と＋は1時間ずつ、数字を押すと直接入れられる。起床を動かすと朝食は30分後についてくる（朝食を自分で動かすまで）。
+        間が短すぎれば進まない。最後に押すまで保存しない。学校なら読み直して名前が変わり、ホームの一言も出る"""
         page, calls = self.setup_page()
-        self.assertTrue(page.is_visible("#setup-routine"))
-        self.assertEqual((page.input_value("#setup-wake"), page.input_value("#setup-sleep")), ("06:30", "23:00"))
-        page.fill("#setup-invite", "ABCD-EFGH-JKLM")
-        page.fill("#setup-wake", "23:30")
+        self.setup_to_level(page)
+        page.click("#setup-level [data-level=high]")
+        self.setup_next(page, "sleep")
+        self.assertEqual((self.setup_time(page, "wake"), self.setup_time(page, "sleep")), ("6:30", "23:00"))
+        page.fill("[data-time=wake] input", "23:30")
         page.click("#setup-start")
         self.assertIn("1〜16時間にしてください", page.text_content("#setup-status"))
-        self.assertIsNone(page.evaluate("localStorage.getItem('db.routine')"))
-        page.fill("#setup-wake", "07:30")
-        page.fill("#setup-sleep", "00:30")
+        self.assertEqual(page.get_attribute("#onboard-setup", "data-page"), "sleep")
+        page.fill("[data-time=wake] input", "06:45")
+        self.assertEqual(page.text_content("#setup-status"), "")
+        page.click("[data-time=wake] button[aria-label='起床を1時間遅く']")
+        page.click("[data-time=sleep] button[aria-label='就寝を1時間遅く']")
+        page.fill("[data-time=sleep] input", "")  # 空にしたら変えない
+        self.assertEqual((self.setup_time(page, "wake"), self.setup_time(page, "sleep")), ("7:45", "0:00"))
+        self.setup_next(page, "day")
+        self.assertEqual((self.setup_time(page, "work_start"), self.setup_time(page, "work_end")), ("9:00", "18:00"))
+        page.click("#setup-daytime [data-daytime=none]")
+        self.assertTrue(page.is_hidden("#setup-work"))
         page.click("#setup-daytime [data-daytime=school]")
+        self.assertEqual((self.setup_time(page, "work_start"), self.setup_time(page, "work_end")), ("8:30", "15:30"))
+        page.click("[data-time=work_end] button[aria-label='終わりを1時間早く']")
+        self.setup_next(page, "meal")
+        self.assertEqual(self.setup_time(page, "breakfast"), "8:15")
+        page.click("[data-time=breakfast] button[aria-label='朝食を1時間早く']")
+        page.fill("[data-time=bath] input", "20:15")
+        page.click("#setup-back"); page.click("#setup-back")
+        page.click("[data-time=wake] button[aria-label='起床を1時間早く']")
+        self.setup_next(page, "day")
+        self.setup_next(page, "meal")
+        self.assertEqual(self.setup_time(page, "breakfast"), "7:15")  # 自分で動かしたので、もうついてこない
+        self.assertIsNone(page.evaluate("localStorage.getItem('db.routine')"))
+        page.evaluate("navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))")  # 読み直しのあとも、本物のセリフ集を読ませる
         with page.expect_navigation(timeout=10_000):
             page.click("#setup-start")
-        page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
+        page.wait_for_function("document.body.dataset.state === 'ready' && dialogue !== null", timeout=10_000)
         r = json.loads(page.evaluate("localStorage.getItem('db.routine')"))
-        self.assertEqual(r["weekday"]["sleep"], {"start": "00:30", "min": 420})
-        self.assertEqual(r["weekday"]["breakfast"]["start"], "08:00")
-        self.assertEqual(r["weekday"]["work"], {"start": "08:30", "min": 420})
+        self.assertEqual(r["weekday"]["sleep"], {"start": "00:00", "min": 405})
+        self.assertEqual([r["weekday"][k]["start"] for k in ("breakfast", "lunch", "dinner", "bath")], ["07:15", "12:00", "19:00", "20:15"])
+        self.assertEqual(r["weekday"]["work"], {"start": "08:30", "min": 360})
         self.assertIsNone(r["holiday"]["work"])
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["daytime"], "school")
         self.assertEqual(page.evaluate("ROUTINE_ITEMS.find(([id]) => id === 'work_start')[1]"), "授業開始")
-        # 毎日の時刻を保存済みなら、初期設定では聞かない（許可を取り直すとき）
-        page.evaluate("localStorage.removeItem('setup.done')")
-        page.context.clear_permissions()
+        page.wait_for_function("kinichOnly(candidates('setup.done')[0]) === document.getElementById('bubble-text').textContent", timeout=3_000)
+        # 毎日の時刻を保存済みなら、もう一度の初期設定では時刻を聞かず、上書きしない（登録も済んでいるので招待コードも聞かない）
+        page.evaluate("localStorage.removeItem('setup.done'); localStorage.removeItem('push.device')")
         page.reload()
         self.assertEqual(page.get_attribute("body", "data-state"), "setup")
-        self.assertTrue(page.is_hidden("#setup-routine"))
+        self.assertEqual(page.evaluate("Setup.flow()"), ["tone", "code", "level"])
+
+    def test_setup_line_and_pages_follow_level(self):
+        """量ごとの違い（D-225）：「ひかえめ」は食事を聞かずに5画面。「しっかり」は日中の時刻と入浴も聞く。光る印と説明が選んだ量に合い、一言は選んだ話し方で出る"""
+        page, calls = self.setup_page()
+        said = lambda key: self.assertEqual(page.text_content("#setup-line"), page.evaluate("(k) => kinichOnly(candidates(k)[0])", key), key)
+        lamps = lambda: page.eval_on_selector_all("#setup-lamps li.on", "els => els.map((e) => e.textContent).join('・')")
+        said("first_launch.default")
+        page.click("#setup-tone [data-tone=friend]")
+        self.assertEqual(page.evaluate("Prefs.get('tone')"), "friend")
+        said("first_launch.default")
+        self.setup_next(page, "code")
+        said("setup.code")
+        page.fill("#setup-invite", "ABCD-EFGH-JKLM")
+        page.press("#setup-invite", "Enter")
+        page.wait_for_function("document.getElementById('onboard-setup').dataset.page === 'level'", timeout=5_000)
+        said("setup.level")
+        self.assertEqual(page.text_content("#setup-level [aria-pressed=true]"), "ふつう")
+        want = {"low": ("起床・就寝", "起床と就寝の時刻になったら声を掛けます。", ["tone", "code", "level", "sleep", "day"]),
+                "normal": ("起床・朝食・昼食・夕食・就寝", "起床と就寝は時刻になったら、食事は30分過ぎても記録がなければ声を掛けます。", ["tone", "code", "level", "sleep", "day", "meal"]),
+                "high": ("起床・朝食・始業・昼食・終業・夕食・入浴・就寝", "「ふつう」に加えて、始業・終業・入浴も時刻になったら声を掛けます。", ["tone", "code", "level", "sleep", "day", "meal"])}
+        for level, (on, note, flow) in want.items():
+            page.click(f"#setup-level [data-level={level}]")
+            self.assertEqual((lamps(), page.text_content("#setup-level-note"), page.evaluate("Setup.flow()")), (on, note, flow))
+            self.assertEqual(page.locator("#setup-steps i").count(), len(flow))
+        self.setup_next(page, "sleep"); said("setup.sleep")
+        self.setup_next(page, "day"); said("setup.day_time")
+        page.click("#setup-daytime [data-daytime=none]")
+        self.setup_next(page, "meal"); said("setup.meal_bath")
+        self.assertTrue(page.is_visible("[data-time=bath]"))
+        for _ in range(3):
+            page.click("#setup-back")
+        self.assertEqual((lamps(), page.text_content("#setup-level-note")), ("起床・朝食・昼食・夕食・入浴・就寝", "「ふつう」に加えて、入浴も時刻になったら声を掛けます。"))
+        page.click("#setup-level [data-level=normal]")
+        self.setup_next(page, "sleep")
+        self.setup_next(page, "day"); said("setup.day")
+        self.assertTrue(page.is_hidden("#setup-work"))
+        self.assertEqual(page.text_content("#setup-start"), "次へ")
+        self.setup_next(page, "meal"); said("setup.meal")
+        self.assertTrue(page.is_hidden("[data-time=bath]"))
+        self.assertEqual((page.text_content("#setup-start"), page.text_content("#setup-status")), ("通知をオンにして始める", "次に出る確認で「許可」を押してください"))
+
+    def test_setup_can_start_without_notifications(self):
+        """通知を断っても始められる（D-225）。ホームに通知の印は出さず、送信サーバーに予約も入れない。タイマーには届かない理由を出し、確認をもう一度勝手に出さない"""
+        page, calls = self.setup_page(init_script="""(() => { let st = sessionStorage.getItem('perm') || 'default'; window.__asked = 0;
+          Object.defineProperty(Notification, 'permission', { get: () => st, configurable: true });
+          Notification.requestPermission = () => { window.__asked++; st = 'denied'; sessionStorage.setItem('perm', st); return Promise.resolve(st); }; })();""")
+        self.setup_to_level(page)
+        page.click("#setup-level [data-level=low]")
+        self.setup_next(page, "sleep")
+        self.setup_next(page, "day")
+        self.assertEqual(page.text_content("#setup-start"), "通知をオンにして始める")
+        page.click("#setup-start")
+        page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
+        self.assertEqual(page.evaluate("[window.__asked, Prefs.callLevel(), localStorage.getItem('setup.done')]"), [1, "low", "1"])
+        self.assertEqual(self.bubble(page), page.evaluate("kinichOnly(candidates('setup.done')[0])"))
+        self.assertTrue(page.is_hidden("#push-alert"))
+        page.evaluate("Voice.sync(); location.hash = '#timer'")
+        page.click("#timer-list li[data-id=work] .task-main")
+        page.wait_for_function("document.getElementById('timer-notify').textContent.includes('通知がオフです')", timeout=5_000)
+        page.wait_for_timeout(300)
+        self.assertEqual(page.evaluate("window.__asked"), 1)
+        self.assertFalse([c.url for c in calls if "/api/subscribe" in c.url or "/api/schedule" in c.url])
+        page.reload()  # 開き直しても、初期設定に戻らない
+        self.assertEqual(page.get_attribute("body", "data-state"), "ready")
+
+    def test_setup_resumes_when_closed_halfway(self):
+        """途中で閉じたら（D-225）：招待コードの登録まで済んでいても、ホームには出さず続きから聞く。招待コードはもう聞かない。見えない所であいさつを済ませない"""
+        page, calls = self.setup_page()
+        self.setup_to_level(page)
+        page.reload()
+        page.wait_for_function("dialogue !== null")
+        self.assertEqual(page.get_attribute("body", "data-state"), "setup")
+        self.assertEqual(page.evaluate("Setup.flow()"), ["tone", "level", "sleep", "day", "meal"])
+        page.wait_for_timeout(300)
+        self.assertIsNone(page.evaluate("(JSON.parse(localStorage.getItem('db.scenes')) || {}).first || null"))
+        # 通信できないとき
+        off, _ = self.setup_page()
+        self.setup_next(off, "code")
+        off.unroute("https://kiinichi-push-v2.numwm.workers.dev/**")
+        off.route("https://kiinichi-push-v2.numwm.workers.dev/**", lambda r: r.abort())
+        off.fill("#setup-invite", "ABCD-EFGH-JKLM")
+        off.click("#setup-start")
+        off.wait_for_function("document.getElementById('setup-status').textContent.includes('通信できませんでした')", timeout=5_000)
+        self.assertEqual((off.is_enabled("#setup-start"), off.input_value("#setup-invite")), (True, "ABCD-EFGH-JKLM"))
+
+    def test_setup_pages_fit_and_lines_stay_in_two_rows(self):
+        """初期設定の画面（D-225）：どの量・どの話し方でも、幅 360・375・390 で一言は2行以内、横にはみ出さず、1画面に収まる。押す所は 44px 以上"""
+        for size in ((360, 740), (375, 667), (390, 844)):
+            page = self.new_page(permissions=["notifications"])
+            page.set_viewport_size({"width": size[0], "height": size[1]})
+            for url, handler in self.REAL_LINES.items():
+                page.route(url, handler)
+            page.goto(self.base + "index.html?mode=standalone")
+            page.wait_for_function("dialogue !== null")
+            bad = page.evaluate("""() => { const out = []; const $ = (id) => document.getElementById(id);
+              localStorage.setItem('push.device', JSON.stringify({ id: 'a', secret: 'b', role: 'member' })); // 招待コードの画面を通り抜ける
+              for (const level of ['normal', 'high']) for (const tone of ['client', 'friend', 'sweet']) {
+                while (!$('setup-back').hidden) $('setup-back').click();
+                document.querySelector(`#setup-tone [data-tone=${tone}]`).click();
+                for (;;) {
+                  const name = [level, tone, $('onboard-setup').dataset.page].join(' ');
+                  if (name.endsWith('level')) document.querySelector(`#setup-level [data-level=${level}]`).click();
+                  const line = $('setup-line'); const rows = line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight);
+                  if (!line.textContent || rows > 2.05) out.push([name, '一言', rows]);
+                  const root = document.documentElement;
+                  if (root.scrollWidth > innerWidth) out.push([name, '横', root.scrollWidth]);
+                  if (root.scrollHeight > innerHeight + 1) out.push([name, '縦', root.scrollHeight]);
+                  for (const b of $('onboard-setup').querySelectorAll('button, input')) { const r = b.getBoundingClientRect(); if (r.width && (r.height < 44 || r.left < 0 || r.right > innerWidth)) out.push([name, b.id || b.textContent, r.width, r.height]); }
+                  if ($('setup-start').textContent !== '次へ') break;
+                  $('setup-start').click();
+                }
+              } return out; }""")
+            self.assertEqual(bad, [], size)
+
+    def test_setup_day_replies_do_not_judge_time(self):
+        """初期設定を終えた日（D-225）：記録の返事で「早い」「遅い」「予定どおり」と言わない。次の日からは今までどおり"""
+        scenes = lambda day: "localStorage.setItem('db.scenes', JSON.stringify({ first: '%s', setup: '%s' }));" % (day, day)
+        for tone in ("client", "friend", "sweet"):
+            page = self.clock_page(21, 30, routes=self.REAL_LINES, init_script=scenes("2026-11-09") + "localStorage.setItem('db.prefs', JSON.stringify({ tone: '%s' }));" % tone)
+            self.assertEqual(page.evaluate("[recordTrigger('wake'), recordTrigger('lunch'), recordTrigger('bath')]"), ["morning_wake.on_time", "record_done.lunch", "record_done.bath"])
+            page.evaluate("recordNow('wake')")
+            said = self.bubble(page)
+            self.assertIn(page.evaluate("kinichOnly(candidates('morning_wake.on_time')[1])"), said)
+            self.assertIsNone(re.search("予定どおり|時間どおり|早い|遅い|寝坊", said), said)
+        page = self.clock_page(21, 30, routes=self.REAL_LINES, init_script=scenes("2026-11-08"))
+        self.assertEqual(page.evaluate("[recordTrigger('wake'), recordTrigger('lunch')]"), ["morning_wake.late", "record_done.lunch_late"])
 
     def test_previous_server_keys_are_removed_and_device_registers_by_invite(self):
         """段 8（D-185）：前の送信サーバーの合言葉・URL・印は起動時に消す。合言葉だけの端末は初期設定に戻り、
@@ -665,7 +843,7 @@ class PwaTest(unittest.TestCase):
     SCENE_LINES = {
         "touch": ["rapid:連続", "warn:注意", "after_warn:注意後", "stop:打ち切り", "return:再訪", "morning:朝のタッチ", "day:昼のタッチ", "night:夜のタッチ", "latenight:深夜のタッチ", "head:頭"],
         "hold": ["head:頭の長押し"],
-        "first_launch": ["default:初回"],
+        "setup": ["done:初回"],
         "home": ["tasks_some:{done}つ片づいた。残り{left}", "tasks_all:全部片づいた", "tired_today:疲れた日", "after_tired:疲れた翌日", "after_late:遅寝の翌日",
                  "after_report:把握した", "after_tasks_left:昨日のタスク{n}件", "after_concern:気にしていたこと", "after_looking_forward:楽しみの予定", "after_event:昨日の「{title}」"],
         "rare": ["open:レア", "day7:7日目", "day30:30日目", "day100:100日目"],
@@ -2435,7 +2613,7 @@ class PwaTest(unittest.TestCase):
             self.assertIn("rgba(232, 196, 92, 0.55)", line, view)
 
     def test_no_rounded_buttons_anywhere(self):
-        """角丸のボタンを残さない。はじめにの「通知を有効にして始める」と仕様関連の「通知を有効にする」も斜めの角の主ボタン（D-064 ⑦、CR-S01, CR-S03）"""
+        """角丸のボタンを残さない。初期設定の主ボタンと仕様関連の「通知を有効にする」も斜めの角の主ボタン（D-064 ⑦、CR-S01, CR-S03）"""
         html = (APP_DIR / "index.html").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"<button(?![^>]*class=)[^>]*>", html), [])  # 部品の形の付いていない素のボタンがない
         page = self.new_page(permissions=["notifications"])
@@ -6625,7 +6803,8 @@ class PwaTest(unittest.TestCase):
         self.assertIn("K7QM-3WZP-H2RA", text)
         self.assertIn(self.base, text)  # アプリの場所（index.html は付けない）
         self.assertNotIn("index.html", text)
-        self.assertIn("ホーム画面に追加", text)
+        for part in ("ホーム画面に追加", "「ウェブアプリとして開く」をオン", "「許可」を選ぶ", "アプリを削除すると消えます", "「引っ越し」で書き出してください"):
+            self.assertIn(part, text)
         self.assertIn("案内文をコピーしました", page.text_content("#invite-status"))
         # 記録がまだない
         page.click("#stats-load")
@@ -6745,9 +6924,11 @@ class PwaTest(unittest.TestCase):
         new = self.new_page(permissions=["notifications"])
         new.goto(self.base + "index.html?mode=standalone")
         self.assertIsNone(new.evaluate("(JSON.parse(localStorage.getItem('db.prefs')) || {}).callModes || null"))
-        self.assertIsNone(new.evaluate("saveSetupRoutine()"))
+        new.evaluate("localStorage.setItem('push.device', JSON.stringify({ id: 'a', secret: 'b', role: 'member' }))")  # 招待コードの画面を通り抜ける
+        for _ in range(6):
+            new.click("#setup-start")
+        new.wait_for_function("document.body.dataset.state === 'ready'", timeout=15_000)
         self.assertEqual(self.call_modes(new), self.CALLS_NORMAL)
-        new.evaluate("localStorage.setItem('setup.done', '1')")
         new.reload()
         self.assertEqual(self.call_modes(new), self.CALLS_NORMAL)  # 次に開いても「ふつう」のまま
 
@@ -7320,9 +7501,9 @@ class PwaTest(unittest.TestCase):
         })""")
         self.assertGreaterEqual({s[0] for s in sheets}, {"event-sheet", "slot", "routine-band", "routine-day"})
         self.assertEqual([s for s in sheets if s[1] or s[2] > 0], [])
-        for row in ("#event-times", "#setup-routine .setup-times"):
+        for row in ("#event-times",):  # 初期設定の時刻の欄は test_setup_pages_fit_and_lines_stay_in_two_rows で測る
             boxes = page.evaluate("""(sel) => { const row = document.querySelector(sel); const d = row.closest('dialog');
-              if (d) d.showModal(); else { document.body.dataset.state = 'setup'; row.closest('#setup-routine').hidden = false; }
+              if (d) d.showModal();
               row.hidden = false;
               const out = [...row.querySelectorAll('input')].map((i) => { const r = i.getBoundingClientRect(); return [r.left, r.right, r.height]; });
               if (d) d.close(); return out; }""", row)
@@ -7624,7 +7805,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#bubble-text"), "今日の調子はどうだった。")
         self.assertEqual(page.eval_on_selector_all("#bubble-mood .chip", "els => els.map(e => e.textContent)"), ["元気", "ふつう", "疲れた"])
         self.assertTrue(page.is_hidden("#bubble-choices"))
-        self.assertTrue(page.evaluate("document.querySelector('.dialogue').contains(document.getElementById('toast'))"))  # 取り消しはセリフの面の中
+        self.assertTrue(page.evaluate("document.querySelector('#view-home .dialogue').contains(document.getElementById('toast'))"))  # 取り消しはセリフの面の中
         self.assertLessEqual(page.evaluate("document.documentElement.scrollHeight"), page.evaluate("innerHeight"))
         page.click("#bubble-mood [data-mood=tired]")
         self.assertEqual(page.text_content("#bubble-text"), "疲れているなら、今日までの1件は明日に回してもいい。決めるのは自分だ。")
@@ -7680,7 +7861,7 @@ class PwaTest(unittest.TestCase):
         page.click(".act[data-record=work_end]")
         self.assertTrue(page.is_visible("#bubble-choices"))
         self.assertTrue(page.is_visible("#toast"))
-        self.assertTrue(page.evaluate("document.querySelector('.dialogue').contains(document.getElementById('toast'))"))
+        self.assertTrue(page.evaluate("document.querySelector('#view-home .dialogue').contains(document.getElementById('toast'))"))
         overlap = page.evaluate("""() => { const t = document.getElementById('toast').getBoundingClientRect(); const n = document.querySelector('.next-strip').getBoundingClientRect();
           return t.bottom > n.top && t.top < n.bottom; }""")
         self.assertFalse(overlap)  # NEXT を隠さない
@@ -7688,7 +7869,7 @@ class PwaTest(unittest.TestCase):
         self.assertNotIn("done", page.get_attribute(".act[data-record=work_end]", "class") or "")
         page.click(".act[data-record=work_end]")
         page.click("#choice-keep")  # 選んだら、取り消しの表示はふだんの場所に戻る
-        self.assertFalse(page.evaluate("document.querySelector('.dialogue').contains(document.getElementById('toast'))"))
+        self.assertFalse(page.evaluate("document.querySelector('#view-home .dialogue').contains(document.getElementById('toast'))"))
         page.click(".act[data-record=dinner]")
         self.assertTrue(page.is_visible("#toast"))
         self.assertFalse(page.evaluate("document.getElementById('toast').classList.contains('in-dialogue')"))

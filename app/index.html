@@ -19,43 +19,71 @@
 <body data-state="loading">
   <!-- 初回導線（D-009, D-014）。状態は app.js が body[data-state] に設定する
        safari … Safariで開かれた：ホーム画面への追加を案内するだけ
-       setup  … ホーム画面のアプリで未設定：招待コード（管理者は管理者用の鍵）→ 通知許可 → 登録 を一続きで（D-173）
+       setup  … ホーム画面のアプリで未設定：話し方・招待コード・声掛けの量・時刻を1つずつ聞き、最後に通知の許可（D-225。setup.js）
        ready  … 設定済み：通常の画面 -->
   <section id="onboard-safari" class="card onboard">
     <h2>ホーム画面に追加してから使ってください</h2>
     <p>このアプリは、ホーム画面に追加したアイコンから開いたときだけ通知や記録が使えます（Safariで開いた画面とはデータが別になるため）。</p>
     <ol>
-      <li>画面下の共有ボタン（四角から矢印が出ているマーク）をタップ</li>
-      <li>「ホーム画面に追加」→ 右上の「追加」</li>
+      <li>「共有」をタップ（見つからないときは、アドレスの横のボタンや「…」の中）</li>
+      <li>「ホーム画面に追加」を選び、「ウェブアプリとして開く」をオンにして「追加」をタップ</li>
       <li>ホーム画面にできたアイコンから開く</li>
     </ol>
   </section>
 
-  <section id="onboard-setup" class="card onboard">
-    <h2>はじめに：通知の設定</h2>
-    <p>声を掛けるために通知を使います。招待コードを入れて、ボタンを押してください。続けて出る確認で「許可」を選びます。</p>
-    <label for="setup-invite">招待コード</label>
-    <input id="setup-invite" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX">
-    <!-- 毎日の時刻（D-187 ⑤）。まだ保存していない端末だけに出す（app.js）。押したときに保存する -->
-    <div id="setup-routine" hidden>
-      <span class="form-label">毎日の時刻</span>
-      <div class="setup-times">
-        <label for="setup-wake">起きる時刻</label>
-        <label for="setup-sleep">寝る時刻</label>
-        <input id="setup-wake" type="time" value="06:30">
-        <input id="setup-sleep" type="time" value="23:00">
-      </div>
-      <span class="form-label" id="setup-daytime-label">日中の過ごし方</span>
-      <div id="setup-daytime" class="schedule-modes" role="group" aria-labelledby="setup-daytime-label">
-        <button type="button" class="cut-btn quiet chip" data-daytime="work" aria-pressed="true">仕事</button>
-        <button type="button" class="cut-btn quiet chip" data-daytime="school" aria-pressed="false">学校</button>
-        <button type="button" class="cut-btn quiet chip" data-daytime="none" aria-pressed="false">なし</button>
-      </div>
-      <p class="note">ほかの時刻は目安で入れます。あとで「予定」→「毎日の時刻」で変更できます。</p>
+  <!-- 初期設定（D-225）。1画面に1つずつ聞く。data-setup が画面の名前で、setup.js が今の画面だけを出す -->
+  <section id="onboard-setup" aria-label="初期設定">
+    <div class="setup-top">
+      <button id="setup-back" type="button" class="setup-back" hidden>‹ 戻る</button>
+      <span id="setup-steps" class="setup-steps" role="img"></span>
     </div>
-    <button id="setup-start" type="button" class="cut-btn primary">通知を有効にして始める</button>
-    <p id="setup-status" class="status"></p>
-    <details class="more"><summary>データの取り扱い</summary><div class="note privacy" data-privacy></div></details>
+    <div data-setup="tone" class="setup-title">
+      <div class="setup-art" aria-hidden="true"></div>
+      <h1>キィニチくん専属マネージャー<small>非公式・二次創作</small></h1>
+    </div>
+    <section id="setup-say" class="dialogue setup-say">
+      <div class="nameplate">キィニチ</div>
+      <p id="setup-line" class="line" aria-live="polite"></p>
+    </section>
+    <div data-setup="tone" class="setup-body">
+      <span id="setup-tone-label" class="form-label">話し方</span>
+      <div id="setup-tone" class="schedule-modes setup-seg" role="group" aria-labelledby="setup-tone-label">
+        <button type="button" class="cut-btn quiet chip" data-tone="client">依頼人</button>
+        <button type="button" class="cut-btn quiet chip" data-tone="friend">友人</button>
+        <button type="button" class="cut-btn quiet chip" data-tone="sweet">甘やかし</button>
+      </div>
+    </div>
+    <div data-setup="code" class="setup-body" hidden>
+      <input id="setup-invite" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="XXXX-XXXX-XXXX" aria-label="招待コード">
+      <details class="more"><summary>データの取り扱い</summary><div class="note privacy" data-privacy></div></details>
+    </div>
+    <div data-setup="level" class="setup-body" hidden>
+      <div id="setup-level" class="schedule-modes setup-seg" role="group" aria-label="声掛けの量">
+        <button type="button" class="cut-btn quiet chip" data-level="low">ひかえめ</button>
+        <button type="button" class="cut-btn quiet chip" data-level="normal">ふつう</button>
+        <button type="button" class="cut-btn quiet chip" data-level="high">しっかり</button>
+      </div>
+      <ul id="setup-lamps" class="setup-lamps" aria-hidden="true"></ul>
+      <p id="setup-level-note" class="setup-note" aria-live="polite"></p>
+    </div>
+    <div data-setup="sleep" class="setup-body" hidden>
+      <ul class="setup-times"><li data-time="wake" data-label="起床"></li><li data-time="sleep" data-label="就寝"></li></ul>
+    </div>
+    <div data-setup="day" class="setup-body" hidden>
+      <div id="setup-daytime" class="schedule-modes setup-seg" role="group" aria-label="日中の過ごし方">
+        <button type="button" class="cut-btn quiet chip" data-daytime="work">仕事</button>
+        <button type="button" class="cut-btn quiet chip" data-daytime="school">学校</button>
+        <button type="button" class="cut-btn quiet chip" data-daytime="none">なし</button>
+      </div>
+      <ul id="setup-work" class="setup-times" hidden><li data-time="work_start" data-label="始まり"></li><li data-time="work_end" data-label="終わり"></li></ul>
+    </div>
+    <div data-setup="meal" class="setup-body" hidden>
+      <ul class="setup-times"><li data-time="breakfast" data-label="朝食"></li><li data-time="lunch" data-label="昼食"></li><li data-time="dinner" data-label="夕食"></li><li data-time="bath" data-label="入浴" hidden></li></ul>
+    </div>
+    <div class="setup-foot">
+      <button id="setup-start" type="button" class="cut-btn primary">次へ</button>
+      <p id="setup-status" class="status" aria-live="polite"></p>
+    </div>
   </section>
 
   <!-- データの取り扱い（D-171 ⑪。D-175・D-176 で短く、固有名詞なし、設定画面の言葉づかいに）。初期設定と仕様関連の「詳しく」に写す（app.js） -->
@@ -1264,6 +1292,7 @@
   <script src="sample-data.js"></script>
   <script src="settings.js"></script>
   <script src="app.js"></script>
+  <script src="setup.js"></script>
   <script src="actual.js"></script>
   <script src="stats.js"></script>
   <script src="notice.js"></script>

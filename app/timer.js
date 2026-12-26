@@ -65,6 +65,7 @@ const Timer = (() => {
     render();
   }
   function reserve(run) {
+    if (!pushAllowed()) { apiChain = apiChain.then(() => setNotify(run.endAt, 'ng', PUSH_OFF)); return; } // 通知を断った端末（D-225）
     const query = run.line === null ? '' : `&trigger=timer_done.${run.kind}&line=${run.line}&h=${lineHash(run.text)}`; // h は文の印（D-081）
     const entry = {
       at: run.endAt, title: 'キィニチ', body: kinichOnly(run.text),

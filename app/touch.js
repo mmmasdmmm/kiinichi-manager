@@ -1,5 +1,5 @@
 // キィニチに触ったときの反応と、ホームを開いたときの場面（D-083）。
-// 文面はセリフ集（data/dialogue_template.yaml）の touch・hold・first_launch・home・rare。話し方ごとの文は D-082。
+// 文面はセリフ集（data/dialogue_template.yaml）の touch・hold・setup.done・home・rare。話し方ごとの文は D-082。
 // 文面がまだない場面は何も言わずに次の候補へ進む（pickLine が null）。セリフは文字で出す（声の再生はしない。D-023）。
 // app.js（showLine・periodOf・todayMood・Records）、stats.js、tasks.js、report.js、portrait.js の後に読み込む。
 
@@ -197,12 +197,13 @@ const Scenes = (() => {
     s.since = days.sort()[0];
     return s.since;
   }
-  // 初回起動：はじめにの画面のあと、ホームで1回だけ。この仕組みより前から使っている人には出さない（記録・日報・タスクがある）
+  // 初回起動：初期設定を終えて、はじめてホームに着いたとき1回だけ（D-225）。初期設定の画面が出ている間は決めない（見えない所で済ませたことにしない）。
+  // この仕組みより前から使っている人には出さない（記録・日報・タスクがある）
   function firstLaunch(s, now) {
-    if (s.first) return null;
+    if (s.first || document.body.dataset.state !== 'ready') return null;
     const used = Object.keys(Records.all()).length || Object.keys(Report.load()).length || Tasks.load().length;
     s.first = todayKey(now);
-    return used ? null : 'first_launch.default';
+    return used ? null : 'setup.done';
   }
   // 「昨日の「◯◯」」と読む予定の名前（D-214）：前の日の時刻のある予定のうち、いちばん長いもの（同じ長さなら早く始まるほう）。
   // 7日たつまでに読んだ名前は飛ばして次に長いもの。まだ終わっていない予定（日をまたぐもの）は読まない。なければ null（出さない）
