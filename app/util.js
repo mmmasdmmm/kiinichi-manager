@@ -102,7 +102,8 @@ function breakDays(b) { return Math.round((parseDay(b.end) - parseDay(b.start)) 
 const ROUTINE_BANDS = [['sleep', '睡眠'], ['breakfast', '朝食'], ['work', DAYTIME.band], ['lunch', '昼食'], ['dinner', '夕食'], ['bath', '入浴']];
 // 画面に出す帯（「なし」のときは仕事の帯を出さない。保存した値は消さない）
 const SHOWN_BANDS = ROUTINE_BANDS.filter(([id]) => DAYTIME.uses || id !== 'work');
-const BAND_DEFAULT_MIN = { sleep: 450, work: 480, breakfast: 30, lunch: 30, dinner: 30, bath: 30 };
+const BAND_DEFAULT_MIN = { sleep: 450, work: 480, breakfast: 60, lunch: 60, dinner: 60, bath: 60 }; // 食事・入浴は1時間（D-232。前は30分）
+const OLD_LIFE_MIN = 30; // 版 3 までのデータ（長さを持たない）から読み替えるときの、食事・入浴の長さ。使っている端末の時刻を変えないため、30分のまま
 const BAND_RANGE = { sleep: [60, 960], work: [60, 960], breakfast: [5, 180], lunch: [5, 180], dinner: [5, 180], bath: [5, 180] };
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const clockMin = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
@@ -110,7 +111,7 @@ const clockHm = (min) => { const v = ((min % 1440) + 1440) % 1440; return `${Str
 const bandEnd = (b) => (b ? clockHm(clockMin(b.start) + b.min) : null);
 function clampBandMin(id, min) { const [lo, hi] = BAND_RANGE[id]; return Math.min(hi, Math.max(lo, Math.round(min))); }
 // 8つの時刻の1区分 → 6つの帯。睡眠＝その区分の就寝 → 起床、仕事＝仕事開始 → 仕事終わり。片方だけのときは既定の長さで補う
-function routineBandsFromPoints(p) {
+function routineBandsFromPoints(p, lifeMin = OLD_LIFE_MIN) {
   const t = (id) => (p && typeof p[id] === 'string' && HHMM.test(p[id]) ? p[id] : null);
   const span = (a, b) => { const d = ((clockMin(b) - clockMin(a)) % 1440 + 1440) % 1440; return d || null; };
   const pair = (id, s, e) => {
@@ -120,7 +121,7 @@ function routineBandsFromPoints(p) {
     return null;
   };
   const out = { sleep: pair('sleep', t('sleep'), t('wake')), work: pair('work', t('work_start'), t('work_end')) };
-  for (const id of ['breakfast', 'lunch', 'dinner', 'bath']) out[id] = t(id) ? { start: t(id), min: BAND_DEFAULT_MIN[id] } : null;
+  for (const id of ['breakfast', 'lunch', 'dinner', 'bath']) out[id] = t(id) ? { start: t(id), min: lifeMin } : null;
   return out;
 }
 // 版 3 までの形か（起床・仕事開始などの時刻を持つ）

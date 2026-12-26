@@ -1802,6 +1802,18 @@ class PwaTest(unittest.TestCase):
         self.assertIn("skip", page.get_attribute(row + " button:text-is('今日はなし')", "class"))
         self.assertIn("rec", page.get_attribute(row + " button:text-is('記録')", "class"))
 
+    def test_first_meal_and_bath_length_is_one_hour(self):
+        """D-232：初めて使う端末の食事・入浴は1時間。使っている端末の長さ（保存した値・長さを持たない古いデータ）は変えない"""
+        page = self.clock_page(10, 0)
+        mins = lambda expr: page.evaluate("(() => { const w = %s; return ['breakfast', 'lunch', 'dinner', 'bath'].map((k) => w[k].min); })()" % expr)
+        for expr in ("Routine.defaults().weekday", "Routine.defaults('08:00', '00:00', 'none', { bath: '22:00' }).holiday"):
+            self.assertEqual(mins(expr), [60] * 4)
+        self.assertEqual(mins("Routine.oldDefaults().weekday"), [30] * 4)
+        page.evaluate("Store.write(DB.routine, { weekday: { wake: '06:30', breakfast: '07:00', lunch: '12:00', dinner: '19:00', bath: '21:00', sleep: '23:00' }, holiday: {} })")
+        self.assertEqual(mins("Routine.load().weekday"), [30] * 4)
+        page.evaluate("(() => { const r = Routine.defaults(); r.weekday.lunch.min = 45; Routine.save(r); })()")
+        self.assertEqual(page.evaluate("Routine.load().weekday.lunch.min"), 45)
+
     def test_lines_use_full_width_and_keep_last_words_together(self):
         """D-231：セリフは面の端まで使って折り返し（text-wrap: pretty は iOS 26 で端よりずっと手前に切れる）、最後の行に1〜2文字だけを残さない"""
         css = re.sub(r"/\*.*?\*/", "", (APP_DIR / "style.css").read_text(encoding="utf-8"), flags=re.S)
