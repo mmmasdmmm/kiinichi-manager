@@ -424,6 +424,47 @@ test('週報：権限のある端末だけ。結果も入力も送信サーバ�
   assert.equal((await s.post('/api/weekly', tokenOf(w), { week: '2027-01-11', text: 'x' })).status, 400);
 });
 
+test('週報：「知っておいてほしいこと」は全部の番号に答えがなければ書き直させる。それでもなければ、書けなかったことにする（D-240）', async () => {
+  const s = setup({ ANTHROPIC_API_KEY: 'sk-test' });
+  const w = await s.member(await s.owner(), { weekly: true });
+  const read = (ns) => ns.map((n) => ({ n, point: '要点', use: n === 1 }));
+  const replies = [];
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(replies.shift()) }] }), { status: 200 });
+  };
+  replies.push({ know: read([1]), ...V2_OK }, { know: read([1, 2]), ...V2_OK });
+  const ok = await s.post('/api/weekly', tokenOf(w), wk({ know: 2 }));
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.data.parts, { ...V2_OK, know: [1, 2] });
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].messages[2].content, /番号 2 の答えがない/);
+  replies.push(V2_OK, { know: [{ n: 1, point: '', use: true }, { n: 2, point: 'x' }], ...V2_OK });
+  const bad = await s.post('/api/weekly', tokenOf(w), wk({ know: 2 }));
+  assert.equal(bad.status, 502);
+  assert.match(bad.data.error, /番号 1・2 の答えがない/);
+  replies.push({ know: [], ...V2_OK }); // 書いていない週・古いアプリは、答えを求めない
+  assert.deepEqual((await s.post('/api/weekly', tokenOf(w), wk())).data.parts, V2_OK);
+});
+
+test('週報の指示文：資料（weekly_report_prompt.md）と同じ。セリフの手本は、利用者が決めたセリフ集にあるものだけ（D-240）', async () => {
+  const s = setup({ ANTHROPIC_API_KEY: 'sk-test' });
+  const w = await s.member(await s.owner(), { weekly: true });
+  const calls = claude(s);
+  const doc = readFileSync(new URL('../docs/research/2026-12-05_weekly_report/weekly_report_prompt.md', import.meta.url), 'utf8');
+  const lines = readFileSync(new URL('../app/data/dialogue.json', import.meta.url), 'utf8');
+  for (const tone of ['client', 'friend', 'sweet']) {
+    await s.post('/api/weekly', tokenOf(w), wk({ tone }));
+    const system = calls.at(-1).body.system;
+    const at = system.indexOf('<mode name=');
+    for (const part of [system.slice(0, at).trim(), system.slice(at)]) assert.ok(doc.includes(part), tone);
+    const samples = system.split('<lines>\n')[1].split('\n</lines>')[0].split('\n');
+    assert.equal(samples.length, 5);
+    for (const line of samples) assert.ok(lines.includes(`"${line}"`) || lines.includes(`"${line} ／ アハウ：`), line); // アハウの割り込みは除いて写す
+  }
+});
+
 test('週報：Claude の鍵（D-186）。貼り付けで入った空白・改行・引用符は除く。鍵が通らなければ分かる文で断り、回数も書き直しの印も戻す', async () => {
   assert.equal(_internal.claudeKey({ ANTHROPIC_API_KEY: ' "sk-ant-abc_DEF-1"\n' }), 'sk-ant-abc_DEF-1');
   assert.equal(_internal.claudeKey({ ANTHROPIC_API_KEY: 'ｓｋ-ant-x\u200B' }), 'sk-ant-x');
