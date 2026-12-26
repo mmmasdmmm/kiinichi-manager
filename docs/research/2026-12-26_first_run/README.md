@@ -6,7 +6,8 @@
 - `now.jpg`：通常版の今の初回の画面
 - `ideas_first_screen.jpg`：最初の画面で比べた案（左端の「今」は、おためし版の最初の形）／`ideas_guide.jpg`：案内の形で比べた案
 - `setup_research.md`・`setup_idea.jpg`：設定の画面で何を聞くか、どう分けるかの調べものと案（6章の1の続き）
-- `setup_try.html`・`setup_idea2_steps.jpg`・`setup_idea2_calls.jpg`：2つめの見本（触れるもの・画像）
+- `setup_try.html`・`setup_idea3_level.jpg`・`setup_idea3_times.jpg`：3つめの見本（触れるもの・画像。いちばん新しい案）
+- `setup_idea2_steps.jpg`・`setup_idea2_calls.jpg`：2つめの見本の画像
 - `text_rules.md`：画面の文の直し方と、キィニチの質問の下書き
 - `guide_code.md`：おためし版の案内のコードと、通常版に入れるときに直す所
 
