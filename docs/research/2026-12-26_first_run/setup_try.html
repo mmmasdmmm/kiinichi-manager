@@ -73,11 +73,11 @@ body { display: flex; flex-direction: column; width: 100%; max-width: 430px; min
     friend: {
       tone: '今日から、お前の一日の面倒を見る。', code: '招待コードを見せろ。持ってるんだろ。', level: 'どのくらい口を出せばいい。',
       sleep: 'いつも何時に起きて、何時に寝てる。', day: '昼間は何をしてる。', dayHigh: '昼間は何をしてる。何時から何時までだ。',
-      meal: '飯は何時だ。30分過ぎても食べてなければ言うからな。', mealHigh: '飯と風呂は何時だ。飯は30分だけ待ってやる。',
+      meal: '飯は何時だ。30分過ぎても記録がなければ言うからな。', mealHigh: '飯と風呂は何時だ。飯は30分だけ待ってやる。',
     },
     sweet: {
       tone: 'キィニチだ。今日から、お前のそばで一日を見る。', code: '招待コードを見せてくれ。確認は俺がしておく。', level: 'どのくらい声を掛けてほしい。多くても、俺は困らない。',
-      sleep: '何時に起きて、何時に寝てる。俺がそれに合わせる。', day: '昼間は何をしてる。', dayHigh: '昼間は何をしてる。終わる時刻も聞かせてくれ。',
+      sleep: '何時に起きて、何時に寝てる。俺がそれに合わせる。', day: '昼間は何をしてる。', dayHigh: '昼間は何をしてる。時間も聞かせてくれ。',
       meal: '食事は何時だ。30分待って、まだなら声を掛ける。', mealHigh: '食事と入浴は何時だ。食事は30分待つから、急がなくていい。',
     },
   };
@@ -89,7 +89,7 @@ body { display: flex; flex-direction: column; width: 100%; max-width: 430px; min
     normal: '起床と就寝は時刻になったら、食事は30分過ぎても記録がなければ声を掛けます。',
     high: '「ふつう」に加えて、始業・終業・入浴も時刻になったら声を掛けます。',
   };
-  const FRESH = { r: 5, step: 1, tone: 'client', code: '', level: 'normal', day: 'work', wake: 390, sleep: 1380, breakfast: 420, lunch: 720, dinner: 1140, bath: 1260, start: 540, end: 1080, moved: false };
+  const FRESH = { r: 6, step: 1, tone: 'client', code: '', level: 'normal', day: 'work', wake: 390, sleep: 1380, breakfast: 420, lunch: 720, dinner: 1140, bath: 1260, start: 540, end: 1080, moved: false };
   let s = { ...FRESH };
   const app = document.getElementById('app');
   const flow = () => ['tone', 'code', 'level', 'sleep', 'day', ...(s.level === 'low' ? [] : ['meal'])]; // 食事に声を掛けないなら、食事の時刻は聞かない
