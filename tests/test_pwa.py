@@ -8019,7 +8019,8 @@ class PwaTest(unittest.TestCase):
         sends = "その週の日報・記録・タスク名・タイマーの使用回数・話し方と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。"
         for sel in ("#view-settings", "#weekly-consent", "#view-system [data-privacy]"):
             text = page.text_content(sel)
-            for part in (sends, "送信サーバーには保存しません。", "原則30日ほど残ります。", "オフにすると、"):
+            for part in (sends, "AIの学習に使われることはありません。", "送信サーバーには保存しません。", "原則30日ほど残ります。", "それより長く残ることがあります。",
+                         "日報に書いた人の名前などは、そのまま送信します。", "オフにすると、"):  # 学習と、内容の守られ方（D-237）
                 self.assertIn(part, text, sel)
         for word in ("最終利用日時", "招待時のメモ"):  # 送信サーバーに実際に保存しているもの
             self.assertIn(word, page.text_content("#view-system [data-privacy]"))
