@@ -5763,65 +5763,40 @@ class PwaTest(unittest.TestCase):
     TIMER_DAYS = "localStorage.setItem('db.stats', %s);" % json.dumps(json.dumps(
         {"days": {"2026-11-09": {"timers": {"pomo": 2, "bath": 1}}, "2026-11-10": {"timers": {"pomo": 1, "other": 1}}, "2026-11-16": {"timers": {"work": 5}}}, "closedThrough": "2026-11-15"}))
 
-    def test_weekly_includes_timer_use_after_choosing(self):
-        """D-212：タイマーの使用回数は、本人が「含める」を選んだときだけ週報に渡す。使った分だけを、回数と曜日で書く。選んだあとは聞かず、設定で変えられる"""
-        prefs = lambda v: "localStorage.setItem('db.prefs', JSON.stringify({ voice: false%s }));" % (", weeklyTimer: '%s'" % v if v else "")
-        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=self.TIMER_DAYS)  # 前から週報を使っていて、まだ選んでいない
-        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
-        self.assertNotIn("タイマー", calls[0]["input"])
-        self.assertNotIn("ポモドーロ", calls[0]["input"])
-        self.assertEqual(calls[0]["days"], ["月", "水", "金"])
-        ask = page.text_content("#weekly-timer-ask")
-        self.assertTrue(page.is_visible("#weekly-timer-ask"))
-        for text in ("外部のAIサービスへ送信します", "回数と曜日", "自分で付けた名前は送信しません", "あとから変更できます"):
-            self.assertIn(text, ask)
-        page.click("#weekly-timer-yes")
-        self.assertTrue(page.is_hidden("#weekly-timer-ask"))
-        self.assertEqual(page.text_content("#weekly-status"), "次の週報から含めます")
-        self.assertEqual(page.get_attribute("#pref-weekly-timer", "aria-checked"), "true")
-        page.evaluate("location.hash = '#settings'")
-        page.click("#pref-weekly-timer")  # 設定で外す
-        self.assertEqual(page.evaluate("Prefs.get('weeklyTimer')"), "off")
-        page.evaluate("location.hash = '#summary'")
-        self.assertTrue(page.is_hidden("#weekly-timer-ask"))  # もう聞かない
-        self.assertEqual(len(calls), 1)
-
-        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=self.TIMER_DAYS + prefs("on"))
-        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
-        x = calls[0]["input"]
-        self.assertIn("最後まで進んだタイマー（使った分だけ）：ポモドーロの作業3回、入浴のタイマー1回、その他のタイマー1回", x)  # 今週の分（11/16）は入れない
-        self.assertIn("<life>ポモドーロの作業2回、入浴のタイマー1回</life>", x)
-        self.assertIn('<day w="火" date="11/10">\n<report>なし</report>\n<life>ポモドーロの作業1回、その他のタイマー1回</life>\n</day>', x)
-        self.assertEqual(calls[0]["days"], ["月", "火", "水", "金"])  # タイマーだけの日も、根拠の曜日にしてよい
-        self.assertTrue(page.is_hidden("#weekly-timer-ask"))
-
-        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=prefs("on"))  # 使わなかった週は、何も書かない
-        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
-        self.assertNotIn("タイマー", calls[0]["input"])
-        page, calls = self.weekly_page(self.WEEK_REPORTS)  # タイマーを使っていない人には聞かない
-        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
-        self.assertTrue(page.is_hidden("#weekly-timer-ask"))
-
-    def test_weekly_first_consent_covers_timer_use(self):
-        """D-212：初めての同意の文にはタイマーの使用回数も入っているので、同意したら続けて聞かない。先に設定で外していたら、外したまま"""
-        dev = "localStorage.setItem('push.device', %s);" % json.dumps(json.dumps({"id": "Dev0123456789abcdefABC", "secret": "S" * 43, "role": "member", "weekly": True}))
-        for before, after in (("", "on"), ("off", "off")):
-            page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev + self.TIMER_DAYS + "localStorage.setItem('db.prefs', JSON.stringify({ voice: false, weeklyTimer: '%s' }));" % before)
-            page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
-            self.assertIn("タイマーの使用回数", page.text_content("#weekly-consent"))
-            self.assertTrue(page.is_hidden("#weekly-timer-ask"))  # 聞く面は1つだけ
-            page.click("#weekly-consent-yes")
+    def test_weekly_always_includes_timer_use(self):
+        """D-233（D-212 を改める）：タイマーの使用回数は、選ぶ所がなく、いつも週報に渡す。使った分だけを、回数と曜日で書く。前に「含めない」を選んだ端末も同じ"""
+        for prefs in ("", "localStorage.setItem('db.prefs', JSON.stringify({ voice: false, weeklyTimer: 'off' }));"):
+            page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=self.TIMER_DAYS + prefs)
             page.wait_for_selector("#weekly", state="visible", timeout=5_000)
-            self.assertEqual(page.evaluate("Prefs.get('weeklyTimer')"), after)
-            self.assertEqual("ポモドーロの作業3回" in calls[0]["input"], after == "on")
-            self.assertTrue(page.is_hidden("#weekly-timer-ask"))
+            x = calls[0]["input"]
+            self.assertIn("最後まで進んだタイマー（使った分だけ）：ポモドーロの作業3回、入浴のタイマー1回、その他のタイマー1回", x)  # 今週の分（11/16）は入れない
+            self.assertIn("<life>ポモドーロの作業2回、入浴のタイマー1回</life>", x)
+            self.assertIn('<day w="火" date="11/10">\n<report>なし</report>\n<life>ポモドーロの作業1回、その他のタイマー1回</life>\n</day>', x)
+            self.assertEqual(calls[0]["days"], ["月", "火", "水", "金"])  # タイマーだけの日も、根拠の曜日にしてよい
+            self.assertEqual(page.locator("#weekly-timer-ask, #pref-weekly-timer").count(), 0)  # 聞く面も、設定の行もない
+        self.assertIn("タイマーの使用回数", page.text_content("#view-settings section:has(#pref-weekly) details"))  # 送るものの説明には書く
+
+        page, calls = self.weekly_page(self.WEEK_REPORTS)  # 使わなかった週は、何も書かない
+        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+        self.assertNotIn("タイマー", calls[0]["input"])
+
+    def test_weekly_consent_names_timer_use(self):
+        """D-212・D-233：招待で登録した端末は、同意するまで何も送らない。同意の文に、タイマーの使用回数も書いてある"""
+        dev = "localStorage.setItem('push.device', %s);" % json.dumps(json.dumps({"id": "Dev0123456789abcdefABC", "secret": "S" * 43, "role": "member", "weekly": True}))
+        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev + self.TIMER_DAYS)
+        page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
+        self.assertIn("タイマーの使用回数", page.text_content("#weekly-consent"))
+        self.assertEqual(calls, [])
+        page.click("#weekly-consent-yes")
+        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+        self.assertIn("ポモドーロの作業3回", calls[0]["input"])
 
     def test_weekly_counts_timer_finished_while_closed(self):
         """D-212：日曜の夜に閉じている間に終わったタイマーも、月曜に開いて作る週報に入る"""
         ms = lambda h, m: int(datetime(2026, 11, 15, h, m).timestamp() * 1000)
         timer = {"running": {"name": "ひみつの名前", "minutes": 20, "kind": "bath", "startedAt": ms(22, 0), "endAt": ms(22, 20), "taskId": None, "line": None, "text": "時間だ。", "notify": "ok"}}
         init = "if (!localStorage.getItem('db.timer')) localStorage.setItem('db.timer', %s);" % json.dumps(json.dumps(timer))
-        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=init + "localStorage.setItem('db.prefs', JSON.stringify({ voice: false, weeklyTimer: 'on' }));")
+        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=init + "localStorage.setItem('db.prefs', JSON.stringify({ voice: false }));")
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
         self.assertIn('<day w="日" date="11/15">\n<report>なし</report>\n<life>入浴のタイマー1回</life>', calls[0]["input"])
         self.assertNotIn("ひみつの名前", calls[0]["input"])

@@ -669,10 +669,6 @@
           <span id="pref-weekly-label">週報の作成</span>
           <button id="pref-weekly" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="pref-weekly-label">オン</button>
         </div>
-        <div class="pref-row">
-          <span id="pref-weekly-timer-label">タイマーの使用回数</span>
-          <button id="pref-weekly-timer" type="button" class="cut-btn quiet chip" role="switch" aria-checked="false" aria-labelledby="pref-weekly-timer-label">オフ</button>
-        </div>
         <p class="note">日報をもとに、キィニチが1週間を振り返ります。週に1回作成し、週次サマリーに出します。</p>
         <details class="more"><summary>詳しく</summary><ul class="note note-list">
           <li>日曜の日報を保存したときに作成します。保存しなかった週は、月曜以降に開いたときに作成します。</li>
@@ -764,15 +760,6 @@
           <div class="form-actions">
             <button id="weekly-consent-no" type="button" class="cut-btn quiet">作成しない</button>
             <button id="weekly-consent-yes" type="button" class="cut-btn quiet">送信して作成</button>
-          </div>
-        </div>
-        <!-- タイマーの使用回数も週報に含めるか（D-212）。前から週報を使っていて、タイマーを使った端末でだけ、選ぶまで出す -->
-        <div id="weekly-timer-ask" class="weekly-consent" hidden>
-          <p>週報に、タイマーとポモドーロの使用回数も含めますか？</p>
-          <p class="note">含めると、最後まで進んだ回数と曜日を、外部のAIサービスへ送信します。自分で付けた名前は送信しません。設定の「週報」で、あとから変更できます。</p>
-          <div class="form-actions">
-            <button id="weekly-timer-no" type="button" class="cut-btn quiet">含めない</button>
-            <button id="weekly-timer-yes" type="button" class="cut-btn quiet">含める</button>
           </div>
         </div>
         <!-- 毎日の時刻の見直しの提案（D-159。2026-12-14 の依頼 2・Q7 A）：直近7日で同じ向きに1時間以上ずれた記録が3回以上ある項目だけ。「変える」「このまま」 -->

@@ -985,12 +985,6 @@ document.getElementById('pref-weekly').addEventListener('click', () => {
   setSwitch('pref-weekly', Prefs.get('weekly'));
 });
 setSwitch('pref-weekly', Prefs.get('weekly'));
-// 週報にタイマーの使用回数を含めるか（D-212）
-document.getElementById('pref-weekly-timer').addEventListener('click', () => {
-  Prefs.set('weeklyTimer', Prefs.get('weeklyTimer') === 'on' ? 'off' : 'on');
-  setSwitch('pref-weekly-timer', Prefs.get('weeklyTimer') === 'on');
-});
-setSwitch('pref-weekly-timer', Prefs.get('weeklyTimer') === 'on');
 // 効果音（R8。D-139・D-142）：音の大きさのつまみ（0〜100。0 は鳴らさない）と、選ぶときの音のオン・オフ
 const soundVolume = document.getElementById('sound-volume');
 function showSoundVolume(v) {

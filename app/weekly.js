@@ -4,7 +4,7 @@
 //   ・記録の量で3段階（W-2）：書いた日が0日 → 決まった一言（AI を呼ばない）／1〜2日か合わせて80字未満 → 短い版／それ以外 → 通常版
 //   ・作るのは、週次サマリーか日報の画面を開いたとき（と日曜の日報を保存した直後）。通知は増やさない
 //   ・控えは端末の db.weekly[週]（parts・話し方・版）。話し方を変えた週は「今の話し方で書き直す」を1回だけ（W-6）
-//   ・タイマーとポモドーロは、最後まで進んだ回数だけを、本人が選んでいれば送る（D-212。分数・途中でやめた回数・自分で付けた名前は送らない）
+//   ・タイマーとポモドーロは、最後まで進んだ回数だけを送る（D-212・D-233。いつも数えていて、選ぶ所はない。分数・途中でやめた回数・自分で付けた名前は送らない）
 //   ・送らないもの：声掛けの通知の数・記録が無かった分・予定・タスクにかかった時間・毎日の時刻（spec §6-2）
 // 古い送信サーバー（貼り替える前）は summary（前の形の文）を読んで text を返すので、両方を送り、text だけが返ってきたら1段落で出す。
 // util.js・dialogue.js・app.js（Records・RECORD_KINDS）・tasks.js・report.js の後、summary.js の前に読み込む。
@@ -59,7 +59,7 @@ const Weekly = (() => {
     }).filter(Boolean).join('、');
   }
   // 最後まで進んだタイマー（D-212）。使った分だけを書き、使っていないことは書かない
-  const timersText = (keys) => (Prefs.get('weeklyTimer') === 'on' ? Stats.timers(keys).map(([name, n]) => `${name}${n}回`).join('、') : '');
+  const timersText = (keys) => Stats.timers(keys).map(([name, n]) => `${name}${n}回`).join('、');
   const lifeLine = (key, records) => [lifeOf(records[key]), timersText([key])].filter(Boolean).join('、');
   // 就寝が1時を過ぎた（朝4時より前の深夜）
   const lateSleep = (rec) => Boolean(rec && rec.sleep && rec.sleep.time && (([h]) => h >= 1 && h < DAY_STARTS_AT)(rec.sleep.time.split(':').map(Number)));
@@ -315,7 +315,6 @@ const Weekly = (() => {
       renderReply(week.key, null, false);
     }
     $('weekly-consent').hidden = !(on && !saved && level !== 'none' && allow === 'consent' && !declined);
-    $('weekly-timer-ask').hidden = !(on && allow === 'ok' && !Prefs.get('weeklyTimer') && Object.values(Stats.load().days).some((d) => d.timers)); // タイマーを使った人にだけ、1回聞く
     if (!on || saved || level === 'none' || allow !== 'ok') return;
     const key = `${week.key}|${currentTone()}`;
     if (tried.has(key)) return;
@@ -326,23 +325,10 @@ const Weekly = (() => {
   // 使う前の同意（D-171 ⑤）。「作成しない」はこの画面を開いている間だけ（次に開いたときにまた聞く）
   let declined = false;
   $('weekly-consent-yes').addEventListener('click', () => {
-    if (!Prefs.get('weeklyTimer')) setTimer('on'); // 同意の文に、タイマーの使用回数も入っている
     Settings.consentWeekly();
     render();
   });
   $('weekly-consent-no').addEventListener('click', () => { declined = true; render(); });
-  // タイマーの使用回数も送るか（D-212）。前から週報を使っている人には、選ぶまで送らない。あとから設定で変えられる
-  function setTimer(v) {
-    Prefs.set('weeklyTimer', v);
-    setSwitch('pref-weekly-timer', v === 'on');
-  }
-  $('weekly-timer-yes').addEventListener('click', () => {
-    setTimer('on');
-    render();
-    $('weekly-status').className = 'status';
-    $('weekly-status').textContent = '次の週報から含めます';
-  });
-  $('weekly-timer-no').addEventListener('click', () => { setTimer('off'); render(); });
   window.addEventListener('pushserverchange', () => render());
   window.addEventListener('pushrolechange', () => render());
 
