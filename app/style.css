@@ -92,16 +92,16 @@
   --size-task-tag: 19px;   /* 予定の一覧の「タスク」の札の高さ（D-210） */
   /* 1日の輪（D-108）：差し色を薄くして面積の決まりを守る。何もない時間はごく薄い地 */
   --ring-free: rgba(244, 241, 232, 0.06);
-  /* 輪の色の見本（D-111）。毎日のルーティンは青緑の濃淡（c1〜c4）、自分で入れたものは金の系統（c5〜c7）、c8 は空色 */
+  /* 輪の色の見本（D-111。寒色は D-239）。毎日のルーティンは寒色（睡眠 c1 藍・仕事 c2 青緑・食事 c3 明るい緑・入浴 c8 空色）、自分で入れたものは金の系統（c5〜c7）。c4 は選べるだけ */
   /* 1日の輪の8色（D-133：不透明の色。系統は D-111 のまま）と、名前の札の色（白い文字と 5:1 以上） */
-  --ring-c1: #307093; --ring-c1-chip: #2b5b76;
-  --ring-c2: #369375; --ring-c2-chip: #2c725a;
-  --ring-c3: #75cca7; --ring-c3-chip: #2f7258;
+  --ring-c1: #6a72cf; --ring-c1-chip: #575da9;
+  --ring-c2: #1f8a78; --ring-c2-chip: #197162;
+  --ring-c3: #8fe0a0; --ring-c3-chip: #476e4f;
   --ring-c4: #61a5ad; --ring-c4-chip: #396d72;
   --ring-c5: #deba50; --ring-c5-chip: #705823;
   --ring-c6: #96984b; --ring-c6-chip: #696a30;
   --ring-c7: #d98941; --ring-c7-chip: #945921;
-  --ring-c8: #61afda; --ring-c8-chip: #326d8d;
+  --ring-c8: #58b4ea; --ring-c8-chip: #346a8a;
   /* つまみ W2（D-133）：白→生成りの札、金の縁と溝、深緑の影。弧の端の白い線 */
   --ring-handle-top: #fffdf6;
   --ring-handle-bottom: #e2dac6;

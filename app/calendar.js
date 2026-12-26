@@ -16,7 +16,7 @@ const Calendar = (() => {
   const TITLE_MAX = 200;
   const MEMO_MAX = 500;
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
-  const COLOR = /^c[1-8]$/; // 1日の輪と同じ8色（blocks.js の RING_COLORS）
+  const COLOR = /^c[1-8]$/; // 1日の輪と同じ8色（util.js の RING_COLORS）
   const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 
   // ---------- 読む（同じ中身なら読み直さない。月表示は1画面で何十回も読むため） ----------

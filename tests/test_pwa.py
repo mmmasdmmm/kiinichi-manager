@@ -773,8 +773,8 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(strip(), ["3", "c2"])
         lit = page.eval_on_selector_all(".next-strip .beads i", "els => els.map((e) => getComputedStyle(e).backgroundColor)")
         on = page.evaluate("getComputedStyle(document.body).getPropertyValue('--ring-c2').trim()")
-        self.assertEqual(on, "#369375")
-        self.assertEqual([c == "rgb(54, 147, 117)" for c in lit], [False, True, True, True])  # 上から暗くなる
+        self.assertEqual(on, "#1f8a78")
+        self.assertEqual([c == "rgb(31, 138, 120)" for c in lit], [False, True, True, True])  # 上から暗くなる
         self.assertEqual(page.eval_on_selector(".next-strip .beads", "e => e.getBoundingClientRect().width"), 4)
         page.clock.run_for(30 * 60_000)  # 18:20 → あと10分で1粒
         page.wait_for_function("document.querySelector('.next-strip').dataset.beads === '1'", timeout=3_000)
@@ -4331,10 +4331,10 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#slot-heading"), "11/30(月)の自由時間を直す")
         page.click("#slot-delete")
         self.assertNotIn("自由時間", [b["title"] for b in json.loads(page.evaluate("localStorage.getItem('db.blocks')"))])
-        # 色（D-111）：はじめは毎日のルーティンが青緑の濃淡、自分で入れたものが金の系統。設定で変える
+        # 色（D-111・D-239）：はじめは毎日のルーティンが寒色、自分で入れたものが金の系統。設定で変える
         legend = page.eval_on_selector_all("#day-legend li", "els => els.map((e) => [e.textContent, e.querySelector('i').className])")
         self.assertEqual(legend[:2], [["睡眠", "swatch c1"], ["仕事", "swatch c2"]])
-        self.assertEqual(legend[5], ["タスク", "swatch c6"])
+        self.assertEqual(legend[2:4] + legend[5:6], [["食事", "swatch c3"], ["入浴", "swatch c8"], ["タスク", "swatch c6"]])
         page.evaluate("location.hash = '#settings'")
         page.click("#ring-colors [data-ring=sleep]")
         page.click("#ring-color-pick [aria-label=空色]")
@@ -4592,7 +4592,7 @@ class PwaTest(unittest.TestCase):
             self.assertEqual(len(set(tops)), 1)  # 1段目の高さは、どの日もそろう
         # 帯は1日の輪の札と同じ高さ・札の色（白い文字）。続く日の上の帯を押しても、その日が選ばれる
         style = page.eval_on_selector("#cal-grid .cal-tag.c2", "e => { const s = getComputedStyle(e); return [s.borderTopLeftRadius, s.height, s.backgroundColor, s.color]; }")
-        self.assertEqual(style, ["0px", "17px", "rgb(44, 114, 90)", "rgb(244, 241, 232)"])
+        self.assertEqual(style, ["0px", "17px", "rgb(25, 113, 98)", "rgb(244, 241, 232)"])
         r = page.eval_on_selector("#cal-grid .cal-tag.c5", "e => { e.scrollIntoView({ block: 'center' }); const b = [...document.querySelectorAll('#cal-grid .cal-tag')].find((t) => t.textContent === 'CW').getBoundingClientRect(); return [b.right - 10, b.top + 8]; }")
         page.mouse.click(*r)
         self.assertEqual(page.text_content("#cal-day-title"), "11月13日(金)")
@@ -5337,7 +5337,7 @@ class PwaTest(unittest.TestCase):
           const kind = { sleep: 'sleep', work: 'work', breakfast: 'meal', lunch: 'meal', dinner: 'meal', bath: 'bath' };
           return [...document.querySelectorAll('#routine-list li[data-band]')].map((li) => [li.dataset.band, n(li.querySelector('.band-color').style.background),
             ...[...document.querySelectorAll(`#routine-strip-bar [data-band=${li.dataset.band}]`)].map((i) => n(i.style.background)), RingColors.of(kind[li.dataset.band])]); }""")
-        self.assertEqual({b: set(c) for b, *c in colors}, {"sleep": {"c1"}, "breakfast": {"c3"}, "work": {"c2"}, "lunch": {"c3"}, "dinner": {"c3"}, "bath": {"c4"}})
+        self.assertEqual({b: set(c) for b, *c in colors}, {"sleep": {"c1"}, "breakfast": {"c3"}, "work": {"c2"}, "lunch": {"c3"}, "dinner": {"c3"}, "bath": {"c8"}})
 
     def test_daytime_none_hides_work_but_keeps_times(self):
         """日中の過ごし方「なし」（D-187 ③）：仕事開始・仕事終わり・休憩の時間帯・仕事の帯を出さない。保存した仕事の時刻は消さない"""
