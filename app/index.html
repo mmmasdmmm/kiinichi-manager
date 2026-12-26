@@ -706,7 +706,7 @@
         <span class="form-label" id="summary-moods-label">調子</span>
         <ul id="summary-moods" class="summary-moods" aria-labelledby="summary-moods-label"></ul>
         <!-- 週報（D-058・D-148）。日報と記録から Claude に書いてもらう（送信サーバー経由）。記録の少ない週・作れなかった週は決まった一言 -->
-        <section id="weekly" class="dialogue dialogue-mini weekly-say" aria-label="キィニチの週報" hidden>
+        <section id="weekly" class="dialogue dialogue-mini has-face weekly-say" aria-label="キィニチの週報" hidden>
           <div class="nameplate" aria-hidden="true">キィニチ</div>
           <p id="weekly-line" class="line"></p>
           <div id="weekly-items" class="weekly-part" hidden>
@@ -760,7 +760,7 @@
           </div>
         </div>
         <!-- 毎日の時刻の見直しの提案（D-159。2026-12-14 の依頼 2・Q7 A）：直近7日で同じ向きに1時間以上ずれた記録が3回以上ある項目だけ。「変える」「このまま」 -->
-        <section id="routine-review" class="dialogue dialogue-mini routine-review" aria-label="毎日の時刻の見直し" hidden>
+        <section id="routine-review" class="dialogue dialogue-mini has-face routine-review" aria-label="毎日の時刻の見直し" hidden>
           <div class="nameplate" aria-hidden="true">キィニチ</div>
           <ul id="routine-review-list" class="routine-review-list"></ul>
         </section>
@@ -774,7 +774,7 @@
       <section id="summary-problems-section" class="card" aria-labelledby="summary-problems-title">
         <h2 id="summary-problems-title">気になる点 <span id="summary-problems-count" class="n">0</span></h2>
         <!-- キィニチが話しかける形（D-193）。「キィニチの一言」をオフにしても出す（見直しの提案と同じ） -->
-        <section class="dialogue dialogue-mini summary-say" aria-label="キィニチが見た気になる点">
+        <section class="dialogue dialogue-mini has-face summary-say" aria-label="キィニチが見た気になる点">
           <div class="nameplate" aria-hidden="true">キィニチ</div>
           <ul id="summary-problems" class="summary-problems"></ul>
         </section>

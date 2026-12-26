@@ -107,7 +107,7 @@
 | `app/manifest.webmanifest` | ホーム画面に追加したときの名前・色・アイコン |
 | `app/send.html`, `app/send.js` | 検証用の送信ページ（ntfy。Web Push の欄は段 8 で外した。D-185） |
 | `app/data/dialogue.json` | セリフ集（`data/dialogue_template.yaml` から生成。直接編集しない） |
-| `app/img/` | 装飾の SVG（紋章・吊り線・段々の帯・粒）と、各画面の一言の面に添えるキィニチの顔 `mini-face.png`（利用者のドット絵。D-226）。`mini-emblem.svg` は D-226 まで使っていた小さな紋章で、今は使っていない。最初から入っている立ち絵と表情は `portrait/` に置く（D-222） |
+| `app/img/` | 装飾の SVG（紋章・吊り線・段々の帯・粒）と、週次サマリーの一言に添えるキィニチの顔 `mini-face.png`（利用者のドット絵。D-226・D-227）。`mini-emblem.svg` は D-226 まで使っていた小さな紋章で、今は使っていない。最初から入っている立ち絵と表情は `portrait/` に置く（D-222） |
 | `app/icons/` | アプリのアイコン |
 | `app/sounds/` | 効果音（効果音ラボ。出典と使い方の決まりは `app/sounds/README.md`。R8 で利用者が選んだ5つ。`app/sound.js` が鳴らす） |
 

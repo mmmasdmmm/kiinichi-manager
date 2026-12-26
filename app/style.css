@@ -85,8 +85,7 @@
   --hue-line: 3px;         /* 予定の色の線の太さ（帯の左・選んだ日の一覧の左） */
   --size-cal-tick: 5px;    /* 月のマスの境の短い目盛り（1日の輪の目盛りと同じ金の線。D-204） */
   --size-cal-today: 16px;  /* 今日の数字の下の金の線 */
-  --size-mini-face: 60px; /* 各画面の一言の面に添えるキィニチの顔の幅（D-226） */
-  --size-mini-face-s: 44px; /* 初期設定の質問の横（質問を2行に収める） */
+  --size-mini-face: 60px; /* 一言の面に添えるキィニチの顔の幅（has-face を付けた所だけ。D-226・D-227） */
   --size-sub-track: 64px;  /* ミニタスクの進み具合の帯の長さ（D-134） */
   --size-sub-track-h: 3px; /* 同じ帯の太さ */
   --size-check: 18px;      /* タスクとミニタスクの完了の四角（見える大きさ。押せる範囲は 44px。D-134・D-210） */
@@ -251,7 +250,7 @@ body[data-state="setup"] #onboard-setup {
 .setup-title small { display: block; margin-top: var(--space-1); font-size: var(--fs-footnote); font-weight: 500; color: var(--color-text-secondary); }
 .setup-art { flex: 1 1 0; min-height: var(--size-setup-art); background: url("img/canopy-emblem.svg") center / contain no-repeat; }
 .dialogue.setup-say { margin-top: var(--space-4); } /* ホームのように上へ重ねない（題名が隠れる） */
-.dialogue.dialogue-mini.setup-say { --size-mini-face: var(--size-mini-face-s); margin-bottom: 0; }
+.dialogue.dialogue-mini.setup-say { margin-bottom: 0; }
 .setup-body { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) 0 var(--space-4); }
 .setup-body:not([data-setup="tone"]) { flex: 1; }
 .setup-body[data-setup="tone"] { gap: var(--space-2); padding-top: var(--space-4); }
@@ -580,23 +579,27 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 .cut-btn.chip[aria-pressed="true"], .cut-btn.chip[role="switch"][aria-checked="true"] { --btn-line: var(--color-text); --btn-fill: var(--color-surface-2); font-weight: 700; }
 
 /* 画面の中の小さなセリフ（空の状態など。C1-01） */
-/* 各画面の一言の面（D-059・D-226）：左にキィニチの顔（利用者のドット絵）を添え、地はカードと同じ半透明の面にして画面になじませる。
-   見出しの金の線のすぐ下に寄せ、上辺の金の細線でつなぐ。顔の中心は、名前とセリフを合わせた高さの中心にそろえる */
+/* 各画面の一言の面（D-059・D-227）：地はカードと同じ半透明の面にして画面になじませる。見出しの金の線のすぐ下に寄せ、上辺の金の細線でつなぐ。
+   ふだん使う画面（予定・タスク・タイマー・日報）と初期設定は文だけ。キィニチの顔を出したい所にだけ has-face を付ける（下） */
 .dialogue.dialogue-mini {
-  --mini-face: url("img/mini-face.png");
-  display: grid; grid-template-columns: var(--size-mini-face) minmax(0, 1fr); column-gap: var(--space-2); align-items: start; align-content: center;
-  margin: var(--space-2) 0 var(--space-3); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); /* 顔のぶん狭くなる文の幅を、間と右の余白で取り戻す */
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: center;
+  margin: var(--space-2) 0 var(--space-3);
   background: linear-gradient(var(--dlg-top), var(--dlg-top)) top left / 100% 1px no-repeat, var(--color-card);
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-.dialogue.dialogue-mini::before {
-  content: ""; grid-row: 1 / span 2; align-self: center; width: var(--size-mini-face); aspect-ratio: 50 / 41;
+.dialogue.dialogue-mini .line { min-height: auto; } /* 0 にすると、顔の高さが文の下の余白にはみ出す */
+/* 顔つきの一言（D-226・D-227）：左にキィニチの顔（利用者のドット絵）を添える。週次サマリーの一言だけ。中身が長い面なので、顔は名前の横に置く */
+.dialogue.dialogue-mini.has-face {
+  --mini-face: url("img/mini-face.png");
+  grid-template-columns: var(--size-mini-face) minmax(0, 1fr); column-gap: var(--space-2); align-items: start;
+  padding-right: var(--space-3); /* 顔のぶん狭くなる文の幅を、間と右の余白で取り戻す */
+}
+.dialogue.dialogue-mini.has-face::before {
+  content: ""; grid-row: 1 / span 2; align-self: start; width: var(--size-mini-face); aspect-ratio: 50 / 41;
   margin-bottom: var(--space-1); /* 目と口が下に寄った絵なので、少し上げてそろって見せる */
   background: var(--mini-face) center / contain no-repeat;
 }
-.dialogue.dialogue-mini:is(.weekly-say, .routine-review, .summary-say)::before { align-self: start; } /* 中身が長い面は、名前の横に置く */
-.dialogue.dialogue-mini > * { grid-column: 2; }
-.dialogue.dialogue-mini .line { min-height: auto; } /* 0 にすると、顔の高さが文の下の余白にはみ出す */
+.dialogue.dialogue-mini.has-face > * { grid-column: 2; }
 /* 1行でも2行でも面の高さを変えない所（タイマー D-206・初期設定 D-225）：名前＋2行ぶんを面の側で取り、中身は真ん中に置く */
 .dialogue.dialogue-mini:is(.setup-say, .view.timer *) {
   min-height: calc(var(--fs-footnote) * var(--lh-tight) + var(--space-2) + 2 * var(--fs-body) * var(--lh-body) + 2 * var(--space-3));

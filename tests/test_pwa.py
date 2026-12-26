@@ -7848,30 +7848,67 @@ class PwaTest(unittest.TestCase):
         page = self.clock_page(18, 40, day=8, init_script=init)  # 11/8 は日曜
         self.assertTrue(page.is_hidden("#bubble-choices"))
 
-    def test_mini_dialogue_shows_face_level_with_line(self):
-        """各画面の一言の横の顔（D-226）：絵が読めて、1〜3行のどれでも、面の上下の余白がそろい、顔は文の高さの真ん中。タイマーは1行でも2行でも面の高さが同じ"""
+    PLAIN_SAYS = ("#schedule-say", "#tasks-say", "#timer-say", "#timer-done .dialogue-mini", "#report-say", "#report-reply", "#setup-say")
+    FACE_SAYS = ("#weekly", "#routine-review", "#view-summary .summary-say")
+
+    def test_face_only_on_weekly_summary(self):
+        """キィニチの顔は、週次サマリーの一言だけ。ふだん使う画面の一言と初期設定の質問には出さず、場所も空けない（D-227）"""
+        page = self.clock_page(10, 0)
+        look = lambda sel: page.evaluate("""(sel) => {
+          const e = document.querySelector(sel);
+          for (let n = e; n && n !== document.body; n = n.parentElement) { n.hidden = false; n.style.display = getComputedStyle(n).display === 'none' ? 'block' : ''; }
+          e.classList.add('dialogue-mini'); e.style.display = '';
+          const c = getComputedStyle(e), b = getComputedStyle(e, '::before');
+          return { face: b.content !== 'none' && b.backgroundImage.includes('mini-face.png'), cols: c.gridTemplateColumns.split(' ').length };
+        }""", sel)
+        for sel in self.PLAIN_SAYS:
+            with self.subTest(sel=sel):
+                self.assertEqual(look(sel), {"face": False, "cols": 1})
+        for sel in self.FACE_SAYS:
+            with self.subTest(sel=sel):
+                self.assertEqual(look(sel), {"face": True, "cols": 2})
+        # ここに書いていない一言の面が増えたら、顔を出すかどうかを決めてから足す
+        self.assertEqual(page.eval_on_selector_all(".dialogue-mini", "els => els.length"), len(self.PLAIN_SAYS) + len(self.FACE_SAYS))
+
+    def test_daily_says_start_at_the_left_edge(self):
+        """ふだん使う画面の一言（D-227）：名前もセリフも面の左端から始まり、左右の余白が同じ。1〜3行のどれでも上下の余白がそろい、横にはみ出さない。
+        タイマーは1行でも2行でも面の高さが同じ（D-206）"""
         for size in ((360, 740), (375, 667), (393, 852)):
             page = self.clock_page(10, 0, size=size)
             for view in ("schedule", "tasks", "timer", "report"):
                 page.evaluate("(v) => { location.hash = '#' + v; }", view)
                 page.wait_for_selector(f"#{view}-say")
                 heights = {}
-                for text in ("今日の分はまだだ。", "今日が期限のものから、先に手をつけてくれ。", "今日が期限のものから、先に手をつけてくれ。残りは明日に回していい。"):
-                    m = page.evaluate("""async ([v, text]) => {
-                      const e = document.getElementById(v + '-say'), l = e.querySelector('.line'), b = getComputedStyle(e, '::before'), img = new Image();
-                      l.textContent = text; img.src = b.backgroundImage.slice(5, -2); await img.decode();
+                for text in ("今日の分はまだだ。", "今日が期限のものから、先に手をつけてくれ。", "今日が期限のものから、先に手をつけてくれ。残りは明日に回していい。急がなくていい。"):
+                    m = page.evaluate("""([v, text]) => {
+                      const e = document.getElementById(v + '-say'), l = e.querySelector('.line');
+                      l.textContent = text;
                       const R = e.getBoundingClientRect(), L = l.getBoundingClientRect(), N = e.querySelector('.nameplate').getBoundingClientRect();
-                      return { file: img.src.split('/').pop(), natural: img.naturalWidth / img.naturalHeight, w: parseFloat(b.width), h: parseFloat(b.height), align: b.alignSelf,
+                      return { left: L.left - R.left, right: R.right - L.right, name: N.left - R.left,
                         rows: Math.round(L.height / parseFloat(getComputedStyle(l).lineHeight)), top: N.top - R.top, bottom: R.bottom - L.bottom, panel: R.height, wide: document.documentElement.scrollWidth - innerWidth };
                     }""", [view, text])
                     with self.subTest(size=size, view=view, rows=m["rows"]):
-                        self.assertEqual([m["file"], m["w"], m["align"], m["wide"]], ["mini-face.png", 60, "center", 0])
-                        self.assertAlmostEqual(m["w"] / m["h"], m["natural"], delta=0.01)  # 絵を縦横にゆがめない
+                        self.assertEqual([round(m["left"], 2), round(m["right"], 2), round(m["name"], 2), m["wide"]], [16, 16, 16, 0])
                         self.assertAlmostEqual(m["top"], m["bottom"], delta=0.6)  # 文の下だけ空かない
                     heights[m["rows"]] = m["panel"]
                 self.assertTrue({1, 2} <= set(heights), heights)
                 if view == "timer":
                     self.assertAlmostEqual(heights[1], heights[2], delta=0.6)
+
+    def test_weekly_says_keep_face_beside_the_name(self):
+        """週次サマリーの一言（D-226・D-227）：顔は名前の横に、絵の縦横の比のまま幅 60px で出る"""
+        for size in ((375, 667), (393, 852)):
+            page = self.clock_page(10, 0, "#summary", size=size)
+            page.wait_for_selector("#view-summary .summary-say")
+            m = page.evaluate("""async () => {
+              const e = document.querySelector('#view-summary .summary-say'), b = getComputedStyle(e, '::before'), img = new Image();
+              img.src = b.backgroundImage.slice(5, -2); await img.decode();
+              const R = e.getBoundingClientRect(), L = document.getElementById('summary-problems').getBoundingClientRect(), N = e.querySelector('.nameplate').getBoundingClientRect();
+              return { file: img.src.split('/').pop(), natural: img.naturalWidth / img.naturalHeight, w: parseFloat(b.width), h: parseFloat(b.height), align: b.alignSelf, line: L.left - R.left, name: N.left - R.left, wide: document.documentElement.scrollWidth - innerWidth };
+            }""")
+            with self.subTest(size=size):
+                self.assertEqual([m["file"], m["w"], m["align"], round(m["line"], 2), round(m["name"], 2), m["wide"]], ["mini-face.png", 60, "start", 84, 84, 0])
+                self.assertAlmostEqual(m["w"] / m["h"], m["natural"], delta=0.01)  # 絵を縦横にゆがめない
 
     # ---------- R5 の利用者の決定（D-060 ⑫⑬⑮） ----------
     def test_undo_toast_moves_into_dialogue_during_proposal(self):
