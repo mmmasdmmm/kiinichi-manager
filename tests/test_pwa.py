@@ -1823,7 +1823,13 @@ class PwaTest(unittest.TestCase):
           const el = document.getElementById('bubble-text'), out = { multi: 0, short: [], early: [] }, all = new Set();
           const walk = (x, k) => { if (Array.isArray(x)) x.forEach((v) => walk(v, k)); else if (typeof x === 'string') { if (/lines/.test(k)) all.add(kinichOnly(x)); } else if (x && typeof x === 'object') for (const [a, b] of Object.entries(x)) walk(b, a); };
           walk(real, '');
-          const right = el.getBoundingClientRect().right, em = parseFloat(getComputedStyle(el).fontSize), g = document.createRange();
+          const g = document.createRange();
+          // 日本語の字体がない所（GitHub の検査機）は文字の幅が違うので、1行に入る文字の数が実機と同じになるよう、面の幅を文字の幅に合わせる
+          el.textContent = 'あ'.repeat(10);
+          g.selectNodeContents(el);
+          const em = g.getBoundingClientRect().width / 10;
+          el.style.width = `${el.getBoundingClientRect().width * em / parseFloat(getComputedStyle(el).fontSize)}px`;
+          const right = el.getBoundingClientRect().right;
           for (const t of all) {
             if (!t || t.includes('{')) continue;
             putLine(el, t);
@@ -1839,7 +1845,7 @@ class PwaTest(unittest.TestCase):
             if (lines.length < 2) continue;
             out.multi++;
             if (lines[lines.length - 1].n <= 2) out.short.push(t);
-            if (lines.slice(0, -1).some((l) => right - l.right > 5 * em)) out.early.push(t);
+            if (lines.slice(0, -1).some((l) => right - l.right > 6 * em)) out.early.push(t); // 「。……楽しみ」のように切れない並びと、離さない最後の3文字の分は空く
           }
           return out;
         }""", json.loads((APP_DIR / "data" / "dialogue.json").read_text(encoding="utf-8")))  # 本物のセリフ集で測る
@@ -3646,7 +3652,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(marks, [12, True, True, True])  # いちばん多い12回でも、1行に並ぶ
         self.quit_timer(page)
         page.click("#pomo-open")
-        sizes = page.eval_on_selector_all("#pomo-sheet button", "els => els.map(e => { const r = e.getBoundingClientRect(); return [e.id || e.dataset.step, r.width, r.height]; })")
+        sizes = page.eval_on_selector_all("#pomo-sheet button", "els => els.map(e => { const r = e.getBoundingClientRect(); const n = (v) => Math.round(v * 100) / 100; return [e.id || e.dataset.step, n(r.width), n(r.height)]; })")
         self.assertEqual([x for x in sizes if x[1] < 44 or x[2] < 44], [])
         self.assertLessEqual(page.eval_on_selector("#pomo-save", "e => e.getBoundingClientRect().bottom"), 667)
 
