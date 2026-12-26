@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>初期設定の見本</title>
+<meta name="claude:search" content="スマートフォンのアプリの初期設定を試せる見本。話し方、招待コード、起床と就寝、日中の過ごし方、声掛けの量と食事の時刻を5画面で入力する。最後の画面は3つの形を切り替えて比べられる。深い緑の地に金の線。">
+<!-- 相談用の見本。アプリには入れていない。入力したものはどこにも送らず、保存もしない -->
+<link rel="stylesheet" href="../../../app/style.css">
+<style>
+html { background: var(--color-bg-bottom); }
+body { display: flex; flex-direction: column; width: 100%; max-width: 430px; min-height: 100dvh; margin: 0 auto; padding: 0 var(--space-4) max(var(--safe-bottom), var(--space-3)); }
+#try-bar { display: flex; align-items: center; gap: 6px; margin: 0 calc(var(--space-4) * -1); padding: 4px var(--space-4); background: #f4f1e8; color: #1c2a24; font-size: 13px; }
+#try-bar span { flex: 1; }
+#try-bar button { width: 48px; min-height: 36px; margin: 0; padding: 0; border-radius: 0; background: transparent; color: #1c2a24; font-size: 15px; }
+#try-bar button[aria-pressed="true"] { background: #1c2a24; color: #f4f1e8; }
+#app { flex: 1; display: flex; flex-direction: column; }
+.top { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+.back { width: auto; min-height: 44px; margin: 0; padding: 0 12px 0 0; background: none; color: var(--color-text-secondary); font-size: var(--fs-subhead); font-weight: 400; }
+.steps { display: flex; gap: 5px; margin-left: auto; }
+.steps i { width: 22px; height: 3px; background: var(--color-line); }
+.steps i.on { background: var(--color-accent); }
+.art { flex: 1 1 0; min-height: 96px; background: url("../../../app/img/canopy-emblem.svg") center / contain no-repeat; }
+.name { margin: var(--space-3) 0 0; text-align: center; font-size: 24px; line-height: var(--lh-tight); }
+.name small { display: block; margin-top: var(--space-1); font-size: var(--fs-footnote); font-weight: 500; color: var(--color-text-secondary); }
+.first .dialogue { margin: var(--space-4) 0 0; }
+.ask .dialogue-mini { margin-bottom: 0; }
+.ask .dialogue-mini .line { min-height: calc(2em * var(--lh-body)); }
+.body { flex: 1; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) 0; }
+.ask.short .body { padding-top: var(--space-6); }
+.lab { margin: 0 0 var(--space-2); font-size: var(--fs-footnote); font-weight: 600; color: var(--color-text-secondary); }
+.first .lab { margin-top: var(--space-4); }
+.aside { display: flex; justify-content: space-between; align-items: baseline; }
+.aside small { font-weight: 400; }
+.foot .cut-btn.primary { margin: 0; }
+.foot p { margin: var(--space-3) 0 0; min-height: 20px; text-align: center; font-size: var(--fs-footnote); color: var(--color-text-secondary); }
+.code { min-height: 60px; text-align: center; font-size: 22px; letter-spacing: 0.04em; }
+/* 時刻の札：名前、大きな時刻（押すと時刻の入力）、−30分／＋30分 */
+.dials { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+.dial { margin: 0; padding: var(--space-3) var(--space-2) var(--space-2); text-align: center; background: var(--color-surface-1); }
+.dial b { display: block; font-size: var(--fs-subhead); font-weight: 600; }
+.t { position: relative; display: flex; align-items: center; justify-content: center; min-height: 48px; margin: 0; font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.t span { border-bottom: 1px solid var(--color-gold-line); line-height: 1.25; }
+.t input { position: absolute; inset: 0; min-height: 0; padding: 0; border: 0; opacity: 0; }
+.t:focus-within span { border-bottom: 2px solid var(--color-accent); }
+.big .t { min-height: 72px; font-size: 40px; }
+.pm { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); }
+.pm .cut-btn.chip { min-width: 0; padding: 0; font-size: 20px; color: var(--color-text); }
+.skip { width: 100%; min-height: 44px; margin: var(--space-1) 0 0; padding: 0; border-radius: 0; background: none; color: var(--color-text-secondary); font-size: var(--fs-footnote); font-weight: 500; }
+.skip::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 6px; border: 1px solid var(--color-line); vertical-align: -2px; }
+.skip[aria-pressed="true"] { color: var(--color-text); }
+.skip[aria-pressed="true"]::before { background: var(--color-text); border-color: var(--color-text); }
+.none .t, .none .pm, .none b { opacity: 0.35; }
+/* 量：名前の下に1日の回数 */
+.level { min-height: 60px !important; line-height: 1.35; }
+.level small { display: block; font-size: var(--fs-caption); font-weight: 400; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.seg3 { margin: 0; }
+.seg3 .cut-btn { min-width: 0; padding: 0; }
+/* 声が掛かる時刻 */
+.hits { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); row-gap: 6px; margin: 0; padding: 0; list-style: none; text-align: center; }
+.hits li { font-size: var(--fs-footnote); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hits li::before { content: ""; display: block; width: 6px; height: 6px; margin: 0 auto 5px; transform: rotate(45deg); background: var(--color-lime); }
+.hits small { display: block; font-size: var(--fs-caption2); font-weight: 400; color: var(--color-text-secondary); }
+/* イ：1行ずつ */
+.lines { list-style: none; margin: 0; padding: 0; }
+.lines li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); min-height: 64px; box-shadow: inset 0 -1px 0 var(--color-gold-faint); }
+.lines .row { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; }
+.lines .cut-btn.pmb { padding: 0; font-size: 20px; color: var(--color-text); }
+.lines .t { font-size: 26px; }
+.lines .none .row { opacity: 0.35; }
+/* ウ：1日の輪 */
+.ring { display: block; width: min(100%, 250px); margin: 0 auto; touch-action: none; }
+.ring text { fill: var(--color-text); text-anchor: middle; font-family: inherit; }
+.pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) ; }
+.wheel-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px 92px; align-items: center; gap: var(--space-2); }
+.wheel-row .cut-btn { padding: 0; font-size: 20px; color: var(--color-text); }
+.wheel-row .skip { margin: 0; }
+.end { margin: auto 0; text-align: center; line-height: var(--lh-body); }
+@media (max-height: 700px) {
+  .body { gap: 10px; padding: 10px 0; } .ask .dialogue-mini { margin-top: 0; padding-block: 10px; } .lab { margin-bottom: var(--space-1); }
+  .t { min-height: 40px; } .dial { padding-block: var(--space-2) 0; } .level { min-height: 54px !important; }
+  .lines li { min-height: 56px; } .hits { row-gap: 2px; } .hits li::before { margin-bottom: 3px; } .foot p { margin-top: var(--space-2); } .ring { width: 172px; }
+}
+</style>
+</head>
+<body>
+<div id="try-bar" hidden><span>見本：⑤の形を比べる</span><button type="button" data-v="a">ア</button><button type="button" data-v="b">イ</button><button type="button" data-v="c">ウ</button></div>
+<main id="app"></main>
+<script>
+{
+  const TONES = { client: '依頼人', friend: '友人', sweet: '甘やかし' };
+  // 1つめは今のセリフ集にある文（first_launch）。2つめから先は見本のために書いた文
+  const LINES = {
+    client: ['キィニチだ。今日から、一日の段取りを預かる。よろしく頼む。', '招待コードを確認したい。', '起床と就寝は、いつも何時だ。', '日中は仕事か、学校か。時間も教えてくれ。', '声を掛ける回数と、食事の時刻を決めてくれ。'],
+    friend: ['今日から、お前の一日の面倒を見る。', '招待コードを見せろ。持ってるんだろ。', 'いつも何時に起きて、何時に寝てる。', '昼間は何をしてる。', 'どのくらい口を出せばいい。飯の時刻も決めておけ。'],
+    sweet: ['キィニチだ。今日から、お前のそばで一日を見る。', '招待コードを見せてくれ。確認は俺がしておく。', '何時に起きて、何時に寝てる。俺がそれに合わせる。', '昼間は何をしてる。終わる時刻も聞かせてくれ。', 'どのくらい声を掛けてほしい。多くても、俺は困らない。'],
+  };
+  const LEVELS = { low: 'ひかえめ', normal: 'ふつう', high: 'しっかり' };
+  const MEALS = { breakfast: '朝食', lunch: '昼食', dinner: '夕食' };
+  const DAYS = { work: '仕事', school: '学校', none: 'なし' };
+  let s = { step: 1, v: 'a', tone: 'client', code: '', wake: 390, sleep: 1380, day: 'work', start: 540, end: 1080, level: 'normal', breakfast: 420, lunch: 720, dinner: 1140, skip: {}, moved: false, sel: 'lunch' };
+  const app = document.getElementById('app'), bar = document.getElementById('try-bar');
+  const wrap = (m) => ((m % 1440) + 1440) % 1440;
+  const hm = (m) => `${Math.floor(wrap(m) / 60)}:${String(wrap(m) % 60).padStart(2, '0')}`;
+  const field = (m) => hm(m).padStart(5, '0');
+
+  // 今の「ふつう」などの決まり（CALL_LEVELS と、就寝1時間前の残りの確認）と同じ数え方
+  const calls = (level) => {
+    const out = [];
+    if (level !== 'low') out.push([s.wake, '起床']);
+    for (const [id, name] of Object.entries(MEALS)) if (!s.skip[id]) out.push([s[id] + 30, name]);
+    if (level === 'high' && s.day !== 'none') out.push(...(s.day === 'school' ? [[s.start, '授業開始'], [s.end, '授業終わり']] : [[s.start, '仕事開始'], [s.end, '仕事終わり']]));
+    if (level === 'high') out.push([1260, '入浴']);
+    out.push([s.sleep - 60, '寝る前']);
+    if (level !== 'low') out.push([s.sleep, '就寝']);
+    return out.sort((a, b) => wrap(a[0] - s.wake) - wrap(b[0] - s.wake));
+  };
+  const time = (id, name) => `<label class="t"><span>${hm(s[id])}</span><input type="time" id="t-${id}" data-time="${id}" value="${field(s[id])}" aria-label="${name}の時刻"></label>`;
+  const btn = (id, d, name, cls = '') => `<button type="button" class="cut-btn quiet chip ${cls}" data-move="${id}" data-d="${d}" aria-label="${name}を30分${d < 0 ? '早く' : '遅く'}">${d < 0 ? '−' : '＋'}</button>`;
+  const skip = (id) => `<button type="button" class="skip" data-skip="${id}" aria-pressed="${!!s.skip[id]}">食べない</button>`;
+  const dial = (id, name, extra = '') => `<section class="card dial${s.skip[id] ? ' none' : ''}"><b>${name}</b>${time(id, name)}<div class="pm">${btn(id, -30, name)}${btn(id, 30, name)}</div>${extra}</section>`;
+  const seg = (key, items, label) => `<div class="schedule-modes seg3" role="group" aria-label="${label}">${Object.entries(items).map(([k, n]) => `<button type="button" class="cut-btn quiet chip${key === 'level' ? ' level' : ''}" data-set="${key}" data-k="${k}" aria-pressed="${s[key] === k}">${n}${key === 'level' ? `<small>1日${calls(k).length}回まで</small>` : ''}</button>`).join('')}</div>`;
+  const hits = () => { const c = calls(s.level); return `<div><p class="lab aside">声が掛かる時刻<small>先に記録すれば届きません</small></p><ul class="hits" style="--n:${c.length > 6 ? 5 : c.length}">${c.map(([m, n]) => `<li>${hm(m)}<small>${n}</small></li>`).join('')}</ul></div>`; };
+
+  const at = (m, r) => { const a = (m / 1440) * Math.PI * 2 - Math.PI / 2; return [130 + r * Math.cos(a), 130 + r * Math.sin(a)]; };
+  const arc = (from, to, r, w, color) => { const [x1, y1] = at(from, r), [x2, y2] = at(to, r); return `<path d="M${x1} ${y1}A${r} ${r} 0 ${wrap(to - from) > 720 ? 1 : 0} 1 ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="${w}"/>`; };
+  const ring = () => {
+    const c = calls(s.level);
+    return `<circle cx="130" cy="130" r="88" fill="none" stroke="var(--ring-free)" stroke-width="30"/>
+      ${arc(s.sleep, s.wake, 88, 30, 'var(--ring-c1)')}${s.day === 'none' ? '' : arc(s.start, s.end, 88, 30, 'var(--ring-c2)')}
+      ${[0, 6, 12, 18].map((h) => { const [x, y] = at(h * 60, 60); return `<text x="${x}" y="${y + 4}" font-size="11" opacity=".6">${h}</text>`; }).join('')}
+      ${c.map(([m]) => { const [x, y] = at(m, 114); return `<rect x="${x - 3.5}" y="${y - 3.5}" width="7" height="7" transform="rotate(45 ${x} ${y})" fill="var(--color-lime)"/>`; }).join('')}
+      ${Object.entries(MEALS).map(([id, n]) => { const [x, y] = at(s[id], 88); return `<g opacity="${s.skip[id] ? 0.35 : 1}"><circle cx="${x}" cy="${y}" r="15" fill="var(--ring-c3-chip)" stroke="${s.sel === id ? 'var(--color-text)' : 'var(--ring-c3)'}" stroke-width="${s.sel === id ? 2.5 : 1}"/><text x="${x}" y="${y + 4.5}" font-size="13" font-weight="600">${n[0]}</text></g>`; }).join('')}
+      <text x="130" y="126" font-size="13" opacity=".75">1日</text><text x="130" y="150" font-size="22" font-weight="600">${c.length}回まで</text>`;
+  };
+
+  const forms = {
+    a: () => `<div>${seg('level', LEVELS, '声掛けの量')}</div>
+      <div><p class="lab">食事の時刻</p><div class="dials">${Object.entries(MEALS).map(([id, n]) => dial(id, n, skip(id))).join('')}</div></div>${hits()}`,
+    b: () => `<div>${seg('level', LEVELS, '声掛けの量')}</div>
+      <div><p class="lab">食事の時刻</p><ul class="lines">${Object.entries(MEALS).map(([id, n]) => `<li class="${s.skip[id] ? 'none' : ''}"><b>${n}</b><div class="row">${btn(id, -30, n, 'pmb')}${time(id, n)}${btn(id, 30, n, 'pmb')}</div><button type="button" class="cut-btn quiet chip" role="switch" aria-checked="${!s.skip[id]}" data-skip="${id}" aria-label="${n}を食べる">${s.skip[id] ? 'なし' : 'あり'}</button></li>`).join('')}</ul></div>${hits()}`,
+    c: () => `<div>${seg('level', LEVELS, '声掛けの量')}</div><svg class="ring" viewBox="0 0 260 260" role="img" aria-label="1日の輪"><g class="paint">${ring()}</g><rect class="pad" width="260" height="260" fill="transparent"/></svg>
+      <div>${seg('sel', MEALS, '時刻を変える食事')}<div class="wheel-row" style="margin-top:8px">${btn(s.sel, -30, MEALS[s.sel])}<div class="${s.skip[s.sel] ? 'none' : ''}">${time(s.sel, MEALS[s.sel])}</div>${btn(s.sel, 30, MEALS[s.sel])}${skip(s.sel)}</div></div>`,
+  };
+  const top = () => `<div class="top">${s.step > 1 ? '<button type="button" class="back" data-go="-1">‹ 戻る</button>' : ''}<span class="steps" role="img" aria-label="5画面のうち${s.step}つめ">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= s.step ? 'on' : ''}"></i>`).join('')}</span></div>`;
+  const say = (mini) => `<section class="dialogue${mini ? ' dialogue-mini' : ''}"><div class="nameplate">キィニチ</div><p class="line">${LINES[s.tone][s.step - 1]}</p></section>`;
+  const foot = (label, note = '') => `<div class="foot"><button type="button" class="cut-btn primary" data-go="1">${label}</button><p>${note}</p></div>`;
+  const sleepText = () => { const m = wrap(s.wake - s.sleep); return `睡眠 ${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ''}`; };
+  const pages = {
+    1: () => `<div class="art"></div><h1 class="name">キィニチくん専属マネージャー<small>非公式・二次創作</small></h1>${say()}<p class="lab" style="text-align:center">話し方</p>${seg('tone', TONES, '話し方')}<div style="height:16px"></div>${foot('次へ')}`,
+    2: () => `${say(1)}<div class="body"><input id="code" class="code" placeholder="XXXX-XXXX-XXXX" value="${s.code.replace(/[^\w-]/g, '')}" autocomplete="off" autocapitalize="characters" aria-label="招待コード"></div>${foot('次へ', '<u>データの取り扱い</u>')}`,
+    3: () => `${say(1)}<div class="body"><div class="dials big">${dial('wake', '起床')}${dial('sleep', '就寝')}</div><p class="lab sleep" style="text-align:center;font-size:15px">${sleepText()}</p></div>${foot('次へ')}`,
+    4: () => `${say(1)}<div class="body">${seg('day', DAYS, '日中の過ごし方')}${s.day === 'none' ? '' : `<div class="dials big">${dial('start', '始まり')}${dial('end', '終わり')}</div>`}</div>${foot('次へ')}`,
+    5: () => `${say(1)}<div class="body">${forms[s.v]()}</div>${foot('通知をオンにして始める', '次に出る確認で「許可」を押してください')}`,
+    6: () => `<div class="end"><p>見本はここまでです。<br>このあと、iPhoneの通知の確認が出ます。</p><button type="button" class="cut-btn quiet" data-restart>最初から試す</button></div>`,
+  };
+  const draw = () => {
+    const f = document.activeElement?.id;
+    app.className = s.step === 1 ? 'first' : s.step < 5 ? 'ask short' : 'ask';
+    app.innerHTML = (s.step < 6 ? top() : '') + pages[s.step]();
+    bar.hidden = s.step !== 5;
+    for (const b of bar.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === s.v));
+    if (f && f !== 'code') document.getElementById(f)?.focus();
+  };
+  const set = (id, m) => { s[id] = wrap(m); if (id === 'breakfast') s.moved = true; if (id === 'wake' && !s.moved) s.breakfast = wrap(s.wake + 30); };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset;
+    if (d.v) s.v = d.v;
+    else if (d.go) { s.step = Math.min(6, Math.max(1, s.step + Number(d.go))); scrollTo(0, 0); }
+    else if (d.move) { delete s.skip[d.move]; set(d.move, s[d.move] + Number(d.d)); }
+    else if (d.skip) { if (s.skip[d.skip]) delete s.skip[d.skip]; else s.skip[d.skip] = true; }
+    else if (d.set) { if (d.set === 'day' && d.k !== s.day && d.k !== 'none') [s.start, s.end] = d.k === 'school' ? [510, 930] : [540, 1080]; s[d.set] = d.k; }
+    else if ('restart' in d) s.step = 1;
+    else return;
+    draw();
+  });
+  document.addEventListener('input', (e) => { if (e.target.id === 'code') s.code = e.target.value; });
+  // 時刻の入力や輪を動かしている間は、画面を作り直さずに数字と表示だけ変える（作り直すと、開いているホイールが閉じる）
+  const refresh = (id) => {
+    const i = document.querySelector(`[data-time="${id}"]`);
+    if (i) { i.previousElementSibling.textContent = hm(s[id]); i.closest('.none')?.classList.remove('none'); }
+    const k = document.querySelector(`button[data-skip="${id}"]`);
+    if (k?.matches('.skip')) k.setAttribute('aria-pressed', 'false');
+    const h = document.querySelector('.hits'); if (h) h.parentElement.outerHTML = hits();
+    const p = document.querySelector('.paint'); if (p) p.innerHTML = ring();
+    const z = document.querySelector('.sleep'); if (z) z.textContent = sleepText();
+    for (const l of document.querySelectorAll('.level')) l.querySelector('small').textContent = `1日${calls(l.dataset.k).length}回まで`;
+  };
+  for (const n of ['input', 'change']) document.addEventListener(n, (e) => {
+    const id = e.target.dataset.time;
+    if (!id || !e.target.value) return;
+    const [h, m] = e.target.value.split(':').map(Number);
+    delete s.skip[id]; set(id, h * 60 + m); refresh(id);
+  });
+  let drag = false;
+  const point = (e) => {
+    const r = document.querySelector('.ring').getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+    return { m: wrap(Math.round(((Math.atan2(y, x) + Math.PI / 2) / (Math.PI * 2)) * 96) * 15), far: Math.hypot(x, y) / (r.width / 260) };
+  };
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.target.matches?.('.pad')) return;
+    const { m, far } = point(e); if (far < 60) return;
+    const gap = (id) => Math.min(wrap(s[id] - m), wrap(m - s[id]));
+    const id = Object.keys(MEALS).sort((a, b) => gap(a) - gap(b))[0];
+    if (gap(id) > 75) return; // 食事の印から離れた所は動かさない
+    drag = true; s.sel = id; delete s.skip[id]; refresh(id);
+  });
+  document.addEventListener('pointermove', (e) => { if (drag) { set(s.sel, point(e).m); refresh(s.sel); } });
+  for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { if (drag) { drag = false; draw(); } });
+
+  const start = (d) => {
+    if (d && d.step) s = { ...s, ...d, code: '' };
+    const h = /^#s([1-5])([abc])?$/.exec(location.hash); // 例：#s5b
+    if (h) { s.step = Number(h[1]); if (h[2]) s.v = h[2]; }
+    draw();
+  };
+  const hot = window.claude?.hot;
+  hot?.snapshot?.(() => ({ ...s, code: '' }));
+  if (hot?.ready) hot.ready(start); else start(hot?.data);
+}
+</script>
+</body>
+</html>
