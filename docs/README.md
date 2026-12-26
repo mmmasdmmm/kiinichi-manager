@@ -107,7 +107,7 @@
 | `app/manifest.webmanifest` | ホーム画面に追加したときの名前・色・アイコン |
 | `app/send.html`, `app/send.js` | 検証用の送信ページ（ntfy。Web Push の欄は段 8 で外した。D-185） |
 | `app/data/dialogue.json` | セリフ集（`data/dialogue_template.yaml` から生成。直接編集しない） |
-| `app/img/` | 装飾の SVG（紋章・吊り線・段々の帯・粒）と、週次サマリーの一言に添えるキィニチの顔 `mini-face.png`（利用者のドット絵。D-226・D-227）。`mini-emblem.svg` は D-226 まで使っていた小さな紋章で、今は使っていない。最初から入っている立ち絵と表情は `portrait/` に置く（D-222） |
+| `app/img/` | 装飾の SVG（紋章・吊り線・段々の帯・粒）と、週次サマリーの一言に添えるキィニチの顔 `mini-face.png`（利用者のドット絵から `scripts/build_icons.py` で作る。D-226・D-227・D-235）。`mini-emblem.svg` は D-226 まで使っていた小さな紋章で、今は使っていない。最初から入っている立ち絵と表情は `portrait/` に置く（D-222） |
 | `app/icons/` | アプリのアイコン。使っているのは `kinich-120.png`・`kinich-180.png`・`kinich-192.png`・`kinich-512.png`（`scripts/build_icons.py` で作る。D-227）。`icon-180.png`・`icon-192.png`・`icon-512.png` は前のアイコンで、今はどこからも使っていない |
 | `app/sounds/` | 効果音（効果音ラボ。出典と使い方の決まりは `app/sounds/README.md`。R8 で利用者が選んだ5つ。`app/sound.js` が鳴らす） |
 
@@ -116,12 +116,12 @@
 | パス | 内容 |
 | --- | --- |
 | `data/dialogue_template.yaml` | セリフ集の正本。編集したら `python3 scripts/build_dialogue.py` |
-| `data/icon/kinich-64.png` | アプリのアイコンの元の絵（利用者が描いた 64×64 マスのドット絵。背景は透明） |
+| `data/icon/kinich-64.png` | アプリのアイコンと小さな顔の元の絵（利用者が描いた 64×64 マスのドット絵。背景は透明。D-227・D-235） |
 | `gas/Code.gs` | スプレッドシートへの控えの受け口（Google Apps Script。スプレッドシートの「拡張機能 → Apps Script」に貼り付けて使う。D-050） |
 | `worker/worker_v2.js` | 送信サーバー（D-171・D-173。Cloudflare の Worker `kiinichi-push-v2` のダッシュボードに貼り付けて使う。前の `worker.js` は段 8 で消した。D-185）。端末ごとの鍵と招待コードで登録し、購読・キー付きの予約と取り消し・週報の回数を端末ごとに分ける。通知の本文・予定の名前・週報の結果は残さない |
 | `worker/package.json` | テストで読み込むための設定（デプロイには不要） |
 | `scripts/build_dialogue.py` | セリフ集の YAML → JSON |
-| `scripts/build_icons.py` | 元の絵からアプリのアイコンを作る（整数倍で広げるので、ぼけない） |
+| `scripts/build_icons.py` | 元の絵からアプリのアイコンと、週次サマリーの小さな顔を作る（整数倍で広げるので、ぼけない） |
 | `scripts/contrast_check.py` | 色の明暗差の計算（トークンを変えたら実行し、`docs/design.md` に貼る） |
 | `scripts/ntfy_send.py` | PC から ntfy に通知を送る（予備経路） |
 | `tests/` | 自動テスト。`python3 -m unittest discover -s tests` と `node --test tests/worker_v2.test.mjs tests/sw.test.mjs tests/gas.test.mjs` |

@@ -1,4 +1,4 @@
-"""アプリのアイコンが、利用者の64マスの絵から作ったままになっているかを確かめる（D-227）。
+"""アプリのアイコンと小さな顔が、利用者の64マスの絵から作ったままになっているかを確かめる（D-227・D-235）。
 
 絵か scripts/build_icons.py を直したら、python3 scripts/build_icons.py で作り直す。
 """
@@ -19,6 +19,18 @@ class IconsTest(unittest.TestCase):
             with self.subTest(size=size):
                 file = Image.open(build_icons.DST / f"kinich-{size}.png").convert("RGB")
                 self.assertEqual(file.tobytes(), build_icons.icon(size).tobytes())
+
+    def test_mini_face_is_built_from_the_drawing(self):
+        """週次サマリーの顔も同じ絵から。まわりに付けるのは1マス分の縁だけで、絵は1マスも描き変えない"""
+        file = Image.open(build_icons.FACE).convert("RGBA")
+        self.assertEqual(file.tobytes(), build_icons.mini_face().tobytes())
+        art = build_icons.art()
+        dot = build_icons.FACE_DOT
+        self.assertEqual(file.size, ((art.width + 2) * dot, (art.height + 2) * dot))
+        for y in range(art.height):
+            for x in range(art.width):
+                if art.getpixel((x, y))[3]:
+                    self.assertEqual(file.getpixel(((x + 1) * dot, (y + 1) * dot)), art.getpixel((x, y)), (x, y))
 
     def test_dots_stay_square_and_sharp(self):
         """どの大きさでも、1マスが同じ大きさの単色の四角（ぼけた中間の色がない。端で切れるマスのほかは、ふぞろいにならない）"""
