@@ -7270,7 +7270,7 @@ class PwaTest(unittest.TestCase):
     def test_settings_daily_items_then_system_screen(self):
         page = self.clock_page(10, 0, "#settings")
         cards = page.eval_on_selector_all("#view-settings .card h2", "els => els.map(e => e.textContent)")
-        self.assertEqual(cards, ["キィニチの話し方", "声掛けの通知", "効果音", "1日の輪の色", "週報", "キィニチの一言", "立ち絵"])  # 日常の設定だけ（毎日の時刻は予定の画面へ。D-060 ⑭。立ち絵は D-066。話し方は D-082。効果音は D-139）
+        self.assertEqual(cards, ["キィニチの話し方", "声掛けの通知", "効果音", "1日の予定表", "1日の輪の色", "週報", "キィニチの一言", "立ち絵"])  # 日常の設定だけ（1日の予定表は D-229。毎日の時刻は予定の画面へ。D-060 ⑭。立ち絵は D-066。話し方は D-082。効果音は D-139）
         self.assertNotIn("移りました", page.text_content("#view-settings"))  # 移したときのお知らせは消した（D-064 ⑨）
         link = page.eval_on_selector("#view-settings .sub-link", "e => [e.textContent, e.getBoundingClientRect().top > document.querySelector('#view-settings .card:last-of-type').getBoundingClientRect().bottom]")
         self.assertEqual(link, ["仕様関連›", True])  # いちばん下
@@ -8037,7 +8037,7 @@ class PwaTest(unittest.TestCase):
         self.assertGreater(len(texts), 25)
         self.assertEqual([t for t in texts if len(t) > 110], [])
         card = lambda sel: page.evaluate("s => document.querySelector(s).closest('section.card').textContent", sel)
-        for sel in ("#tone-note", "#sound-volume", "#ring-colors", "#pref-weekly", "#pref-voice", "#portrait-state"):  # 保存先
+        for sel in ("#tone-note", "#sound-volume", "#pref-follow", "#ring-colors", "#pref-weekly", "#pref-voice", "#portrait-state"):  # 保存先
             self.assertIn("端末内に保存し", card(sel), sel)
         sends = "その週の日報・記録・タスク名・タイマーの使用回数・話し方と、前の週の週報・返事を、送信サーバーを通して外部のAIサービスへ送信します。"
         for sel in ("#view-settings", "#weekly-consent", "#view-system [data-privacy]"):
@@ -8058,12 +8058,12 @@ class PwaTest(unittest.TestCase):
 
     def test_actual_times_shown_when_far_from_plan(self):
         """記録の時刻を予定の表示に反映（D-158）：1時間以上ずれた記録は記録の時刻、まだの食事が重なったら後ろへ。仕事と昼食は重なってよい。
-        保存してある毎日の時刻は変えない"""
+        保存してある毎日の時刻は変えない。設定の「記録した時刻に合わせる」がオンのとき（D-229）"""
         at = lambda h, m: int(datetime(2026, 11, 9, h, m).timestamp() * 1000)
         recs = {"2026-11-09": {"wake": {"time": "09:00", "at": at(9, 0)}, "work_start": {"time": "09:20", "at": at(9, 20)},
                                "lunch": {"time": "13:30", "at": at(13, 30)}},
                 "2026-11-08": {"sleep": {"time": "23:45", "at": at(23, 45)}}}
-        init = "localStorage.setItem('db.records', %s)" % json.dumps(json.dumps(recs))
+        init = "localStorage.setItem('db.records', %s); localStorage.setItem('db.prefs', '{\"followRecords\":true}');" % json.dumps(json.dumps(recs))
         page = self.clock_page(14, 0, "#schedule", init_script=init)
         routine_before = page.evaluate("localStorage.getItem('db.routine')")
         s = page.evaluate("Actual.shownFor(parseDay('2026-11-09'))")
@@ -8085,6 +8085,39 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate("localStorage.getItem('db.routine')"), routine_before)
         # 次の日（記録なし）は予定のまま
         self.assertEqual(page.evaluate("Actual.shownFor(parseDay('2026-11-10')).moved"), {})
+
+    def test_day_follows_records_only_when_turned_on(self):
+        """設定の「記録した時刻に合わせる」（D-229）：はじめはオフで、輪もリストも予定の時刻のまま。オンにすると記録の時刻。記録と毎日の時刻、見直しの提案の数え方は、どちらでも変わらない"""
+        at = lambda h, m: int(datetime(2026, 11, 9, h, m).timestamp() * 1000)
+        recs = {"2026-11-09": {"wake": {"time": "09:00", "at": at(9, 0)}, "lunch": {"time": "13:30", "at": at(13, 30)}},
+                "2026-11-08": {"sleep": {"time": "23:45", "at": at(23, 45)}}}
+        page = self.clock_page(14, 0, "#schedule", init_script="if (!localStorage.getItem('db.records')) localStorage.setItem('db.records', %s)" % json.dumps(json.dumps(recs)))
+        kept = "() => [localStorage.getItem('db.records'), localStorage.getItem('db.routine')]"
+        before = page.evaluate(kept)
+        def lunch():
+            page.evaluate("location.hash = '#schedule'")
+            row = self.routine_row(page, "2026-11-09", "昼食")
+            return [page.text_content(row + " .schedule-time"), page.locator(row + " .plan-note").count(), page.evaluate("Actual.shownFor(parseDay('2026-11-09')).times.breakfast")]
+        ring = lambda: page.eval_on_selector_all("#day-ring path", "els => els.map(e => e.getAttribute('d'))")  # 帯の形（進む針は比べない）
+        switch = lambda: [page.get_attribute("#pref-follow", "aria-checked"), page.text_content("#pref-follow")]
+        self.assertEqual(lunch(), ["12:00", 0, "07:30"])
+        planned = ring()
+        self.assertEqual(page.evaluate("Actual.recorded(parseDay('2026-11-09')).lunch"), "13:30")  # 見直しの提案は、オフでも記録の時刻と比べる
+        page.evaluate("location.hash = '#settings'")
+        self.assertEqual(switch(), ["false", "オフ"])
+        page.click("#pref-follow")
+        self.assertEqual(switch(), ["true", "オン"])
+        self.assertEqual(lunch(), ["13:30", 1, "09:00"])
+        self.assertNotEqual(ring(), planned)
+        page.reload()  # 覚えている
+        page.wait_for_function("dialogue !== null")
+        self.assertEqual(lunch(), ["13:30", 1, "09:00"])
+        page.evaluate("location.hash = '#settings'")
+        self.assertEqual(switch(), ["true", "オン"])
+        page.click("#pref-follow")
+        self.assertEqual(lunch(), ["12:00", 0, "07:30"])
+        self.assertEqual(ring(), planned)
+        self.assertEqual(page.evaluate(kept), before)
 
     def test_routine_review_suggestion(self):
         """毎日の時刻の見直しの提案（D-159）：直近7日で同じ向きに1時間以上ずれた記録が3回以上 → ふりかえりに案。

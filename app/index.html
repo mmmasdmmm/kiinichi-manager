@@ -643,6 +643,21 @@
           <li>音の素材：効果音ラボ</li>
         </ul></details>
       </section>
+      <!-- 予定の「1日」を記録した時刻に合わせるか（D-229）。はじめはオフで、いつも予定の時刻 -->
+      <section class="card">
+        <h2>1日の予定表</h2>
+        <div class="pref-row">
+          <span id="pref-follow-label">記録した時刻に合わせる</span>
+          <button id="pref-follow" type="button" class="cut-btn quiet chip" role="switch" aria-checked="false" aria-labelledby="pref-follow-label">オフ</button>
+        </div>
+        <p class="note">オンにすると、予定と1時間以上ずれた記録は、記録した時刻で表示します。</p>
+        <details class="more"><summary>詳しく</summary><ul class="note note-list">
+          <li>オンのときは、まだ記録していない食事・入浴も、ずれたものと重なれば後ろにずらして表示します。</li>
+          <li>変わるのは表示だけです。毎日の時刻と声掛けの時刻、記録の内容は、どちらでも変わりません。</li>
+          <li>週次サマリーに出る「毎日の時刻の見直し」の提案は、オフのときも出ます。</li>
+          <li>設定は端末内に保存します。</li>
+        </ul></details>
+      </section>
       <section class="card">
         <h2>1日の輪の色</h2>
         <ul id="ring-colors" class="routine-list"></ul>

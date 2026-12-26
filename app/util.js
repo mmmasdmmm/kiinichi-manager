@@ -244,8 +244,9 @@ const CALL_LEVELS = {
 };
 const CALL_DEFAULTS = CALL_LEVELS.normal;
 // routineView：予定の一覧での毎日の時刻の出し方（D-101）。D-169 で選ぶ所をなくし、いつも1行にまとめる（前に選んだ値は読まない）
+// followRecords：予定の「1日」を、記録した時刻に合わせて見せるか（はじめはオフ。D-229。actual.js）
 // ringColors：1日の輪の項目ごとの色（D-111。{ sleep: 'c1', … }。ないものははじめの色）
-const PREF_DEFAULTS = { screenLines: true, voice: true, weekly: true, weeklyTimer: '', taskFolded: [], tone: 'client', callModes: CALL_DEFAULTS, routineView: 'compact', ringColors: {}, sound: { select: true, volume: 60 }, daytime: 'work' }; // weeklyTimer：週報にタイマーの使用回数を含めるか（D-212）。'on'・'off'、まだ選んでいなければ ''。taskFolded：タスクのたたんだ優先度（D-070）。tone：話し方（D-082）。sound：効果音（D-139）
+const PREF_DEFAULTS = { followRecords: false, screenLines: true, voice: true, weekly: true, weeklyTimer: '', taskFolded: [], tone: 'client', callModes: CALL_DEFAULTS, routineView: 'compact', ringColors: {}, sound: { select: true, volume: 60 }, daytime: 'work' }; // weeklyTimer：週報にタイマーの使用回数を含めるか（D-212）。'on'・'off'、まだ選んでいなければ ''。taskFolded：タスクのたたんだ優先度（D-070）。tone：話し方（D-082）。sound：効果音（D-139）
 const Prefs = {
   get(name) {
     const p = Store.read(DB.prefs, {});

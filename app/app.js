@@ -973,6 +973,12 @@ function pickRingColor(c) {
 document.getElementById('ring-color-reset').addEventListener('click', () => pickRingColor(null));
 document.getElementById('ring-color-close').addEventListener('click', () => document.getElementById('ring-color-dialog').close());
 renderRingColors();
+// 予定の「1日」を記録した時刻に合わせるかのオン・オフ（D-229）。予定の画面は開くたびに描き直す
+document.getElementById('pref-follow').addEventListener('click', () => {
+  Prefs.set('followRecords', !Prefs.get('followRecords'));
+  setSwitch('pref-follow', Prefs.get('followRecords'));
+});
+setSwitch('pref-follow', Prefs.get('followRecords'));
 // 週報の作成のオン・オフ（D-058。欄の名前は D-201）
 document.getElementById('pref-weekly').addEventListener('click', () => {
   Prefs.set('weekly', !Prefs.get('weekly'));

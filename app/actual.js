@@ -2,6 +2,7 @@
 //   ①記録した時刻が予定と1時間以上ずれた項目は、記録の時刻で描く（睡眠・仕事は端ごと。食事・入浴は記録の時刻から設定の長さ）
 //   ②まだ記録していない食事・入浴が、①で動いた帯（またはそれに押されて動いた帯）と重なったら、重ならなくなるまで後ろへずらす（前へはずらさない）
 //   ③仕事と食事・入浴は重なってよい（ずらさない）
+// 設定の「記録した時刻に合わせる」がオフなら、どれもしないで予定の時刻のまま見せる（D-229）。見直しの提案（summary.js）は、オフでも記録と予定を比べる。
 // 1日の輪・予定のリスト（schedule.js）と、毎日の時刻の見直しの提案（summary.js）が使う。
 // util.js・routine.js・app.js（Records）の後、schedule.js の前に読み込む。
 
@@ -34,6 +35,7 @@ const Actual = (() => {
     const len = {};
     const moved = {};
     for (const id of MEALS) len[id] = Routine.lengthFor(day, id) || BAND_DEFAULT_MIN[id];
+    if (!Prefs.get('followRecords')) return { times, len, moved };
     for (const id of POINTS) {
       const d = diff(plan[id], rec[id]);
       if (d !== null && Math.abs(d) >= GAP) { times[id] = rec[id]; moved[id] = { plan: plan[id], kind: 'actual' }; }
