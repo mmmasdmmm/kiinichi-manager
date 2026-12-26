@@ -290,7 +290,8 @@ function applyOpenParams(params, now = new Date()) {
   const index = params.has('line') ? Number(params.get('line')) : undefined; // Number(null) は 0 になるため has を確かめる
   const hash = params.get('h') || undefined; // 通知の文の印（D-081）。古い通知にはない
   const fromPush = params.get('source') === 'webpush';
-  const vars = { title: params.get('title') || '' }; // 予定の前の声掛けは予定の名前を差し込む（D-054）
+  let vars = { title: params.get('title') || '' }; // 予定の前の声掛けは予定の名前を差し込む（D-054）
+  if (/^night_check\./.test(trigger || '')) ({ trigger, vars } = Voice.nightOpened(params.get('items'), now) || {}); // 就寝1時間前は、まだ記録のないものの名前を差し込む（D-241）
   if (trigger && showLine(trigger, { index, hash, vars, weight: LINE_WEIGHT.notice })) {
     if (fromPush) startNotificationState(); else markPrimary(now);
     return;
@@ -323,6 +324,7 @@ function clearOpenParams() {
   params.delete('line');
   params.delete('h');
   params.delete('title');
+  params.delete('items');
   params.delete('k'); // 通知の控えのキー（D-171 ④。控えが見つからず汎用の一言で届いたとき）
   if (params.get('source') === 'webpush') params.delete('source');
   const query = params.toString();

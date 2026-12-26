@@ -4,7 +4,7 @@
 //     食事 meal:<日付>:<項目>／就寝 sleep:<日付>／ほか call:<日付>:<項目>
 //     セリフ：食事の30分後 midday_check.meal_overdue、就寝ちょうど before_sleep.default、ほかは call_on_time.<項目>・call_late.<項目>（文がなければ送らない。仮案は D-213）
 //   （休憩の90分後の通知はやめた。休憩はアプリを開いたときにホームで促す：touch.js の BreakCall。D-194。予約済みの break:<日付> は次のすり合わせで取り消される）
-//   夜     night:<日付>                 就寝の1時間前。夕食・入浴・歯磨きの残りの数でセリフを変える。残りがなければ送らない。「ひかえめ」のときも送らない（D-225）
+//   夜     night:<日付>                 就寝の1時間前。夕食・入浴・歯磨きの残りの数でセリフを変え、残っているものの名前を {items} に入れる（D-241）。残りがなければ送らない。「ひかえめ」のときも送らない（D-225）
 //   予定   event:<日付>:<印>            時刻のある予定の10分前（D-054・D-167）。予定の名前を本文に差し込む（メモは入れない）
 // 本文・題名・押したときの URL は端末の控え（notice.js の Notice。IndexedDB）にだけ置き、送信サーバーにはキーと時刻と汎用の一言だけを渡す（D-171 ④）。
 // 予定の印は予定の id だけから作る（名前・時刻は混ぜない。キーから予定が分からないように）
@@ -17,6 +17,7 @@ const Voice = (() => {
   const EVENT_BEFORE = 10; // 分（D-167）
   const MIN_LEAD_MS = 60 * 1000; // これより近い時刻の予約は作らない（届くのが間に合わない）
   const MEALS = [['breakfast', '朝食'], ['lunch', '昼食'], ['dinner', '夕食']];
+  const NIGHT_ITEMS = { dinner: ['夕食', '晩飯'], bath: ['入浴', '風呂'], brush: ['歯磨き', '歯磨き'] }; // 就寝1時間前の声掛けで見るもの。呼び方は [依頼人, 友人・甘やかし]（D-241）
 
   // 朝4時区切りの分 → その日の時点（ミリ秒）
   function atOf(now, minutes) {
@@ -38,10 +39,27 @@ const Voice = (() => {
     const line = lineFor(trigger, key);
     if (!line) return null;
     let extra = vars && vars.title ? `&title=${encodeURIComponent(vars.title)}` : '';
+    if (vars && vars.ids) extra += `&items=${vars.ids.join(',')}`;
     if (record) extra += `&record=${record.id}&day=${todayKey(new Date(at))}`;
     const url = new URL(`index.html?source=webpush&trigger=${trigger}&line=${line.index}&h=${lineHash(line.text)}${extra}`, location.href).href;
     const title = record ? `キィニチ｜押すと${record.label}を記録` : 'キィニチ';
     return [key, { at, title, body: kinichOnly(fillLine(line.text, vars || {})), url }]; // 通知にはアハウを入れない（D-085）
+  }
+  // 就寝1時間前の声掛け：まだ記録のないもの（ids）から、場面と差し込む名前を決める。1つもなければ null
+  const unrecorded = (ids, now) => ids.filter((id) => Records.status(id, Records.day(now)).state === 'none');
+  function nightCall(ids) {
+    if (!ids.length) return null;
+    const items = ids.map((id) => NIGHT_ITEMS[id][currentTone() === 'client' ? 0 : 1]).join('と');
+    return { trigger: ids.length >= 3 ? 'night_check.many_left' : 'night_check.some_left', vars: { items, ids } };
+  }
+  function nightNow(now) {
+    const planned = plannedMinutes(now);
+    return nightCall(unrecorded(Object.keys(NIGHT_ITEMS).filter((id) => id === 'brush' || planned[id] !== null), now));
+  }
+  // その通知から開いたとき：通知に出した名前（URL の items）から、開くまでに記録したものを除く
+  function nightOpened(list, now = new Date()) {
+    const ids = Object.keys(NIGHT_ITEMS).filter((id) => String(list || '').split(',').includes(id));
+    return ids.length ? nightCall(unrecorded(ids, now)) : nightNow(now); // 前の版の通知には items がない
   }
   // 予定の印（キーに使える文字だけ）。予定の id（作ったときの乱数）だけから作り、名前や時刻は混ぜない（D-171 ④）
   function mark(ev) {
@@ -69,8 +87,8 @@ const Voice = (() => {
       add(item(key, atOf(now, planned[id] + (mode === 'late' ? LATE_AFTER : 0)), trigger, null, { id, label }));
     }
     if (Prefs.callLevel() !== 'low' && planned.sleep !== null && st('sleep') === 'none') {
-      const left = ['dinner', 'bath', 'brush'].filter((id) => (id === 'brush' || planned[id] !== null) && st(id) === 'none').length;
-      if (left > 0) add(item(`night:${date}`, atOf(now, planned.sleep - NIGHT_BEFORE), left >= 3 ? 'night_check.many_left' : 'night_check.some_left'));
+      const night = nightNow(now);
+      if (night) add(item(`night:${date}`, atOf(now, planned.sleep - NIGHT_BEFORE), night.trigger, night.vars));
     }
     // 時刻のある予定（今日のこのあと。朝4時まで）の10分前（D-054・D-167）。終日の予定には掛けない
     const dayEnd = atOf(now, (24 + DAY_STARTS_AT) * 60);
@@ -130,5 +148,5 @@ const Voice = (() => {
   window.addEventListener('pushserverchange', () => { chain = chain.then(() => Store.write(DB.notify, {})); sync(); }); // 話し方を変えたら、通知の文をその話し方で選び直す（D-082）
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') soon(); });
   dialogueReady.then(() => sync());
-  return { plan, sync };
+  return { plan, sync, nightOpened };
 })();

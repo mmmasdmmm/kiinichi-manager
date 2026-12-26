@@ -7023,6 +7023,50 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#call-dialog", state="hidden")
 
     def test_call_modes_per_item(self):
+    def test_night_call_names_what_is_left(self):
+        """就寝1時間前（D-241）：まだ記録のないものの名前が、通知の本文にも、通知から開いたホームにも入る。呼び方は話し方で違う。
+        開くまでに記録したものは、ホームの文から外す。全部済んでいれば、ふつうに開く"""
+        with open(APP_DIR / "data" / "dialogue.json", encoding="utf-8") as fp:
+            real = {c["id"]: c for c in json.load(fp)["night_check"]["conditions"]}
+        words = {"client": ("lines", "夕食", "入浴"), "friend": ("lines_friend", "晩飯", "風呂"), "sweet": ("lines_sweet", "晩飯", "風呂")}
+        text = lambda: page.text_content("#bubble-text")
+        for tone, (field, dinner, bath) in words.items():
+            some = lambda items: [t.replace("{items}", items) for t in real["some_left"][field]]
+            page = self.clock_page(21, 0, routes=self.REAL_LINES, init_script="localStorage.setItem('db.prefs', JSON.stringify({ tone: '%s' }));" % tone)
+            night = lambda: page.evaluate("(Voice.plan(new Date())['night:2026-11-09'] || null)")
+            record = lambda *ids: page.evaluate("(ids) => { localStorage.removeItem('db.records'); for (const id of ids) Records.set(id); }", list(ids))
+            self.assertIn(night()["body"], real["many_left"][field])
+            for done, items in [((), None), (("dinner",), bath + "と歯磨き"), (("bath",), dinner + "と歯磨き"), (("brush",), dinner + "と" + bath),
+                                (("bath", "brush"), dinner), (("dinner", "brush"), bath), (("dinner", "bath"), "歯磨き")]:
+                record(*done)
+                n = night()
+                self.assertIn(n["body"], some(items) if items else real["many_left"][field])
+                self.assertNotIn("{", n["body"])
+                page.evaluate("(url) => applyOpenParams(new URL(url).searchParams)", n["url"])
+                self.assertEqual(text(), n["body"])  # 通知と同じ文
+            record("dinner", "bath", "brush")
+            self.assertIsNone(night())
+            # 通知のあとに記録してから開く
+            record("dinner")
+            url = night()["url"]
+            page.evaluate("(url) => { Records.set('bath'); applyOpenParams(new URL(url).searchParams); }", url)
+            self.assertIn(text(), some("歯磨き"))
+            record()
+            url = night()["url"]
+            page.evaluate("(url) => { Records.set('bath'); applyOpenParams(new URL(url).searchParams); }", url)
+            self.assertIn(text(), some(dinner + "と歯磨き"))
+            page.evaluate("(url) => { Records.set('dinner'); Records.set('brush'); applyOpenParams(new URL(url).searchParams); }", url)
+            self.assertNotIn(text(), some("") + some("歯磨き") + real["many_left"][field])
+            # 前の版で予約した通知（items がない）は、今の記録から名前を入れる
+            record("dinner")
+            page.evaluate("applyOpenParams(new URLSearchParams('source=webpush&trigger=night_check.some_left&line=0&h=zzz'))")
+            self.assertIn(text(), some(bath + "と歯磨き"))
+        # URL から開いたあと、名前の印は残さない
+        page.goto(self.base + "index.html?mode=standalone&source=webpush&trigger=night_check.some_left&line=0&items=bath,brush")
+        page.wait_for_function("dialogue !== null")
+        self.assertIn(text(), some("風呂と歯磨き"))
+        self.assertNotIn("items=", page.url)
+
         """「項目ごとに選ぶ」（D-098・D-213）：閉じていて、開くと毎日の時刻の8項目が1行ずつ。押した項目だけ ちょうど／30分後／なし を選ぶ。
         どの項目にもセリフがあり、選んだとおりの時刻に予約する。記録したら送らない"""
         page = self.clock_page(6, 0, "#settings", routes=self.REAL_LINES)
