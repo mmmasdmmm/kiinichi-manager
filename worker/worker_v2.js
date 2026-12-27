@@ -761,8 +761,9 @@ const WEEKLY_BANNED = {
   sweet: ['よしよし', 'えらいえらい', 'いい子', '俺だけ', '俺がいないと', '好きだ'],
 };
 const WEEK_DAYS = ['月', '火', '水', '木', '金', '土', '日'];
-// 長さの上限（spec §4-1・prompt §5-1）
-const WEEKLY_LIMIT = { headline: 70, item: 65, next: 65, aside: 40, normal: 380, short: 160 };
+// 受け取る長さの上限（spec §4-1・prompt §5-1）。指示文で頼む長さより広く取る。1字超えただけで項目が丸ごと消えていたため（D-242）。
+// アプリ（app/weekly.js の LIMIT）と同じ値にする
+const WEEKLY_LIMIT = { headline: 90, item: 90, next: 90, aside: 50, normal: 450, short: 160 };
 
 // 1つの文が言い回しの決まりに触れるか（触れたら理由を返す）
 function weeklyBad(text, tone) {

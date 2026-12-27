@@ -588,7 +588,15 @@ test('週報 v2 の確かめ（prompt §5）：言い回し・根拠の曜日・
   // 問いかけ・記号で始まる・長すぎる項目を落とす。改行は取り除く
   r = checkWeekly(base({ items: [item('何をしていた？'), item('・水曜は進んだ。'), item('水曜は\n進んだ。')] }));
   assert.deepEqual(r.parts.items.map((x) => x.text), ['水曜は進んだ。']);
-  assert.deepEqual(checkWeekly(base({ items: [item('あ'.repeat(66)), item('い'.repeat(65))] })).parts.items.map((x) => x.text.length), [65]);
+  assert.deepEqual(checkWeekly(base({ items: [item('あ'.repeat(91)), item('い'.repeat(90))] })).parts.items.map((x) => x.text.length), [90]);
+  // 受け取る上限（D-242）：指示文で頼む長さ（1項目65字まで）を少し超えても、項目は消えない。ひとこと90字・全体450字を超えたら書き直し
+  r = checkWeekly(base({ headline: 'う'.repeat(90), items: [item('あ'.repeat(90)), item('い'.repeat(90)), item('え'.repeat(90))], next: { text: 'お'.repeat(90), days: ['日'] } }));
+  assert.deepEqual([r.ok, r.parts.items.length, r.parts.next.text.length], [true, 3, 90]); // 合わせて450字
+  assert.match(checkWeekly(base({ headline: 'う'.repeat(91) })).retry, /headline が90字/);
+  assert.match(checkWeekly(base({ headline: 'う'.repeat(90), items: [item('あ'.repeat(90)), item('い'.repeat(90)), item('え'.repeat(90))], next: { text: 'お'.repeat(90), days: ['日'] }, aside: 'か' })).retry, /全体が450字/);
+  // アプリの確かめも同じ上限（違うと、送信サーバーが通した項目をアプリが消す）
+  const limits = (file, name) => Object.fromEntries([...readFileSync(new URL(file, import.meta.url), 'utf8').match(new RegExp(`const ${name} = \\{([^}]*)\\}`))[1].matchAll(/(headline|item|next|aside): (\d+)/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(limits('../app/weekly.js', 'LIMIT'), limits('../worker/worker_v2.js', 'WEEKLY_LIMIT'));
   // ひとことが崩れていたら書き直し（retry）
   assert.equal(checkWeekly(base({ headline: 'いい週だった？' })).ok, false);
   assert.match(checkWeekly(base({ headline: '充実した一週間だった。' })).retry, /充実した一週間/);
@@ -603,9 +611,9 @@ test('週報 v2 の確かめ（prompt §5）：言い回し・根拠の曜日・
   // 「……」は全体で1回まで（2回目以降を含む項目を落とす）
   r = checkWeekly(base({ headline: '……下書きは通った。', items: [item('水曜は……止まった。'), item('木曜に仕上げた。')] }));
   assert.deepEqual(r.parts.items.map((x) => x.text), ['木曜に仕上げた。']);
-  // 添え：前の週に添えがあった（asideAllowed: false）・40字を超えたら出さない
+  // 添え：前の週に添えがあった（asideAllowed: false）・50字を超えたら出さない
   assert.equal(checkWeekly(base({ aside: '本音だ。' }), { asideAllowed: false }).parts.aside, null);
-  assert.equal(checkWeekly(base({ aside: 'あ'.repeat(41) })).parts.aside, null);
+  assert.equal(checkWeekly(base({ aside: 'あ'.repeat(51) })).parts.aside, null);
   assert.equal(checkWeekly(base({ aside: '本音だ。' })).parts.aside, '本音だ。');
   // 安全：来週へ・添えは出さない。項目は1つまで
   r = checkWeekly(base({ safety: true, aside: '本音だ。' }));

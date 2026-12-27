@@ -23,7 +23,7 @@ const Weekly = (() => {
   const NORMAL_CHARS = 80; // 通常版にする自由記述の合計（spec §5）
   // 重い言葉（spec §9）。あれば AI の結果に関係なく、相談先の案内を出す（D-150）
   const HEAVY = /死にたい|消えたい|いなくなりたい|自殺|死のう|生きていたくない/;
-  const LIMIT = { headline: 70, item: 65, next: 65, aside: 40 };
+  const LIMIT = { headline: 90, item: 90, next: 90, aside: 50 }; // 受け取る長さの上限。送信サーバー（WEEKLY_LIMIT）と同じ値にする（D-242）
 
   function load() { const w = Store.read(DB.weekly, {}); return w && typeof w === 'object' && !Array.isArray(w) ? w : {}; }
   function save(all) { return Store.write(DB.weekly, all); }

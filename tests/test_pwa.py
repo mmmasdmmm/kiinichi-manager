@@ -6078,6 +6078,15 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.eval_on_selector_all("#weekly-item-list li", "els => els.map((e) => e.textContent)"), ["月曜のこと。（月）"])
         self.assertTrue(page.is_hidden("#weekly-next"))
         self.assertTrue(page.is_hidden("#weekly-aside"))
+        # 頼んだ長さ（1項目65字まで）を少し超えても消えない。90字を超えたものだけ落とす（D-242）
+        parts = {"headline": "あ" * 90, "items": [{"text": "い" * n, "days": ["月"]} for n in (66, 90, 91)],
+                 "next": {"text": "う" * 90, "days": ["月"]}, "aside": "え" * 50, "safety": False}
+        page, calls = self.weekly_page(self.WEEK_REPORTS, reply={"ok": True, "week": "2026-11-09", "v": "weekly-v2", "tone": "client", "parts": parts, "cached": False})
+        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+        self.assertEqual(page.text_content("#weekly-line"), "あ" * 90)
+        self.assertEqual(page.eval_on_selector_all("#weekly-item-list li", "els => els.map((e) => e.textContent)"), ["い" * 66 + "（月）", "い" * 90 + "（月）"])
+        self.assertEqual(page.text_content("#weekly-next-text"), "う" * 90 + "（月）")
+        self.assertEqual(page.text_content("#weekly-aside"), "え" * 50)
 
     def test_weekly_safety_note_from_reports(self):
         """D-150（spec §9）：その週の日報に重い言葉があれば、週報の結果に関係なく、キャラクターの口調ではない相談先の案内を出す"""
