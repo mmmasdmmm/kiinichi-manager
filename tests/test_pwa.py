@@ -5346,7 +5346,7 @@ class PwaTest(unittest.TestCase):
         return next(c for c in real[key]["conditions"] if c["id"] == cond)["lines"]
 
     def test_daytime_school_names_lines_and_switch(self):
-        """日中の過ごし方（D-187）：「学校」は名前が 学校・授業開始・授業終わり、一言は学校向け。設定で変えると読み直し、欄は開いたまま"""
+        """日中の過ごし方（D-187）：「学校」は名前が 学校・授業開始・授業終わり、一言は学校向け。設定で変えると、画面を読み直さずにその場で変わり、押したボタンの位置も動かない（D-243）"""
         page = self.clock_page(9, 0, init_script="if (!localStorage.getItem('db.prefs')) localStorage.setItem('db.prefs', JSON.stringify({ daytime: 'school' }))")
         page.goto(self.base + "real/index.html?mode=standalone")
         page.wait_for_function("dialogue !== null")
@@ -5363,14 +5363,26 @@ class PwaTest(unittest.TestCase):
         page.click("#routine-open")
         self.assertEqual(page.evaluate("document.querySelector('#routine-list li[data-band=work] .band-name').firstChild.textContent"), "学校")
         self.assertEqual(page.get_attribute("#routine-daytime [data-daytime=school]", "aria-pressed"), "true")
-        with page.expect_navigation():
-            page.click("#routine-daytime [data-daytime=work]")
-        page.wait_for_function("dialogue !== null")
+        # 「なし」にすると、仕事の行も、声掛けの一覧も、輪の色の一覧もその場で消える
+        top = "document.querySelector('#routine-daytime').getBoundingClientRect().top"
+        before = page.evaluate("() => { window.__same = true; return %s; }" % top)
+        page.click("#routine-daytime [data-daytime=none]")
+        self.assertEqual(page.locator("#routine-list li[data-band=work]").count(), 0)
+        self.assertEqual(page.locator("#ring-colors [data-ring=work]").count(), 0)
+        self.assertEqual(page.locator("#call-list li[data-id^=work_]").count(), 0)
+        self.assertNotIn("work_start", self.docked(page))
+        page.click("#routine-daytime [data-daytime=work]")
+        self.assertTrue(page.evaluate("window.__same === true"), "画面を読み直している")
+        self.assertEqual(page.evaluate(top), before)
+        self.assertEqual(page.get_attribute("#routine-daytime [data-daytime=work]", "aria-pressed"), "true")
+        self.assertEqual(page.get_attribute("#routine-daytime [data-daytime=school]", "aria-pressed"), "false")
+        self.assertIn("仕事開始", page.text_content("#call-list li[data-id=work_start]"))
+        self.assertEqual(page.evaluate("[kindOf('work_start').label, recordTrigger('work_end')]"), ["仕事開始", "record_done.work_end"])
         self.assertTrue(page.is_visible("#routine-panel"))
         self.assertEqual(page.text_content("#routine-status"), "日中の過ごし方を「仕事」にしました")
         self.assertEqual(page.evaluate("document.querySelector('#routine-list li[data-band=work] .band-name').firstChild.textContent"), "仕事")
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["daytime"], "work")
-        # 読み直した直後も、項目ごとの色で出る（2026-12-26 の報告：全部が同じ色になった）。1日の輪の色の設定と同じ
+        # 変えた直後も、項目ごとの色で出る（2026-12-26 の報告：全部が同じ色になった）。1日の輪の色の設定と同じ
         colors = page.evaluate("""() => { const n = (x) => x.match(/--ring-(c\\d)/)[1];
           const kind = { sleep: 'sleep', work: 'work', breakfast: 'meal', lunch: 'meal', dinner: 'meal', bath: 'bath' };
           return [...document.querySelectorAll('#routine-list li[data-band]')].map((li) => [li.dataset.band, n(li.querySelector('.band-color').style.background),

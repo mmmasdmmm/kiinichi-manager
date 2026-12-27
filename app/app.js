@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v87';
+const APP_VERSION = 'phase3-v88';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -352,11 +352,11 @@ const untilDayEnd = (t, before) => (t === null ? null : [Math.max(DAY_STARTS_AT 
 const RECORD_KINDS = [
   { id: 'wake', label: '起きた', trigger: 'morning_wake.on_time', win: (m) => around(m.wake, 180, 240) },
   { id: 'breakfast', label: '朝食', trigger: 'record_done.breakfast', win: (m) => around(m.breakfast, 150, 210) },
-  { id: 'work_start', label: DAYTIME.start, trigger: DAYTIME.kind === 'school' ? 'work_start.school' : 'work_start.default', win: (m) => around(m.work_start, 120, 240) },
+  { id: 'work_start', get label() { return DAYTIME.start; }, get trigger() { return DAYTIME.kind === 'school' ? 'work_start.school' : 'work_start.default'; }, win: (m) => around(m.work_start, 120, 240) },
   { id: 'lunch', label: '昼食', trigger: 'record_done.lunch', win: (m) => around(m.lunch, 60, 180) },
   { id: 'break', label: '休憩', trigger: 'record_done.break', repeat: true,
     win: (m) => (m.work_start === null || m.work_end === null ? null : [m.work_start + 60, Math.min(DAY_END, m.work_end + 30)]) },
-  { id: 'work_end', label: DAYTIME.end, trigger: DAYTIME.kind === 'school' ? 'record_done.school_end' : 'record_done.work_end', win: (m) => around(m.work_end, 150, 270) },
+  { id: 'work_end', get label() { return DAYTIME.end; }, get trigger() { return DAYTIME.kind === 'school' ? 'record_done.school_end' : 'record_done.work_end'; }, win: (m) => around(m.work_end, 150, 270) },
   { id: 'dinner', label: '夕食', trigger: 'record_done.dinner', win: (m) => around(m.dinner, 150, 210) },
   { id: 'bath', label: '入浴', trigger: 'record_done.bath', win: (m) => untilDayEnd(m.bath, 210) },
   { id: 'brush', label: '歯磨き', trigger: 'record_done.brush', win: (m) => untilDayEnd(m.sleep, 210) },

@@ -88,20 +88,20 @@ const SYNCED = [DB.tasks, DB.reports, DB.records, DB.routine, DB.routineOverride
 // ---------- 毎日の時刻の形（D-155）：開始＋長さ ----------
 // 帯は睡眠・朝食・仕事・昼食・夕食・入浴の6つ。{ start: 'HH:MM', min: 分 } か null（なし）。終わり＝開始＋長さ。
 // 版 3 までは8つの時刻（起床・朝食・仕事開始・昼食・仕事終わり・夕食・入浴・就寝）で持っていた。routineBandsFromPoints がそこから逆算する
-// 日中の過ごし方（D-187）：仕事（はじめ）・学校・なし。名前と、仕事の帯を記録と声掛けに使うかを決める。変えたら画面を読み直す（読み込んだときの値で決まる）
-const DAYTIME = (() => {
-  const p = Store.read(DB.prefs, {});
-  const kind = p && ['work', 'school', 'none'].includes(p.daytime) ? p.daytime : 'work';
+// 日中の過ごし方（D-187）：仕事（はじめ）・学校・なし。名前と、仕事の帯を記録と声掛けに使うかを決める。変えるのは setDaytime（routine.js）だけ
+function daytimeOf(value) {
+  const kind = ['work', 'school', 'none'].includes(value) ? value : 'work';
   const [band, start, end] = kind === 'school' ? ['学校', '授業開始', '授業終わり'] : ['仕事', '仕事開始', '仕事終わり'];
   return { kind, uses: kind !== 'none', band, start, end };
-})();
+}
+const DAYTIME = daytimeOf((Store.read(DB.prefs, {}) || {}).daytime);
 // 休みの期間（D-189）：1つの期間の長さ（日）の上限と、これから先の期間の数の上限。長さは終わりの日を含めて数える
 const BREAK_MAX_DAYS = 92;
 const BREAK_MAX_COUNT = 10;
 function breakDays(b) { return Math.round((parseDay(b.end) - parseDay(b.start)) / 86400000) + 1; }
 const ROUTINE_BANDS = [['sleep', '睡眠'], ['breakfast', '朝食'], ['work', DAYTIME.band], ['lunch', '昼食'], ['dinner', '夕食'], ['bath', '入浴']];
 // 画面に出す帯（「なし」のときは仕事の帯を出さない。保存した値は消さない）
-const SHOWN_BANDS = ROUTINE_BANDS.filter(([id]) => DAYTIME.uses || id !== 'work');
+const shownBands = () => ROUTINE_BANDS.filter(([id]) => DAYTIME.uses || id !== 'work');
 const BAND_DEFAULT_MIN = { sleep: 450, work: 480, breakfast: 60, lunch: 60, dinner: 60, bath: 60 }; // 食事・入浴は1時間（D-232。前は30分）
 const OLD_LIFE_MIN = 30; // 版 3 までのデータ（長さを持たない）から読み替えるときの、食事・入浴の長さ。使っている端末の時刻を変えないため、30分のまま
 const BAND_RANGE = { sleep: [60, 960], work: [60, 960], breakfast: [5, 180], lunch: [5, 180], dinner: [5, 180], bath: [5, 180] };

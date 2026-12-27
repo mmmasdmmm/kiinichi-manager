@@ -7,6 +7,16 @@ const ROUTINE_ITEMS = [
   ['wake', '起床'], ['breakfast', '朝食'], ['work_start', DAYTIME.start], ['lunch', '昼食'],
   ['work_end', DAYTIME.end], ['dinner', '夕食'], ['bath', '入浴'], ['sleep', '就寝'],
 ];
+// 日中の過ごし方を変える（D-187・D-243）。画面を読み直さず、一覧の名前をその場で差し替える。保存できたら true。
+// ホームの記録（app.js の RECORD_KINDS）は、そのつど DAYTIME を見る。描き直しは、このあとの routinechange で行う
+function setDaytime(kind) {
+  if (!Prefs.set('daytime', kind)) return false;
+  Object.assign(DAYTIME, daytimeOf(kind));
+  for (const [list, id, label] of [[ROUTINE_BANDS, 'work', DAYTIME.band], [RING_ITEMS, 'work', DAYTIME.band], [ROUTINE_ITEMS, 'work_start', DAYTIME.start], [ROUTINE_ITEMS, 'work_end', DAYTIME.end]]) {
+    list.find(([k]) => k === id)[1] = label;
+  }
+  return true;
+}
 const ROUTINE_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const WEEK_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -309,7 +319,7 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
   // 1日の帯：0〜24時に6つの帯を塗る。0時をまたぐものは両端に分ける。ほかの長い帯に重なるもの（仕事の中の昼食など）は上に細く
   function renderStrip(times) {
     $('routine-strip-title').textContent = `${modeLabel()}の1日`;
-    const spans = SHOWN_BANDS.filter(([id]) => times[id]).map(([id]) => {
+    const spans = shownBands().filter(([id]) => times[id]).map(([id]) => {
       const s = clockMin(times[id].start);
       return { id, s, e: s + times[id].min, min: times[id].min };
     });
@@ -402,7 +412,7 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
     $('routine-mode-weekday').setAttribute('aria-pressed', String(mode === 'weekday'));
     $('routine-mode-holiday').setAttribute('aria-pressed', String(mode === 'holiday'));
     renderStrip(times);
-    $('routine-list').replaceChildren(...SHOWN_BANDS.map(([id, label]) => bandRow(id, label, times[id])));
+    $('routine-list').replaceChildren(...shownBands().map(([id, label]) => bandRow(id, label, times[id])));
     $('routine-holidays').replaceChildren(...WEEK_LABELS.map((w, n) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -503,17 +513,22 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
     $('routine-status').textContent = `${breakLabel(b)}を休みの期間にしました`;
   });
   $('routine-public').addEventListener('click', () => { update((x) => { x.publicHolidays = !x.publicHolidays; }); render(); });
-  // 日中の過ごし方（D-187）。名前・記録・声掛けが変わるので、保存して画面を読み直す（読み直したあとも、この欄を開いておく）
+  // 日中の過ごし方（D-187）。名前・記録・声掛けが変わる。前は画面を読み直していて、そのたびに画面が消えて位置が動いた（D-243）
   const DAYTIME_NAMES = { work: '仕事', school: '学校', none: 'なし' };
-  for (const b of document.querySelectorAll('#routine-daytime [data-daytime]')) {
-    b.setAttribute('aria-pressed', String(b.dataset.daytime === DAYTIME.kind));
+  const daytimeButtons = [...document.querySelectorAll('#routine-daytime [data-daytime]')];
+  const pressDaytime = () => { for (const b of daytimeButtons) b.setAttribute('aria-pressed', String(b.dataset.daytime === DAYTIME.kind)); };
+  pressDaytime();
+  for (const b of daytimeButtons) {
     b.addEventListener('click', () => {
       if (b.dataset.daytime === DAYTIME.kind) return;
-      if (!Prefs.set('daytime', b.dataset.daytime)) { $('routine-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+      if (!setDaytime(b.dataset.daytime)) { $('routine-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
       Sound.play('select');
-      try { sessionStorage.setItem('routine.reopen', b.dataset.daytime); } catch (_) {}
+      pressDaytime();
+      render();
+      renderCalls(); // 設定の声掛けと1日の輪の色（app.js）。ほかの画面は routinechange か、開いたときに描き直す
+      renderRingColors();
       window.dispatchEvent(new Event('routinechange'));
-      location.reload();
+      $('routine-status').textContent = `日中の過ごし方を「${DAYTIME_NAMES[DAYTIME.kind]}」にしました`;
     });
   }
   $('routine-mode-weekday').addEventListener('click', () => { mode = 'weekday'; render(); });
@@ -532,12 +547,6 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
     }
   });
   render();
-  let reopen = null;
-  try { reopen = sessionStorage.getItem('routine.reopen'); sessionStorage.removeItem('routine.reopen'); } catch (_) {}
-  if (reopen && DAYTIME_NAMES[reopen]) {
-    $('routine-open').click();
-    $('routine-status').textContent = `日中の過ごし方を「${DAYTIME_NAMES[reopen]}」にしました`;
-  }
 })();
 
 // ---------- その日だけ変える（D-060 ⑭）。予定のリストの生活の時刻の行から開く ----------
