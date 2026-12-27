@@ -424,28 +424,38 @@ test('週報：権限のある端末だけ。結果も入力も送信サーバ�
   assert.equal((await s.post('/api/weekly', tokenOf(w), { week: '2027-01-11', text: 'x' })).status, 400);
 });
 
-test('週報：「知っておいてほしいこと」は全部の番号に答えがなければ書き直させる。それでもなければ、書けなかったことにする（D-240）', async () => {
+test('週報：「今週の話題」がある週は、items の1つ目がその話題でなければ書き直させる。それでもなければ、書けなかったことにする（D-244）', async () => {
   const s = setup({ ANTHROPIC_API_KEY: 'sk-test' });
-  const w = await s.member(await s.owner(), { weekly: true });
-  const read = (ns) => ns.map((n) => ({ n, point: '要点', use: n === 1 }));
+  const own = await s.owner();
+  const w = await s.member(own, { weekly: true }), w2 = await s.member(own, { weekly: true });
   const replies = [];
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push(JSON.parse(init.body));
     return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(replies.shift()) }] }), { status: 200 });
   };
-  replies.push({ know: read([1]), ...V2_OK }, { know: read([1, 2]), ...V2_OK });
-  const ok = await s.post('/api/weekly', tokenOf(w), wk({ know: 2 }));
+  const about = (x) => ({ ...V2_OK, items: [{ text: '発表は通した。', days: [], topic: true, ...x }, ...V2_OK.items.slice(0, 2)] });
+  replies.push(V2_OK, about());
+  const ok = await s.post('/api/weekly', tokenOf(w), wk({ topic: true }));
   assert.equal(ok.status, 200);
-  assert.deepEqual(ok.data.parts, { ...V2_OK, know: [1, 2] });
+  assert.deepEqual(ok.data.parts.items, [{ text: '発表は通した。', days: [], topic: true }, ...V2_OK.items.slice(0, 2)]); // 関係する日の記録がなくても受け取る
   assert.equal(calls.length, 2);
-  assert.match(calls[1].messages[2].content, /番号 2 の答えがない/);
-  replies.push(V2_OK, { know: [{ n: 1, point: '', use: true }, { n: 2, point: 'x' }], ...V2_OK });
-  const bad = await s.post('/api/weekly', tokenOf(w), wk({ know: 2 }));
+  assert.match(calls[1].messages[2].content, /1つ目が <topic> の話題になっていない/);
+  // 話題の項目が決まりに合わずに消えるときも、だまって落とさずに書き直させる
+  replies.push(about({ text: 'あ'.repeat(91) }), about({ text: '引き続き頼む。' }));
+  const bad = await s.post('/api/weekly', tokenOf(w), wk({ topic: true }));
   assert.equal(bad.status, 502);
-  assert.match(bad.data.error, /番号 1・2 の答えがない/);
-  replies.push({ know: [], ...V2_OK }); // 書いていない週・古いアプリは、答えを求めない
-  assert.deepEqual((await s.post('/api/weekly', tokenOf(w), wk())).data.parts, V2_OK);
+  assert.match(bad.data.error, /1つ目が使えない/);
+  // 話題の項目は、記録のない曜日だけを外して受け取る
+  replies.push(about({ days: ['土', '木'] }));
+  assert.deepEqual((await s.post('/api/weekly', tokenOf(w), wk({ topic: true }))).data.parts.items[0].days, ['木']);
+  // 安全を優先する週報（items 0個）は、話題がなくても通す
+  replies.push({ headline: '受け取った。信頼できる人か、専門の相談窓口に話してくれ。', items: [], next: null, aside: null, safety: true });
+  assert.equal((await s.post('/api/weekly', tokenOf(w), wk({ topic: true }))).data.parts.safety, true);
+  // 書いていない週と、前のアプリ（know を送る）は、話題を求めない
+  replies.push(V2_OK, V2_OK);
+  assert.deepEqual((await s.post('/api/weekly', tokenOf(w2), wk())).data.parts, V2_OK);
+  assert.deepEqual((await s.post('/api/weekly', tokenOf(w2), wk({ know: 2 }))).data.parts, V2_OK);
 });
 
 test('週報の指示文：資料（weekly_report_prompt.md）と同じ。セリフの手本は、利用者が決めたセリフ集にあるものだけ（D-240）', async () => {

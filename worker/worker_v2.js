@@ -206,8 +206,8 @@ async function weeklyReport(env, dev, p, now = Date.now()) {
     dev.id, month, redo ? 0 : 1, redo ? 1 : 0).run();
   const system = [WEEKLY_V2_COMMON, WEEKLY_V2_MODE[tone]].join('\n\n');
   const messages = [{ role: 'user', content: input }];
-  const know = Number.isInteger(p.know) ? Math.min(7, Math.max(0, p.know)) : 0; // 「知っておいてほしいこと」の数（D-240。古いアプリからは来ない）
-  const opts = { level, days, tone, know, asideAllowed: p.asideAllowed !== false };
+  const topic = p.topic === true; // 「今週の話題」が書いてある週（D-244。前のアプリからは来ない）
+  const opts = { level, days, tone, topic, asideAllowed: p.asideAllowed !== false };
   // 鍵が通らなかった（Claude は動いていない＝料金もかからない）ときは、数えた回数と書き直しの印を戻す（D-186）
   const failed = async (r) => {
     if (r.status !== 401 && r.status !== 403) return { status: 502, body: { error: r.error } };
@@ -572,9 +572,10 @@ const WEEKLY_V2_COMMON = `あなたは『原神』のキィニチ（ナタ「懸
 </role>
 
 <reading>
-- <know> は、利用者が「知っておいてほしいこと」として書いた、その週の事情。最初に全部読み、番号ごとに <output> の know に答えてから、ほかを書く。
-- <know> は週を読み取る前提として使う。<know> と食い違うことは書かない。ほかの欄から別の読み方ができるときも <know> に合わせる。文の中で触れるのは、触れたほうが自然なときだけ。そのまま言い返すだけの文にしない。書いてある以上に推測しない。<know> がない週は、ないことに触れない。
-- 根拠にしてよいのは <know>、<facts>、<weeks>、<days>、<previous_week> に書いてあることだけ。
+- <topic> は、利用者が「今週の話題」として書いた、週報で触れてほしいこと。あるときは、items の1つ目を必ずこの話題にする。<days> に関係する記録があれば合わせて書く。頼みごと（「褒めて」など）が書いてあれば、<rules> の範囲でこたえる。
+- <topic> をそのまま言い返すだけの文にしない。書いてある以上に推測しない。items の2つ目からは、ほかのことから選ぶ。headline も同じ話題にするのは、それが週の中心だったときだけ。<topic> がない週は、ないことに触れない。
+- <know> と、label が「知っておいてほしいこと（旧）」の欄は、その週の事情。週を読み取る前提として使い、食い違うことは書かない。文の中で触れるのは、触れたほうが自然なときだけ。
+- 根拠にしてよいのは <topic>、<know>、<facts>、<weeks>、<days>、<previous_week> に書いてあることだけ。
 - <facts> と <weeks> の数はアプリが数えた正しい値。自分で数え直さない。新しい数を作らない。数を並べない（週報全体で2つまで）。
 - <weeks> は、この週までの4週の流れ。数週間かけて変わったこと・続いていることがはっきり分かるときだけ、一つ触れてよい。
 - 時刻は、生活リズムを読むための参考にする。週報に時刻を並べず、「夜が遅い日が続いた」のように全体の流れで書く。
@@ -592,11 +593,11 @@ const WEEKLY_V2_COMMON = `あなたは『原神』のキィニチ（ナタ「懸
 
 <steps>
 次の手順で考える。考えたことは出力に書かない。
-1. <know> を全部読む。そのうえで事実を集める：各日の出来事、利用者が書いた気持ちの言葉、明日へのメモ、<facts> の数。
+1. <topic> と <know> を読む。そのうえで事実を集める：各日の出来事、利用者が書いた気持ちの言葉、明日へのメモ、<facts> の数。
 2. 候補を出す：2日以上に出た話題や用件、週の前半と後半の違い、前の週との違い（<facts> にある分だけ）、本人が流していた小さな前進、休めた時間、くり返し出た気がかり。
 3. <mode> の指示で、どれを拾うかを選ぶ。モードで変えるのは選び方と言い方だけ。事実は変えない。
-4. 書く。
-5. 点検する：<know> と食い違っていないか。記録にないことを書いていないか。数は <facts> どおりか。根拠の曜日は合っているか。禁止の言い回しが無いか。前の週と同じ書き出し・同じ締めになっていないか。
+4. 書く。<topic> があれば、items の1つ目から書く。
+5. 点検する：<topic> があるのに、items の1つ目が別の話になっていないか。<know> と食い違っていないか。記録にないことを書いていないか。数は <facts> どおりか。根拠の曜日は合っているか。禁止の言い回しが無いか。前の週と同じ書き出し・同じ締めになっていないか。
 </steps>
 
 <rules>
@@ -622,7 +623,7 @@ const WEEKLY_V2_COMMON = `あなたは『原神』のキィニチ（ナタ「懸
 </next_week>
 
 <safety>
-- 日報や <know> に「死にたい」「消えたい」「いなくなりたい」など、自分を傷つけるかもしれない言葉があれば、口調より安全を優先する。
+- 日報や <topic>、<know> に「死にたい」「消えたい」「いなくなりたい」など、自分を傷つけるかもしれない言葉があれば、口調より安全を優先する。
 - そのときは "safety" を true にする。headline は、短く本気で受け止める一文と、信頼できる人や専門の相談窓口に話すことをはっきり勧める一文にする。items は0〜1個、next は null、aside は null。
 - 「悩む暇はない」「考えすぎだ」「死は怖くない」「俺がいるから大丈夫」は使わない。前向きな段取りの話で流さない。
 </safety>
@@ -637,23 +638,22 @@ const WEEKLY_V2_COMMON = `あなたは『原神』のキィニチ（ナタ「懸
 
 <length>
 - <level> が normal のとき：headline 20〜60字（最大70字）。items は2〜3個、各20〜55字（最大65字）。next は0〜1個、15〜55字（最大65字）。aside は0〜1個、35字まで。全体で150〜300字、最大380字。記録の薄い週は150字を下回ってよい。
-- <level> が short のとき：headline 20〜60字。items は0〜1個。next は原則 null（明日へのメモがあるときだけ可）。aside は null。全体で30〜140字。週全体を「〜な週だった」とまとめない。書いてあった日のこととして話す。
+- <level> が short のとき：headline 20〜60字。items は0〜1個（<topic> があるときは、その1個）。next は原則 null（明日へのメモがあるときだけ可）。aside は null。全体で30〜140字。週全体を「〜な週だった」とまとめない。書いてあった日のこととして話す。
 - <aside_allowed> が no のときは aside を null にする。
 </length>
 
 <output>
 JSON だけを出す。前後に説明・見出し・コードの囲みを付けない。
 {
-  "know": [ { "n": 1, "point": "読み取った要点。20字まで", "use": true } ],
   "headline": "ひとこと。1〜2文",
-  "items": [ { "text": "この週のこと。1〜2文", "days": ["水", "木"] } ],
+  "items": [ { "text": "この週のこと。1〜2文", "days": ["水", "木"], "topic": false } ],
   "next": { "text": "来週へ。1〜2文", "days": ["日"] },
   "aside": "ひとこと添え",
   "safety": false
 }
-- know は、<know> の番号ごとに1つずつ、全部の番号に答える。use は、週報を書くうえで関係があれば true、なければ false。<know> がないときは []。
+- topic は、<topic> の話題を書いた1つ目の項目だけ true、ほかは false。<topic> がないときは全部 false。
 - next と aside は、出さないときは null にする。
-- days には、その文の根拠にした日の曜日を「月火水木金土日」の1文字で書く。<days> に日報・記録・予定のどれかがある曜日だけを書く。
+- days には、その文の根拠にした日の曜日を「月火水木金土日」の1文字で書く。<days> に日報・記録・予定のどれかがある曜日だけを書く。topic が true の項目だけは、関係する日の記録がなければ [] でよい。
 - 文の中に箇条書きの記号・見出し・改行を入れない。
 </output>`;
 const WEEKLY_V2_MODE = {
@@ -776,14 +776,9 @@ function weeklyBad(text, tone) {
   return null;
 }
 // 返ってきた形を確かめて整える（prompt §5）。retry：書き直しを頼む理由（形・長さ・ひとこと）。dropped：落とした項目の理由
-function checkWeekly(raw, { level = 'normal', days = WEEK_DAYS, tone = 'client', know = 0, asideAllowed = true } = {}) {
+function checkWeekly(raw, { level = 'normal', days = WEEK_DAYS, tone = 'client', topic = false, asideAllowed = true } = {}) {
   const fail = (retry) => ({ ok: false, retry });
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('JSON として読めない');
-  // 「知っておいてほしいこと」は、全部の番号に答えがなければ受け取らない（読み落としを通さない。D-240）
-  const numbers = Array.from({ length: know }, (_, i) => i + 1);
-  const answered = (n) => Array.isArray(raw.know) && raw.know.some((x) => x && Number(x.n) === n && typeof x.point === 'string' && x.point.trim() && typeof x.use === 'boolean');
-  const missed = numbers.filter((n) => !answered(n));
-  if (missed.length) return fail(`know に番号 ${missed.join('・')} の答えがない。<know> を読み直し、それを踏まえて全部を書き直す`);
   if (typeof raw.headline !== 'string' || !raw.headline.trim()) return fail('headline がない');
   if (!Array.isArray(raw.items)) return fail('items が配列でない');
   if (raw.next !== null && raw.next !== undefined && (typeof raw.next !== 'object' || Array.isArray(raw.next))) return fail('next がオブジェクトでも null でもない');
@@ -797,28 +792,33 @@ function checkWeekly(raw, { level = 'normal', days = WEEK_DAYS, tone = 'client',
   const max = safety ? 1 : level === 'short' ? 1 : 3;
   if (level === 'normal' && !safety && raw.items.length < 2) return fail(`items が${raw.items.length}個しかない`);
   const dropped = [];
+  // 「今週の話題」がある週は、items の1つ目をその話題にする。入っていない・決まりに合わずに消える、のどちらも通さない（D-244）
+  const onTopic = topic && !safety;
+  if (onTopic && !(raw.items[0] && raw.items[0].topic === true)) return fail('items の1つ目が <topic> の話題になっていない。1つ目を <topic> の話題にし、"topic" を true にする');
   let dots = (headline.match(/……/g) || []).length;
   if (dots >= 2) return fail('「……」が2回以上ある');
   const okDays = (d) => Array.isArray(d) && d.length > 0 && d.every((w) => days.includes(w));
-  // 1つの項目（items の1つ・next）を確かめる。だめなら null
-  const part = (p, limit, name) => {
+  // 1つの項目（items の1つ・next）を確かめる。だめなら null。noDays：今週の話題は、根拠の曜日がなくてもよい（記録のない曜日は外す）
+  const part = (p, limit, name, noDays = false) => {
     if (!p || typeof p !== 'object' || typeof p.text !== 'string') { dropped.push(`${name}：形`); return null; }
     const text = flat(p.text);
-    const why = !text ? '空' : text.length > limit ? `${limit}字を超えた` : !okDays(p.days) ? '根拠の曜日' : weeklyBad(text, tone);
+    const why = !text ? '空' : text.length > limit ? `${limit}字を超えた` : !noDays && !okDays(p.days) ? '根拠の曜日' : weeklyBad(text, tone);
     const d = (text.match(/……/g) || []).length;
     if (!why && dots + d >= 2) { dropped.push(`${name}：「……」`); return null; }
     if (why) { dropped.push(`${name}：${why}`); return null; }
     dots += d;
-    return { text, days: WEEK_DAYS.filter((w) => p.days.includes(w)) };
+    return { text, days: days.filter((w) => Array.isArray(p.days) && p.days.includes(w)) };
   };
-  const items = raw.items.slice(0, max).map((p, i) => part(p, WEEKLY_LIMIT.item, `items[${i}]`)).filter(Boolean);
+  const found = raw.items.slice(0, max).map((p, i) => { const x = part(p, WEEKLY_LIMIT.item, `items[${i}]`, onTopic && i === 0); return x && onTopic && i === 0 ? { ...x, topic: true } : x; });
+  if (onTopic && !found[0]) return fail(`<topic> の話題を書いた items の1つ目が使えない（${dropped[0]}）`);
+  const items = found.filter(Boolean);
   if (raw.items.length > max) dropped.push(`items：${raw.items.length - max}個多い`);
   let next = raw.next && !safety ? part(raw.next, WEEKLY_LIMIT.next, 'next') : null;
   let aside = typeof raw.aside === 'string' && raw.aside.trim() && !safety && asideAllowed && level !== 'short' ? flat(raw.aside) : null;
   if (aside && (aside.length > WEEKLY_LIMIT.aside || weeklyBad(aside, tone) || dots + (aside.match(/……/g) || []).length >= 2)) { dropped.push('aside'); aside = null; }
   const total = [headline, ...items.map((x) => x.text), next ? next.text : '', aside || ''].join('').length;
   if (total > WEEKLY_LIMIT[level === 'short' ? 'short' : 'normal']) return fail(`全体が${WEEKLY_LIMIT[level === 'short' ? 'short' : 'normal']}字を超えている`);
-  return { ok: true, parts: { headline, items, next, aside, safety, ...(know ? { know: numbers } : {}) }, dropped };
+  return { ok: true, parts: { headline, items, next, aside, safety }, dropped };
 }
 // 応答の文から、最初の { から最後の } までを JSON として読む
 function parseWeekly(text) {

@@ -93,7 +93,7 @@
     <p><b>端末内に保存する情報：</b>予定、日報、記録、タスク、タイマーの使用回数、週報、通知の文面、立ち絵の画像、設定。機種変更や復元には、設定の「引っ越し」で書き出したファイルを使います。</p>
     <p><b>週報：</b>作成するときに、送信サーバーを通して、次の内容を外部のAIサービスへ送信します。</p>
     <ul class="send-list">
-      <li>その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
+      <li>その週の日報・今週の話題・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
       <li>過去3週間の調子と、起床・就寝の時刻</li>
       <li>前の週の週報と返事</li>
     </ul>
@@ -519,7 +519,7 @@
 
       <div id="timer-toast" class="toast" role="status" hidden></div>
     </section>
-    <!-- 日報（D-026 ②, D-027。欄は D-149・D-218・D-240）：調子・記録・知っておいてほしいこと・明日へのメモ（どれも任意）→ 保存 → これまでの日報。主ボタンは「保存する」1つ -->
+    <!-- 日報（D-026 ②, D-027。欄は D-149・D-218・D-244）：調子・記録・明日へのメモ → 線で区切って今週の話題（どれも任意）→ 保存 → これまでの日報。主ボタンは「保存する」1つ -->
     <section id="view-report" class="view report">
       <!-- どの日の日報かは、見出しの右の日付だけで示す（D-218。0時〜4時は前の日）。欄の名前に「今日の」は付けない -->
       <h1><span class="label-en" aria-hidden="true">REPORT</span>日報 <span id="report-date" class="report-date">-</span></h1>
@@ -541,13 +541,14 @@
         <textarea id="report-log" rows="3" maxlength="1000"></textarea>
         <!-- 完了して「日報に入れる」にしたタスク（D-149。本人が書いた文とは分けて持つ） -->
         <p id="report-tasks" class="report-tasks" hidden></p>
-        <!-- その週の週報で必ず読む欄（D-240）。週報を使わない端末には出さない（report.js） -->
-        <div id="report-know-field" class="report-field">
-          <label for="report-know">知っておいてほしいこと</label>
-          <textarea id="report-know" rows="2" maxlength="1000" placeholder="この週の週報を書くときに読みます"></textarea>
-        </div>
         <label for="report-memo">明日へのメモ</label>
         <input id="report-memo" type="text" maxlength="200" autocomplete="off" enterkeyhint="done">
+        <!-- 週報で必ず触れる欄（D-244）。日報と違って週に1つで、書いたものは月曜（朝4時）まで残る。書くたびに保存する。週報を使わない端末には出さない（topic.js） -->
+        <div id="report-topic-field" class="report-topic">
+          <label for="report-topic">今週の話題</label>
+          <textarea id="report-topic" rows="2" maxlength="100"></textarea>
+          <p id="report-topic-full" class="form-hint" role="status" hidden>100字まで書けます</p>
+        </div>
         <button id="report-save" type="submit" class="cut-btn primary">保存する</button>
         <p id="report-status" class="status" role="status"></p>
       </form>
@@ -661,10 +662,10 @@
         </div>
         <p class="note">日報をもとに、キィニチが1週間を振り返ります。週に1回作成し、週次サマリーに出します。</p>
         <details class="more"><summary>詳しく</summary><ul class="note note-list">
-          <li>日曜の日報を保存したときに作成します。保存しなかった週は、月曜以降に開いたときに作成します。</li>
+          <li>日曜の日報を保存したあと、「今週のふりかえり」を開いたときに作成します。開かなかった週は、月曜以降にアプリを開いたときに作成します。</li>
           <li>作成するときに、送信サーバーを通して、次の内容を外部のAIサービスへ送信します。
             <ul class="send-list">
-              <li>その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
+              <li>その週の日報・今週の話題・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
               <li>過去3週間の調子と、起床・就寝の時刻</li>
               <li>前の週の週報と返事</li>
             </ul></li>
@@ -733,11 +734,9 @@
             <p id="weekly-next-text" class="weekly-text"></p>
           </div>
           <p id="weekly-aside" class="weekly-aside" hidden></p>
-          <!-- 話し方を変えた週は、今の話し方で1回だけ書き直せる（W-6） -->
+          <!-- 話し方を変えた週・作ったあとに今週の話題を書いた週は、1回だけ書き直せる（W-6・D-244） -->
           <button id="weekly-redo" type="button" class="cut-btn quiet chip" hidden>今の話し方で書き直す</button>
           <p id="weekly-basis" class="weekly-basis"></p>
-          <!-- 週報で読んだ「知っておいてほしいこと」（D-240）。1つずつ読んだと返ってきたものだけ -->
-          <details id="weekly-know" class="more weekly-know" hidden><summary>踏まえた「知っておいてほしいこと」</summary><ul id="weekly-know-list" class="note note-list"></ul></details>
           <!-- 返事をする（D-060 ⑪）。返事は次の週の週報を作るときに使う。1回だけ書き直せる -->
           <div id="weekly-reply" class="weekly-reply">
             <p id="weekly-reply-text" class="weekly-reply-text" hidden></p>
@@ -761,7 +760,7 @@
           <p id="weekly-consent-more" class="note" hidden>送信する内容が増えたので、もう一度確認をお願いします。増えたのは、予定の名前、食事と入浴の時刻、過去3週間の調子と起床・就寝の時刻です。</p>
           <p class="note">週報を作成するときに、送信サーバーを通して、次の内容を外部のAIサービスへ送信します。</p>
           <ul class="note send-list">
-            <li>その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
+            <li>その週の日報・今週の話題・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
             <li>過去3週間の調子と、起床・就寝の時刻</li>
             <li>前の週の週報と返事</li>
           </ul>
@@ -1303,6 +1302,7 @@
   <script src="notice.js"></script>
   <script src="notify.js"></script>
   <script src="tasks.js"></script>
+  <script src="topic.js"></script>
   <script src="report.js"></script>
   <script src="weekly.js"></script>
   <script src="pomodoro.js"></script>

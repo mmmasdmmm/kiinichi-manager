@@ -1876,7 +1876,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
     def test_weekly_this_week_after_sunday_report(self):
-        """W-1（D-148）：日曜の日報を画面から保存したら、その週の週報を作る。それまでは先週の分。月曜になっても作り直さない"""
+        """W-1（D-148・D-244）：日曜の日報を保存したら「今週のふりかえり」の入口を出し、開いたときにその週の週報を作る。それまでは先週の分。月曜になっても作り直さない"""
         reports = {"2026-11-09": {"mood": "good", "done": "a", "savedAt": 1}, "2026-11-11": {"mood": "normal", "done": "b", "savedAt": 2},
                    "2026-11-13": {"mood": "tired", "done": "c", "savedAt": 3}}
         page, calls = self.weekly_page(reports, day=15, hour=21)  # 日曜の夜でも、日曜の日報がまだなら先週（11/2〜。日報なし）
@@ -1888,8 +1888,17 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.is_hidden("#weekly-reply"))
         page.evaluate("location.hash = '#report'")
         page.fill("#report-log", "日曜は部屋を片付けた")
-        page.click("#report-save")  # 日曜の日報を保存した → その週の分を作る
+        page.click("#report-save")  # 日曜の日報を保存した → 入口だけ出す。まだ作らない
         page.wait_for_function("document.getElementById('weekly-entry').textContent.includes('今週のふりかえり')", timeout=5_000)
+        self.assertTrue(page.is_visible("#weekly-entry"))
+        page.fill("#report-topic", "部屋の片付けのこと")  # 保存したあとに書いても間に合う
+        page.evaluate("Weekly.render(); Report.render()")
+        page.wait_for_timeout(200)
+        self.assertEqual(calls, [])
+        page.click("#weekly-entry")
+        page.wait_for_function("document.getElementById('weekly-line').textContent.startsWith('月曜の資料作り')", timeout=5_000)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("<topic>部屋の片付けのこと</topic>", calls[0]["input"])
         self.assertEqual(calls[0]["week"], "2026-11-09")
         self.assertIn('<unfinished>日（日報まで。夜の記録はまだ）</unfinished>', calls[0]["input"])
         self.assertIn('<week start="2026-11-09" end="2026-11-15" label="今週" />', calls[0]["input"])
@@ -2777,7 +2786,7 @@ class PwaTest(unittest.TestCase):
 
     # ---------- 日報画面（D-026 ②, D-027） ----------
     def report_page(self, hour=21, minute=0, day=9, reports=None, size=(393, 852)):
-        # 週報を使える端末として開く（使えない端末には「知っておいてほしいこと」を出さない。D-240）
+        # 週報を使える端末として開く（使えない端末には「今週の話題」を出さない。D-244）
         init = "localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123', weekly: true, consent: 2 }));"
         if reports is not None:
             init += "localStorage.setItem('db.reports', %s)" % json.dumps(json.dumps(reports))
@@ -2790,7 +2799,6 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#report-date"), "11月9日(月)")
         page.click("#report-form .mood[data-mood=tired]")
         page.fill("#report-log", "資料を送った\n洗濯した")
-        page.fill("#report-know", "請求書")
         page.fill("#report-memo", "請求書を確認する")
         page.click("#report-save")
         self.assertEqual(page.text_content("#report-status"), "保存済み（21:00）")
@@ -2798,52 +2806,88 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#report-reply", state="visible", timeout=3_000)
         self.assertEqual(page.text_content("#report-reply-line"), "記録した。疲れているなら、今日は早めに休め。")
         stored = json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]
-        self.assertEqual((stored["mood"], stored["log"], stored["know"], stored["memo"]),
-                         ("tired", "資料を送った\n洗濯した", "請求書", "請求書を確認する"))  # 欄は D-149・D-240
+        self.assertEqual((stored["mood"], stored["log"], stored["memo"]), ("tired", "資料を送った\n洗濯した", "請求書を確認する"))  # 欄は D-149・D-244
         page.reload()
         page.wait_for_selector("#view-report", state="visible")
-        self.assertEqual(page.input_value("#report-know"), "請求書")
+        self.assertEqual(page.input_value("#report-memo"), "請求書を確認する")
         self.assertEqual(page.get_attribute("#report-form .mood[data-mood=tired]", "aria-pressed"), "true")
 
-    def test_report_keeps_old_concern(self):
-        """「気になったこと」は「知っておいてほしいこと」に替えた（D-240）。前に書いた分・書きかけは消さず、これまでの日報に元の名前で出す"""
-        reports = {"2026-11-08": {"mood": "normal", "concern": "案内文の長さ", "savedAt": 1}, "2026-11-09": {"mood": "normal", "concern": "朝の分", "savedAt": 2}}
+    def test_report_keeps_old_fields(self):
+        """なくした欄（「気になったこと」D-240・「知っておいてほしいこと」D-244）。前に書いた分・書きかけは消さず、これまでの日報に元の名前で出す"""
+        reports = {"2026-11-08": {"mood": "normal", "concern": "案内文の長さ", "know": "今週は当番", "savedAt": 1}, "2026-11-09": {"mood": "normal", "concern": "朝の分", "know": "薬で眠い", "savedAt": 2}}
         page = self.report_page(reports=reports)
-        page.fill("#report-know", "今週は当番")
+        page.fill("#report-log", "資料")
         page.click("#report-save")
         stored = json.loads(page.evaluate("localStorage.getItem('db.reports')"))
-        self.assertEqual((stored["2026-11-09"]["concern"], stored["2026-11-09"]["know"]), ("朝の分", "今週は当番"))
-        self.assertIn("気になったこと", page.text_content("#report-list"))
-        self.assertIn("案内文の長さ", page.text_content("#report-list"))
+        self.assertEqual([stored["2026-11-09"][k] for k in ("log", "concern", "know")], ["資料", "朝の分", "薬で眠い"])
+        for text in ("気になったこと", "案内文の長さ", "知っておいてほしいこと", "今週は当番"):
+            self.assertIn(text, page.text_content("#report-list"))
         page = self.report_page()
-        page.evaluate("localStorage.setItem('db.reportDraft', JSON.stringify({ date: '2026-11-09', mood: null, log: '途中', concern: '前の版の書きかけ', memo: '' }))")
+        page.evaluate("localStorage.setItem('db.reportDraft', JSON.stringify({ date: '2026-11-09', mood: null, log: '途中', concern: '前の版の書きかけ', know: '前の欄の書きかけ', memo: '' }))")
         page.reload()
         page.wait_for_selector("#view-report", state="visible")
         page.click("#report-save")
         stored = json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]
-        self.assertEqual((stored["log"], stored["concern"]), ("途中", "前の版の書きかけ"))
+        self.assertEqual((stored["log"], stored["concern"], stored["know"]), ("途中", "前の版の書きかけ", "前の欄の書きかけ"))
 
-    def test_report_know_only_where_weekly_is_used(self):
-        """「知っておいてほしいこと」は週報のための欄（D-240）。「週報の作成」をオフにした端末・週報の権限がない端末には出さない。書いてあれば出す"""
+    def test_topic_is_one_per_week_and_saves_itself(self):
+        """今週の話題（D-244）：日報の欄のいちばん下・「保存する」の上。週に1つで、書くたびに保存する。月曜の朝4時に空になる。100字まで"""
+        topic = lambda p: json.loads(p.evaluate("localStorage.getItem('db.topic')") or "{}")
+        page = self.report_page(day=11)  # 水曜
+        self.assertEqual(page.text_content("label[for=report-topic]"), "今週の話題")
+        self.assertIsNone(page.get_attribute("#report-topic", "placeholder"))
+        top = lambda sel: page.eval_on_selector(sel, "e => e.getBoundingClientRect().top")
+        self.assertLess(top("#report-memo"), top("#report-topic"))
+        self.assertLess(top("#report-topic"), top("#report-save"))
+        page.fill("#report-topic", "発表がうまくいった")
+        self.assertEqual(topic(page)["2026-11-09"]["text"], "発表がうまくいった")  # 「保存する」は押していない
+        self.assertIsNone(page.evaluate("localStorage.getItem('db.reports')"))  # 日報は書いたことにならない
+        saved = json.dumps(page.evaluate("localStorage.getItem('db.topic')"))
+        for day, hour, want in ((15, 21, "発表がうまくいった"), (16, 3, "発表がうまくいった"), (16, 4, "")):  # 日曜の夜・月曜の3時台・月曜の4時
+            p = self.clock_page(hour, 0, "#report", day=day, init_script="localStorage.setItem('db.topic', %s); localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123', weekly: true, consent: 2 }));" % saved)
+            p.wait_for_selector("#view-report", state="visible", timeout=3_000)
+            self.assertEqual(p.input_value("#report-topic"), want, (day, hour))
+        p.fill("#report-topic", "次の週の話")
+        self.assertEqual({k: v["text"] for k, v in topic(p).items()}, {"2026-11-09": "発表がうまくいった", "2026-11-16": "次の週の話"})  # 前の週の分は残る（週報に使う）
+        page.fill("#report-topic", "")
+        self.assertEqual(topic(page), {})
+        page.focus("#report-topic")
+        page.keyboard.insert_text("あ" * 120)
+        self.assertEqual(len(page.input_value("#report-topic")), 100)
+        self.assertTrue(page.is_visible("#report-topic-full"))
+        page.keyboard.press("Backspace")
+        self.assertTrue(page.is_hidden("#report-topic-full"))
+
+    def test_topic_only_save(self):
+        """今週の話題だけを書いて「保存する」を押しても、書けていないとは言わない。その日の日報は作らない（D-244）"""
         page = self.report_page()
-        self.assertTrue(page.is_visible("#report-know"))
-        self.assertEqual(page.get_attribute("#report-know", "placeholder"), "この週の週報を書くときに読みます")
-        page.evaluate("Prefs.set('weekly', false); Report.render()")
-        self.assertTrue(page.is_hidden("#report-know"))
-        self.assertTrue(page.is_visible("#report-memo"))
-        page.evaluate("Prefs.set('weekly', true); localStorage.removeItem('push.device'); Report.render()")
-        self.assertTrue(page.is_hidden("#report-know"))
+        page.fill("#report-topic", "引っ越しの準備")
+        page.click("#report-save")
+        self.assertEqual(page.text_content("#report-status"), "今週の話題を保存しました（21:00）")
+        self.assertIsNone(page.evaluate("localStorage.getItem('db.reports')"))
         page.fill("#report-log", "記録")
         page.click("#report-save")
         self.assertEqual(page.text_content("#report-status"), "保存済み（21:00）")
-        page = self.report_page(reports={"2026-11-09": {"mood": "normal", "know": "書いてある", "savedAt": 2}})
+        self.assertNotIn("引っ越し", page.evaluate("localStorage.getItem('db.reports')"))
+
+    def test_topic_only_where_weekly_is_used(self):
+        """今週の話題は週報のための欄。「週報の作成」をオフにした端末・週報の権限がない端末には出さない。書いてあれば出す（D-244）"""
+        page = self.report_page()
+        self.assertTrue(page.is_visible("#report-topic"))
         page.evaluate("Prefs.set('weekly', false); Report.render()")
-        self.assertTrue(page.is_visible("#report-know"))
+        self.assertTrue(page.is_hidden("#report-topic-field"))
+        self.assertTrue(page.is_visible("#report-memo"))
+        page.evaluate("Prefs.set('weekly', true); localStorage.removeItem('push.device'); Report.render()")
+        self.assertTrue(page.is_hidden("#report-topic-field"))
+        page.evaluate("localStorage.setItem('db.topic', JSON.stringify({ '2026-11-09': { text: '書いてある', at: 1 } }))")
+        page.reload()
+        page.wait_for_selector("#view-report", state="visible")
+        self.assertEqual(page.input_value("#report-topic"), "書いてある")
 
     def test_report_says_the_day_only_once(self):
         """どの日の日報かは、見出しの右の日付だけ（D-218）。欄の名前に「今日の」を付けない。小さい画面でも見出しと重ならない"""
         page = self.report_page(size=(320, 568))
-        self.assertEqual(page.eval_on_selector_all("#report-form .form-label, #report-form label", "els => els.map((e) => e.textContent)"), ["調子", "記録", "知っておいてほしいこと", "明日へのメモ"])
+        self.assertEqual(page.eval_on_selector_all("#report-form .form-label, #report-form label", "els => els.map((e) => e.textContent)"), ["調子", "記録", "明日へのメモ", "今週の話題"])
         self.assertEqual(page.eval_on_selector("#view-report h1", "e => e.innerText.replace(/\\s+/g, ' ')"), "REPORT 日報 11月9日(月)")
         box = page.evaluate("""() => { const h = document.querySelector('#view-report h1'), d = document.getElementById('report-date').getBoundingClientRect(), r = document.createRange();
           r.selectNode([...h.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim())); const t = r.getBoundingClientRect(), H = h.getBoundingClientRect();
@@ -4996,8 +5040,8 @@ class PwaTest(unittest.TestCase):
                 self.report_say_is(page, self.FILED)
 
     def test_any_one_field_makes_a_filed_report(self):
-        """調子・記録・知っておいてほしいこと・明日へのメモの、どれか1つだけでも記入完了（D-228・D-240）"""
-        for field in ("mood", "log", "know", "memo"):
+        """調子・記録・明日へのメモの、どれか1つだけでも記入完了（D-228・D-244）"""
+        for field in ("mood", "log", "memo"):
             with self.subTest(field=field):
                 page = self.report_page()
                 page.click("#report-form .mood[data-mood=normal]") if field == "mood" else page.fill(f"#report-{field}", "ひとこと")
@@ -5899,42 +5943,41 @@ class PwaTest(unittest.TestCase):
             for text in ("予定の名前", "過去3週間の調子と、起床・就寝の時刻"):
                 self.assertIn(text, page.text_content(where))
 
-    KNOW = {"2026-11-09": {"mood": "tired", "log": "資料作り", "know": "今週は薬で眠い", "savedAt": 1}, "2026-11-11": {"mood": "normal", "log": "会議", "concern": "前の欄", "savedAt": 2},
-            "2026-11-13": {"mood": "tired", "log": "片づけ", "know": "A<B&C\n当番の週", "savedAt": 3}}
+    TOPIC = "localStorage.setItem('db.topic', JSON.stringify({ '2026-11-09': { text: '発表のこと\\nA<B&C', at: 1 }, '2026-11-16': { text: '今の週の話', at: 2 } }));"
 
-    def test_weekly_reads_every_note(self):
-        """「知っておいてほしいこと」（D-240）：番号を付けて入力のいちばん上に全部入れ、数も伝える。読んだと返ってきたものだけを、書いたとおりに小さく出す。
-        返事に番号がない（貼り替え前の送信サーバー）なら出さない"""
-        parts = {**self.WEEK_PARTS, "know": [1, 2]}
-        page, calls = self.weekly_page(self.KNOW, reply={"ok": True, "week": "2026-11-09", "v": "weekly-v2", "tone": "client", "parts": parts, "cached": False})
+    def test_weekly_starts_with_the_topic(self):
+        """今週の話題（D-244）：その週の分を入力のいちばん上に入れ、書いてあることも伝える。「この週のこと」の1つとして出す。日ごとに書いた前の欄も渡す"""
+        parts = {**self.WEEK_PARTS, "items": [{"text": "発表は通した。", "days": [], "topic": True}, *self.WEEK_PARTS["items"]][:3]}
+        reports = {k: dict(v) for k, v in self.WEEK_REPORTS.items()}
+        reports["2026-11-11"]["know"] = "今週は薬で眠い"
+        page, calls = self.weekly_page(reports, extra_init=self.TOPIC, reply={"ok": True, "week": "2026-11-09", "v": "weekly-v2", "tone": "client", "parts": parts, "cached": False})
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
         x = calls[0]["input"]
-        self.assertEqual(calls[0]["know"], 2)
-        self.assertIn('<know>\n<note n="1" w="月" date="11/9">今週は薬で眠い</note>\n<note n="2" w="金" date="11/13">A＜B&C 当番の週</note>\n</know>', x)
-        self.assertLess(x.index("</know>"), x.index("<facts>"))  # いちばん上
-        self.assertIn('label="気になったこと（旧）">前の欄', x)
-        self.assertTrue(page.is_visible("#weekly-know summary"))
-        self.assertFalse(page.eval_on_selector("#weekly-know", "e => e.open"))  # ふだんは閉じておく
-        page.click("#weekly-know summary")
-        self.assertEqual(page.eval_on_selector_all("#weekly-know-list li", "els => els.map((e) => e.textContent.replace(/\\s/g, ''))")[0], "今週は薬で眠い（月）")
+        self.assertIs(calls[0]["topic"], True)
+        self.assertIn("<topic>発表のこと A＜B&C</topic>", x)
+        self.assertLess(x.index("</topic>"), x.index("<facts>"))  # いちばん上
+        self.assertNotIn("今の週の話", x)
+        self.assertIn('label="知っておいてほしいこと（旧）">今週は薬で眠い', x)
+        self.assertEqual(page.text_content("#weekly-item-list li"), "発表は通した。")  # 関係する日の記録がない話題は、曜日を付けない
+        self.assertEqual(page.evaluate("Weekly.load()['2026-11-09'].topic"), "発表のこと\nA<B&C")
         self.assertTrue(page.is_hidden("#weekly-redo"))
-        page, calls = self.weekly_page(self.KNOW)  # 番号が返らない
-        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
-        self.assertTrue(page.is_hidden("#weekly-know"))
         page, calls = self.weekly_page(self.WEEK_REPORTS)  # 書かなかった週
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
-        self.assertEqual((calls[0]["know"], "<know>" in calls[0]["input"], page.is_hidden("#weekly-know")), (0, False, True))
+        self.assertEqual((calls[0]["topic"], "<topic>" in calls[0]["input"]), (False, False))
+        page, calls = self.weekly_page({}, extra_init=self.TOPIC)  # 話題だけを書いた週は短い週報
+        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+        self.assertEqual(calls[0]["level"], "short")
 
-    def test_weekly_can_be_redone_after_adding_a_note(self):
-        """週報を作ったあとに「知っておいてほしいこと」を書き足した週は、読んで書き直すボタンを1回だけ出す（D-240）"""
-        saved = {"2026-11-09": {"parts": {**self.WEEK_PARTS, "headline": "前の文。"}, "tone": "client", "v": "weekly-v2", "level": "short", "at": 1, "know": [{"w": "月", "text": "今週は薬で眠い", "read": True}]}}
-        page, calls = self.weekly_page(self.KNOW, extra_init="if (!localStorage.getItem('db.weekly')) localStorage.setItem('db.weekly', %s);" % json.dumps(json.dumps(saved)))
+    def test_weekly_can_be_redone_after_writing_the_topic(self):
+        """週報を作ったあとに今週の話題を書いた・書き直した週は、入れて書き直すボタンを1回だけ出す（D-244）"""
+        saved = {"2026-11-09": {"parts": {**self.WEEK_PARTS, "headline": "前の文。"}, "tone": "client", "v": "weekly-v2", "level": "short", "at": 1, "topic": "前の話題"}}
+        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=self.TOPIC + "if (!localStorage.getItem('db.weekly')) localStorage.setItem('db.weekly', %s);" % json.dumps(json.dumps(saved)))
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
         self.assertEqual(calls, [])
-        self.assertEqual(page.text_content("#weekly-redo"), "書き足したことも読んで書き直す")
+        self.assertEqual(page.text_content("#weekly-redo"), "今週の話題を入れて書き直す")
         page.click("#weekly-redo")
         page.wait_for_function("document.getElementById('weekly-line').textContent.startsWith('月曜の資料作り')", timeout=5_000)
-        self.assertEqual((calls[0]["redo"], calls[0]["know"]), (True, 2))
+        self.assertEqual((calls[0]["redo"], calls[0]["topic"]), (True, True))
         self.assertTrue(page.is_hidden("#weekly-redo"))
 
     def test_weekly_sends_full_text(self):
@@ -6102,16 +6145,17 @@ class PwaTest(unittest.TestCase):
 
     def test_weekly_safety_note_from_reports(self):
         """D-150（spec §9）：その週の日報に重い言葉があれば、週報の結果に関係なく、キャラクターの口調ではない相談先の案内を出す"""
-        reports = dict(self.WEEK_REPORTS, **{"2026-11-12": {"mood": "tired", "know": "もう消えたい", "savedAt": 4}})
+        reports = dict(self.WEEK_REPORTS, **{"2026-11-12": {"mood": "tired", "log": "もう消えたい", "savedAt": 4}})
         page, calls = self.weekly_page(reports, fail=True)
         page.wait_for_function("document.getElementById('weekly-status').textContent.includes('作成できませんでした')", timeout=5_000)
         self.assertTrue(page.is_visible("#weekly-safety"))
         self.assertIn("相談窓口", page.text_content("#weekly-safety"))
         self.assertEqual(page.get_attribute("#weekly-safety a", "href"), "https://www.mhlw.go.jp/mamorouyokokoro/")
         self.assertTrue(page.eval_on_selector("#weekly-safety", "e => !e.closest('.dialogue')"))  # キィニチの面の外
-        page, calls = self.weekly_page(self.WEEK_REPORTS)
-        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
-        self.assertTrue(page.is_hidden("#weekly-safety"))
+        for key, hidden in (("2026-11-09", False), ("2026-11-02", True)):  # 今週の話題に書いた分も見る（その週のものだけ。D-244）
+            page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init="localStorage.setItem('db.topic', JSON.stringify({ '%s': { text: '消えたい', at: 1 } }));" % key)
+            page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+            self.assertEqual(page.is_hidden("#weekly-safety"), hidden, key)
 
     def test_weekly_levels_and_errors(self):
         """W-2（D-148。spec §5）：書いた日が0日 → AI を呼ばず決まった一言。3日以上かつ80字以上 → 通常版。
@@ -8232,7 +8276,7 @@ class PwaTest(unittest.TestCase):
         card = lambda sel: page.evaluate("s => document.querySelector(s).closest('section.card').textContent", sel)
         for sel in ("#tone-note", "#sound-volume", "#pref-follow", "#ring-colors", "#pref-weekly", "#pref-voice", "#portrait-state"):  # 保存先
             self.assertIn("端末内に保存し", card(sel), sel)
-        sends = ["その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方", "過去3週間の調子と、起床・就寝の時刻", "前の週の週報と返事"]  # 箇条書き（D-241）
+        sends = ["その週の日報・今週の話題・記録・予定の名前・タスク名・タイマーの使用回数・話し方", "過去3週間の調子と、起床・就寝の時刻", "前の週の週報と返事"]  # 箇条書き（D-241）
         for sel in ("#view-settings", "#weekly-consent", "#view-system [data-privacy]"):
             text = page.text_content(sel)
             self.assertEqual(page.eval_on_selector_all(sel + " .send-list li", "els => els.map(e => e.textContent)"), sends, sel)
