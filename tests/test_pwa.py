@@ -181,16 +181,15 @@ class PwaTest(unittest.TestCase):
             self.assertTrue((APP_DIR / icon["src"]).exists(), icon["src"])
 
     def test_name_under_the_icon_is_the_same_everywhere(self):
-        """ホーム画面のアイコンの下の名前（D-238・D-245）。通知の「from ◯◯」にも出る：iPhone 用の指定・題名・マニフェストで同じ。省略されない長さで、アプリの名前の一部。manifest の name は、まだ変えない（D-247）"""
+        """ホーム画面のアイコンの下の名前（D-238・D-245）。通知の「from ◯◯」にも出る：iPhone 用の指定・題名・マニフェストで同じ。省略されない長さで、アプリの名前の一部"""
         html = (APP_DIR / "index.html").read_text(encoding="utf-8")
         m = json.loads((APP_DIR / "manifest.webmanifest").read_text(encoding="utf-8"))
         names = [re.search(r'<title>(.*?)</title>', html)[1], re.search(r'name="apple-mobile-web-app-title" content="(.*?)"', html)[1], m["short_name"]]
         self.assertEqual(names, ["キィニチ"] * 3)
         self.assertLessEqual(len(m["short_name"]), 7)
         self.assertIn(m["short_name"], m["name"])
-        title = re.search(r"const TITLE = '(.*?)'", (APP_DIR / "notice.js").read_text(encoding="utf-8"))[1]  # 通知の題名・最初の画面・招待の案内は同じ名前
-        self.assertEqual([title, re.search(r"<h1>(.*?)<small>非公式", html)[1]], ["いちにちキィニチ"] * 2)
-        self.assertEqual(m["name"], "キィニチの一日サポート")
+        title = re.search(r"const TITLE = '(.*?)'", (APP_DIR / "notice.js").read_text(encoding="utf-8"))[1]  # 通知の題名・最初の画面・招待の案内は、アプリの名前と同じ
+        self.assertEqual([m["name"], title, re.search(r"<h1>(.*?)<small>非公式", html)[1]], ["いちにちキィニチ"] * 3)
         self.assertIn(f"'{title}の招待コードです。'", (APP_DIR / "app.js").read_text(encoding="utf-8"))
         self.assertIn(f"const NOTICE_TITLE = '{title}';", (APP_DIR.parent / "worker" / "worker_v2.js").read_text(encoding="utf-8"))
 
