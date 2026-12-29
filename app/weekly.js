@@ -16,6 +16,7 @@ const Weekly = (() => {
   const W = ['月', '火', '水', '木', '金', '土', '日'];
   const wOf = (d) => W[(d.getDay() + 6) % 7];
   const MOODS = { good: '元気', normal: 'ふつう', tired: '疲れた' };
+  // 週報を書く側に渡す名前（worker_v2.js の <mode name> と同じにする）。画面には出さない。画面での sweet の呼び名は「身内」（D-249）
   const TONE_NAMES = { client: '依頼人', friend: '友人', sweet: '甘やかし' };
   const CUT = 1000; // 1つの欄で送る長さ。日報の欄に書ける長さと同じにする（D-240。前は400字で切っていて、続きが黙って抜け落ちていた）
   const NAMES_MAX = 10; // 1日に送るタスク・予定の名前の数。超えた分は「ほか◯件」

@@ -858,6 +858,17 @@ class PwaTest(unittest.TestCase):
         page.evaluate("Prefs.set('tone', 'boss')")  # 知らない値は依頼人版
         self.assertEqual(picks(), ["依頼人", "依頼人だけ"])
 
+    def test_name_of_sweet_tone_on_screen(self):
+        """sweet の画面での呼び名は「身内」（D-249）。初期設定と設定で同じ。前の呼び名「甘やかし」は、どの画面の文字にも残さない"""
+        page = self.clock_page(10, 0, "#settings")
+        for group in ("#setup-tone", "#view-settings .tone-modes"):
+            self.assertEqual(page.eval_on_selector_all(group + " [data-tone]", "els => els.map(e => [e.dataset.tone, e.textContent])"), [["client", "依頼人"], ["friend", "友人"], ["sweet", "身内"]])
+        page.click("#view-settings [data-tone=sweet]")
+        words = page.evaluate("""() => { const b = document.body.cloneNode(true); b.querySelectorAll('script').forEach((e) => e.remove());
+          return [b.textContent, ...[...b.querySelectorAll('[aria-label], [placeholder], [title]')].map((e) => ['aria-label', 'placeholder', 'title'].map((k) => e.getAttribute(k) || '').join(' '))].join(' '); }""")
+        self.assertIn("身内", words)
+        self.assertNotIn("甘やかし", words)
+
     def test_tone_setting_switches_and_remembers(self):
         """設定の「キィニチの話し方」（D-082）：3つから1つ。押すと覚え、説明が変わり、tonechange を出す。はじめは依頼人"""
         for size, safe in (((393, 852), (59, 34)), ((375, 667), (20, 0))):
@@ -6115,7 +6126,8 @@ class PwaTest(unittest.TestCase):
         page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init="localStorage.setItem('db.prefs', JSON.stringify({ voice: false, tone: 'sweet' }));")
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
         self.assertEqual(calls[0]["tone"], "sweet")
-        self.assertIn("<mode>甘やかし</mode>", calls[0]["input"])
+        self.assertIn("<mode>甘やかし</mode>", calls[0]["input"])  # 送信サーバーの <mode name> と同じ名前。画面の呼び名（身内）とは別（D-249）
+        self.assertIn('<mode name="甘やかし">', (APP_DIR.parent / "worker" / "worker_v2.js").read_text(encoding="utf-8"))
 
     def test_weekly_redo_once_after_tone_change(self):
         """W-6（D-148）：話し方を変えた週は「今の話し方で書き直す」を1回だけ出す。押すと確かめずに作り直し、返事は残す"""
