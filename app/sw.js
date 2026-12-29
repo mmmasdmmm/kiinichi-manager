@@ -1,6 +1,6 @@
 // Service Worker。オフラインでも画面が開けるよう静的ファイルをキャッシュし、通知の表示とタップを受け持つ。
 // ファイルを更新したら CACHE_VERSION を上げること（古いキャッシュが残るのを防ぐ）。
-const CACHE_VERSION = 'phase3-v89';
+const CACHE_VERSION = 'phase3-v90';
 // 通知の本文の控え（D-171 ④）。プッシュにはキーしか入っていないので、ここで端末の控えを引く
 importScripts('notice.js');
 // 最初から入っている立ち絵と表情の一覧（D-222）
@@ -142,7 +142,7 @@ self.addEventListener('push', (event) => {
   try { msg = event.data ? event.data.json() : {}; } catch (_) { msg = { body: event.data && event.data.text() }; }
   // iOS は、プッシュを受けて通知を出さないことが続くと購読を切るので、控えが読めなくても必ず出す
   event.waitUntil(resolveMessage(msg).catch(() => msg).then((shown) =>
-    self.registration.showNotification(shown.title || 'キィニチくん', {
+    self.registration.showNotification(shown.title || Notice.TITLE, {
       body: shown.body || '',
       icon: 'icons/kinich-192.png',
       tag: msg.tag || 'kiinichi',

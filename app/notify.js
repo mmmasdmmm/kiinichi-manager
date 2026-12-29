@@ -34,7 +34,7 @@ const Voice = (() => {
     const index = h % lines.length;
     return { text: lines[index], index, trigger };
   }
-  // record：押すと記録する項目（D-099）。題名に「押すと◯◯を記録」と書き、URL に項目と日付を付ける（別の日に押したら記録しない）
+  // record：押すと記録する項目（D-099）。本文の下の行に「押すと◯◯を記録」と書き（題名はどの通知も同じ。D-245）、URL に項目と日付を付ける（別の日に押したら記録しない）
   function item(key, at, trigger, vars = null, record = null) {
     const line = lineFor(trigger, key);
     if (!line) return null;
@@ -42,8 +42,8 @@ const Voice = (() => {
     if (vars && vars.ids) extra += `&items=${vars.ids.join(',')}`;
     if (record) extra += `&record=${record.id}&day=${todayKey(new Date(at))}`;
     const url = new URL(`index.html?source=webpush&trigger=${trigger}&line=${line.index}&h=${lineHash(line.text)}${extra}`, location.href).href;
-    const title = record ? `キィニチ｜押すと${record.label}を記録` : 'キィニチ';
-    return [key, { at, title, body: kinichOnly(fillLine(line.text, vars || {})), url }]; // 通知にはアハウを入れない（D-085）
+    const note = record ? `\n押すと${record.label}を記録` : '';
+    return [key, { at, title: Notice.TITLE, body: kinichOnly(fillLine(line.text, vars || {})) + note, url }]; // 通知にはアハウを入れない（D-085）
   }
   // 就寝1時間前の声掛け：まだ記録のないもの（ids）から、場面と差し込む名前を決める。1つもなければ null
   const unrecorded = (ids, now) => ids.filter((id) => Records.status(id, Records.day(now)).state === 'none');

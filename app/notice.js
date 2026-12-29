@@ -9,7 +9,7 @@ const Notice = (() => {
   const KEEP_MS = 6 * 3600 * 1000; // 送る時刻を過ぎてもこれだけは残す（送信サーバーのやり直しは数分。余裕をみる）
   // 控えがないときの一言（D-171 ⑩。セリフ集・話し方の切り替えには入れない）。中身が分からないように、何の通知かは言わない
   const FALLBACK = ['時間だ。開いて確かめてくれ。', '知らせることがある。アプリを開いてくれ。', 'そろそろだ。中を見ておいてくれ。'];
-  const WIRE_TITLE = 'キィニチ';
+  const TITLE = 'いちにちキィニチ'; // 通知の題名（D-245）。その下の「from ◯◯」は iPhone が付ける、ホーム画面のアイコンの名前
 
   function pick(random = Math.random) {
     return FALLBACK[Math.min(FALLBACK.length - 1, Math.floor(random() * FALLBACK.length))];
@@ -68,7 +68,7 @@ const Notice = (() => {
   // 送信サーバーに渡す形：キーと時刻のほかは、中身の分からない汎用の題名・一言と、キーだけを付けた URL
   function wire(key, entry, base) {
     return {
-      key, at: entry.at, title: WIRE_TITLE, body: pick(),
+      key, at: entry.at, title: TITLE, body: pick(),
       url: new URL(`index.html?source=webpush&k=${encodeURIComponent(key)}`, base).href,
     };
   }
@@ -79,5 +79,5 @@ const Notice = (() => {
     try { return new URL(url, base).searchParams.get('k') || null; } catch (_) { return null; }
   }
 
-  return { put, get, wire, keyOf, pick, FALLBACK, WIRE_TITLE, KEEP_MS };
+  return { put, get, wire, keyOf, pick, FALLBACK, TITLE, KEEP_MS };
 })();

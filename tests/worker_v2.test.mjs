@@ -241,7 +241,7 @@ test('Cron：時刻が来た予約を、その端末の購読にだけ送る。�
   assert.match(s.sent[0].init.headers.Authorization, /^vapid t=.+, k=/);
   await verifyVapid(s.sent[0].init.headers.Authorization, ba.subscription.endpoint, (await s.call('/api/vapid-public-key')).data.publicKey);
   const msg = await decrypt(ba, s.sent[0].init.body);
-  assert.equal(msg.title, 'キィニチ');
+  assert.equal(msg.title, 'いちにちキィニチ');
   assert.ok(FALLBACK.includes(msg.body));
   assert.equal(msg.url, APP + '?source=webpush&k=meal_check%3A2026-12-18');
   assert.equal(msg.tag, 'meal_check');

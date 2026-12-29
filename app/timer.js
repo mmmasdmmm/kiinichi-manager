@@ -68,7 +68,7 @@ const Timer = (() => {
     if (!pushAllowed()) { apiChain = apiChain.then(() => setNotify(run.endAt, 'ng', PUSH_OFF)); return; } // 通知を断った端末（D-225）
     const query = run.line === null ? '' : `&trigger=timer_done.${run.kind}&line=${run.line}&h=${lineHash(run.text)}`; // h は文の印（D-081）
     const entry = {
-      at: run.endAt, title: 'キィニチ', body: kinichOnly(run.text),
+      at: run.endAt, title: Notice.TITLE, body: kinichOnly(run.text),
       url: new URL('index.html?source=webpush' + query + '#timer', location.href).href,
     };
     // 本文と開く先は端末の控えにだけ置き、送信サーバーにはキーと時刻と汎用の一言だけを渡す（D-171 ④。notice.js）

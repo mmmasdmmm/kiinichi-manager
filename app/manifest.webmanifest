@@ -1,6 +1,6 @@
 {
-  "name": "キィニチの一日サポート",
-  "short_name": "一日サポート",
+  "name": "いちにちキィニチ",
+  "short_name": "キィニチ",
   "description": "一日の予定や記録を見ながら、必要なときに声をかけるマネージャー",
   "start_url": "./index.html?source=homescreen",
   "scope": "./",

@@ -143,7 +143,7 @@ const Pomodoro = (() => {
     const what = `${NAME[next.phase]} ${next.minutes}分`;
     const query = index === null ? '' : `&trigger=${key}&line=${index}&h=${lineHash(raw)}`;
     return {
-      at, title: next.state === 'running' ? `キィニチ｜${what}を開始` : `キィニチ｜次は${what}`, body: kinichOnly(raw),
+      at, title: Notice.TITLE, body: `${kinichOnly(raw)}\n${next.state === 'running' ? `${what}を開始` : `次は${what}`}`, // 題名はどの通知も同じ（D-245）
       url: new URL('index.html?source=webpush' + query + '#timer', location.href).href,
     };
   }

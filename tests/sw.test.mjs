@@ -245,11 +245,11 @@ const pushOf = (payload) => ({ data: { json: () => payload, text: () => JSON.str
 const FALLBACK = ['時間だ。開いて確かめてくれ。', '知らせることがある。アプリを開いてくれ。', 'そろそろだ。中を見ておいてくれ。'];
 
 test('キー（k）つきの通知は、端末の控えの題名・本文・開く先で出す（送信サーバーの汎用の一言は使わない）', async () => {
-  const saved = { at: 1, title: 'キィニチ', body: '「歯医者」まであと10分だ。', url: SCOPE + 'index.html?source=webpush&trigger=event_before.default&line=0&title=%E6%AD%AF%E5%8C%BB%E8%80%85' };
+  const saved = { at: 1, title: 'いちにちキィニチ', body: '「歯医者」まであと10分だ。', url: SCOPE + 'index.html?source=webpush&trigger=event_before.default&line=0&title=%E6%AD%AF%E5%8C%BB%E8%80%85' };
   const { handlers, shown } = loadSw({ notices: { 'event:2026-11-09:abc': saved } });
-  await fire(handlers.push, pushOf({ title: 'キィニチ', body: FALLBACK[0], url: SCOPE + 'index.html?source=webpush&k=event%3A2026-11-09%3Aabc', tag: 'event' }));
+  await fire(handlers.push, pushOf({ title: 'いちにちキィニチ', body: FALLBACK[0], url: SCOPE + 'index.html?source=webpush&k=event%3A2026-11-09%3Aabc', tag: 'event' }));
   assert.equal(shown.length, 1);
-  assert.equal(shown[0].title, 'キィニチ');
+  assert.equal(shown[0].title, 'いちにちキィニチ');
   assert.equal(shown[0].opts.body, '「歯医者」まであと10分だ。');
   assert.equal(shown[0].opts.data.url, saved.url);
   assert.equal(shown[0].opts.tag, 'event');
@@ -259,7 +259,7 @@ test('控えがなければ、固定の3つの一言のどれかで必ず出す�
   for (const idbBroken of [false, true]) {
     const { handlers, shown } = loadSw({ idbBroken });
     const url = SCOPE + 'index.html?source=webpush&k=meal%3A2026-11-09%3Alunch';
-    await fire(handlers.push, pushOf({ title: 'キィニチ', body: 'x', url, tag: 'meal' }));
+    await fire(handlers.push, pushOf({ title: 'いちにちキィニチ', body: 'x', url, tag: 'meal' }));
     assert.equal(shown.length, 1, String(idbBroken));
     assert.ok(FALLBACK.includes(shown[0].opts.body), shown[0].opts.body);
     assert.equal(shown[0].opts.data.url, url);
@@ -270,15 +270,15 @@ test('控えのキーが見つからない一言は、3つからランダムに�
   const seen = new Set();
   for (let i = 0; i < 60 && seen.size < 3; i++) {
     const { handlers, shown } = loadSw();
-    await fire(handlers.push, pushOf({ title: 'キィニチ', body: 'x', url: SCOPE + 'index.html?source=webpush&k=timer' }));
+    await fire(handlers.push, pushOf({ title: 'いちにちキィニチ', body: 'x', url: SCOPE + 'index.html?source=webpush&k=timer' }));
     seen.add(shown[0].opts.body);
   }
   assert.deepEqual([...seen].sort(), [...FALLBACK].sort());
 });
 
 test('控えの開く先がアプリの外なら、アプリのホームを開く（D-075 のまま）', async () => {
-  const { handlers, shown } = loadSw({ notices: { timer: { at: 1, title: 'キィニチ', body: '時間だ。', url: 'https://evil.example/' } } });
-  await fire(handlers.push, pushOf({ title: 'キィニチ', body: 'x', url: SCOPE + 'index.html?source=webpush&k=timer' }));
+  const { handlers, shown } = loadSw({ notices: { timer: { at: 1, title: 'いちにちキィニチ', body: '時間だ。', url: 'https://evil.example/' } } });
+  await fire(handlers.push, pushOf({ title: 'いちにちキィニチ', body: 'x', url: SCOPE + 'index.html?source=webpush&k=timer' }));
   assert.equal(shown[0].opts.body, '時間だ。');
   assert.equal(shown[0].opts.data.url, SCOPE + 'index.html?source=webpush');
 });

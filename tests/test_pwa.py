@@ -181,13 +181,17 @@ class PwaTest(unittest.TestCase):
             self.assertTrue((APP_DIR / icon["src"]).exists(), icon["src"])
 
     def test_name_under_the_icon_is_the_same_everywhere(self):
-        """ホーム画面のアイコンの下の名前（D-238）：iPhone 用の指定・題名・マニフェストで同じ。省略されない長さで、アプリの名前の一部"""
+        """ホーム画面のアイコンの下の名前（D-238・D-245）。通知の「from ◯◯」にも出る：iPhone 用の指定・題名・マニフェストで同じ。省略されない長さで、アプリの名前の一部"""
         html = (APP_DIR / "index.html").read_text(encoding="utf-8")
         m = json.loads((APP_DIR / "manifest.webmanifest").read_text(encoding="utf-8"))
         names = [re.search(r'<title>(.*?)</title>', html)[1], re.search(r'name="apple-mobile-web-app-title" content="(.*?)"', html)[1], m["short_name"]]
-        self.assertEqual(names, ["一日サポート"] * 3)
+        self.assertEqual(names, ["キィニチ"] * 3)
         self.assertLessEqual(len(m["short_name"]), 7)
         self.assertIn(m["short_name"], m["name"])
+        title = re.search(r"const TITLE = '(.*?)'", (APP_DIR / "notice.js").read_text(encoding="utf-8"))[1]  # 通知の題名・最初の画面・招待の案内は、アプリの名前と同じ
+        self.assertEqual([m["name"], title, re.search(r"<h1>(.*?)<small>非公式", html)[1]], ["いちにちキィニチ"] * 3)
+        self.assertIn(f"'{title}の招待コードです。'", (APP_DIR / "app.js").read_text(encoding="utf-8"))
+        self.assertIn(f"const NOTICE_TITLE = '{title}';", (APP_DIR.parent / "worker" / "worker_v2.js").read_text(encoding="utf-8"))
 
     def test_every_icon_setting_uses_the_same_drawing(self):
         """アプリのアイコン（D-227）：iPhone のホーム画面・マニフェスト・通知・キャッシュのどれも、利用者の64マスの絵から作った新しい画像を指す"""
@@ -1378,7 +1382,7 @@ class PwaTest(unittest.TestCase):
         self.assertIn(page.text_content("#bubble-text"), lines)
         # 声掛けの予約の URL にも印が付く
         url = page.evaluate("Object.values(Voice.plan(new Date(2026, 10, 9, 9, 3)))[0].url")
-        body = page.evaluate("Object.values(Voice.plan(new Date(2026, 10, 9, 9, 3)))[0].body")
+        body = page.evaluate("Object.values(Voice.plan(new Date(2026, 10, 9, 9, 3)))[0].body").split("\n")[0]
         self.assertIn("&h=" + page.evaluate("lineHash(%s)" % json.dumps(body)), url)
 
     def primaries(self, page):
@@ -3311,7 +3315,7 @@ class PwaTest(unittest.TestCase):
         self.assert_wire_only(body)  # 本文と開く先は送らない（D-171 ④）
         local = self.notice(page, "timer")
         self.assertEqual(local["at"], body["at"])
-        self.assertEqual(local["title"], "キィニチ")
+        self.assertEqual(local["title"], "いちにちキィニチ")
         self.assertEqual(local["body"], "時間だ。……よくやった。手を止めろ。")
         self.assertTrue(local["url"].endswith("/index.html?source=webpush&trigger=timer_done.work&line=0&h=%s#timer" % page.evaluate("lineHash('時間だ。……よくやった。手を止めろ。')")), local["url"])
         page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
@@ -3611,7 +3615,7 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(first["key"].startswith("pomo:"))
         self.assert_wire_only(first)
         local = self.notice(page, first["key"])
-        self.assertEqual([local["title"], local["body"]], ["キィニチ｜次は休憩 5分", "時間だ。……よくやった。手を止めろ。"])
+        self.assertEqual([local["title"], local["body"]], ["いちにちキィニチ", "時間だ。……よくやった。手を止めろ。\n次は休憩 5分"])
         self.assertRegex(local["url"], r"/index\.html\?source=webpush&trigger=timer_done\.work&line=0&h=\w+#timer$")
         page.click("#timer-pause")
         self.wait_calls(page, calls, 2)
@@ -3630,7 +3634,7 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#timer-when.is-ok", timeout=3_000)
         work, rest = sorted(sent("schedule")[2:], key=lambda x: x["at"])
         self.assertEqual(rest["at"], work["at"] + 5 * 60_000)
-        self.assertEqual([self.notice(page, x["key"])["title"] for x in (work, rest)], ["キィニチ｜休憩 5分を開始", "キィニチ｜次は作業 25分"])
+        self.assertEqual([self.notice(page, x["key"])["body"].split("\n")[1] for x in (work, rest)], ["休憩 5分を開始", "次は作業 25分"])
         # 画面を見ている間に切り替わったら、その分は取り消す（同じ知らせを2回出さない）
         page.clock.run_for(25 * 60_000 + 500)
         self.wait_calls(page, calls, 7)
@@ -6834,7 +6838,7 @@ class PwaTest(unittest.TestCase):
         """送信サーバーに渡したのは、キーと時刻と汎用の一言・キーだけの URL（D-171 ④）"""
         from urllib.parse import quote
         self.assertEqual(set(sent) - {"notBefore"}, {"key", "at", "title", "body", "url"})
-        self.assertEqual(sent["title"], "キィニチ")
+        self.assertEqual(sent["title"], "いちにちキィニチ")
         self.assertIn(sent["body"], self.NOTICE_FALLBACK)
         self.assertTrue(sent["url"].endswith("/index.html?source=webpush&k=" + quote(sent["key"], safe="")), sent["url"])
 
@@ -6848,15 +6852,16 @@ class PwaTest(unittest.TestCase):
         local = {k: self.notice(page, k) for k in sched}  # 本文・題名・開く先は端末の控えに
         self.assertEqual(sched["meal:2026-11-09:lunch"]["at"], self.at_ms(9, 12, 30))
         self.assertEqual(local["meal:2026-11-09:lunch"]["at"], self.at_ms(9, 12, 30))
-        self.assertEqual(local["meal:2026-11-09:lunch"]["body"], "そろそろ飯の時間、過ぎてるぞ。食べたら開いて押しておけ。")
+        self.assertEqual(local["meal:2026-11-09:lunch"]["body"], "そろそろ飯の時間、過ぎてるぞ。食べたら開いて押しておけ。\n押すと昼食を記録")
         self.assertIn("trigger=midday_check.meal_overdue&line=0", local["meal:2026-11-09:lunch"]["url"])
         self.assertEqual(sched["meal:2026-11-09:dinner"]["at"], self.at_ms(9, 20, 0))
         self.assertEqual(sched["night:2026-11-09"]["at"], self.at_ms(9, 22, 30))
         self.assertEqual(local["night:2026-11-09"]["body"], "結構残ってるな。今日はここまでにするかどうかは、自分で決めろ。")  # 夕食・入浴・歯磨きの3つ
         self.assertEqual(sched["sleep:2026-11-09"]["at"], self.at_ms(9, 23, 30))
-        self.assertEqual(local["sleep:2026-11-09"]["title"], "キィニチ｜押すと就寝を記録")  # D-099
+        self.assertEqual(local["sleep:2026-11-09"]["title"], "いちにちキィニチ")
+        self.assertTrue(local["sleep:2026-11-09"]["body"].endswith("\n押すと就寝を記録"))  # D-099・D-245
         self.assertIn("&record=sleep&day=2026-11-09", local["sleep:2026-11-09"]["url"])
-        self.assertEqual(local["night:2026-11-09"]["title"], "キィニチ")  # 夜の残りの声掛けは開くだけ
+        self.assertEqual(local["night:2026-11-09"]["title"], "いちにちキィニチ")  # 夜の残りの声掛けは開くだけ
         page.reload()  # 変わっていなければ送り直さない
         page.wait_for_function("dialogue !== null")
         page.wait_for_timeout(1200)
@@ -7165,7 +7170,8 @@ class PwaTest(unittest.TestCase):
                           "call:2026-11-09:bath": "23:00", "sleep:2026-11-09": "00:00"})
         lines = page.evaluate("[candidates('call_on_time.wake'), candidates('call_on_time.breakfast'), candidates('call_late.bath'), candidates('call_late.sleep')]")
         for key, own in zip(("call:2026-11-09:wake", "meal:2026-11-09:breakfast", "call:2026-11-09:bath", "sleep:2026-11-09"), lines):
-            self.assertIn(got[key][1], own)
+            self.assertIn(got[key][1].split("\n押すと")[0], own)  # 本文の下の行に「押すと◯◯を記録」（D-245）
+            self.assertIn("\n押すと", got[key][1])
         sizes = page.eval_on_selector_all("#call-options button", "els => els.map((b) => b.getBoundingClientRect().height)")
         self.assertTrue(all(h >= 44 for h in sizes), sizes)
         # 起床を記録したら送らない
