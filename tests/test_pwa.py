@@ -6126,8 +6126,8 @@ class PwaTest(unittest.TestCase):
         page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init="localStorage.setItem('db.prefs', JSON.stringify({ voice: false, tone: 'sweet' }));")
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
         self.assertEqual(calls[0]["tone"], "sweet")
-        self.assertIn("<mode>甘やかし</mode>", calls[0]["input"])  # 送信サーバーの <mode name> と同じ名前。画面の呼び名（身内）とは別（D-249）
-        self.assertIn('<mode name="甘やかし">', (APP_DIR.parent / "worker" / "worker_v2.js").read_text(encoding="utf-8"))
+        self.assertIn("<mode>身内</mode>", calls[0]["input"])  # 送信サーバーの <mode name> と同じ名前（D-250）
+        self.assertIn('<mode name="身内">', (APP_DIR.parent / "worker" / "worker_v2.js").read_text(encoding="utf-8"))
 
     def test_weekly_redo_once_after_tone_change(self):
         """W-6（D-148）：話し方を変えた週は「今の話し方で書き直す」を1回だけ出す。押すと確かめずに作り直し、返事は残す"""
