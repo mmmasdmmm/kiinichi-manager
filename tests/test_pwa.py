@@ -590,6 +590,27 @@ class PwaTest(unittest.TestCase):
               } return out; }""")
             self.assertEqual(bad, [], size)
 
+    def test_setup_first_page_shows_face_on_the_dialogue(self):
+        """初期設定の1つめの画面（D-246）：題名は左上、その右に進み具合。顔はセリフの面に下の端をつけて置く。関係を替えても、面も顔も動かない"""
+        for size in ((320, 568), (360, 740), (375, 667), (393, 852)):
+            page = self.new_page()
+            page.set_viewport_size({"width": size[0], "height": size[1]})
+            for url, handler in self.REAL_LINES.items():
+                page.route(url, handler)
+            page.goto(self.base + "index.html?mode=standalone")
+            page.wait_for_function("dialogue !== null && document.querySelector('.setup-face').naturalWidth > 0")
+            got = []
+            for tone in ("client", "friend", "sweet"):
+                page.click(f"#setup-tone [data-tone={tone}]")
+                got.append(page.evaluate("""() => { const r = (q) => document.querySelector(q).getBoundingClientRect();
+                  const words = document.createRange(); words.selectNodeContents(document.querySelector('.setup-title h1').firstChild);
+                  const face = r('.setup-face'), say = r('#setup-say'), h1 = r('.setup-title h1'), t = words.getBoundingClientRect(), steps = r('#setup-steps'), root = document.documentElement;
+                  return { on: Math.abs(face.bottom - say.top) < 1, below: face.top >= h1.bottom, left: t.left === say.left, apart: steps.left - t.right >= 8,
+                           dots: Math.round(face.width) % 50, fits: root.scrollHeight <= innerHeight + 1 && root.scrollWidth <= innerWidth, place: [face.top, face.left, say.top, say.bottom] }; }"""))
+            self.assertEqual(got, [{"on": True, "below": True, "left": True, "apart": True, "dots": 0, "fits": True, "place": got[0]["place"]}] * 3, size)
+            self.assertEqual(page.text_content("#setup-tone-label"), "キィニチとの関係を選んでください")
+            page.close()
+
     def test_setup_day_replies_do_not_judge_time(self):
         """初期設定を終えた日（D-225）：記録の返事で「早い」「遅い」「予定どおり」と言わない。次の日からは今までどおり"""
         scenes = lambda day: "localStorage.setItem('db.scenes', JSON.stringify({ first: '%s', setup: '%s' }));" % (day, day)
