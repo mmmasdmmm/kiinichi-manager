@@ -81,6 +81,25 @@
     <div data-setup="meal" class="setup-body" hidden>
       <ul class="setup-times"><li data-time="breakfast" data-label="朝食"></li><li data-time="lunch" data-label="昼食"></li><li data-time="dinner" data-label="夕食"></li><li data-time="bath" data-label="入浴" hidden></li></ul>
     </div>
+    <!-- 曜日で時刻が変わる日（D-251）。「変わる日がある」のときだけ、次の画面で休日の時刻か新しい型を直す -->
+    <div data-setup="vary" class="setup-body" hidden>
+      <div id="setup-vary" class="schedule-modes setup-seg" role="group" aria-label="曜日で時刻が変わる日">
+        <button type="button" class="cut-btn quiet chip" data-vary="no">だいたい同じ</button>
+        <button type="button" class="cut-btn quiet chip" data-vary="yes">変わる日がある</button>
+      </div>
+    </div>
+    <div data-setup="types" class="setup-body" hidden>
+      <div id="setup-kind" class="schedule-modes setup-seg" role="group" aria-label="直すもの">
+        <button type="button" class="cut-btn quiet chip" data-kind="holiday">休日の時刻を直す</button>
+        <button type="button" class="cut-btn quiet chip" data-kind="type">新しい型を追加</button>
+      </div>
+      <div id="setup-type" class="setup-type">
+        <input id="setup-type-name" type="text" maxlength="8" autocomplete="off" enterkeyhint="done" placeholder="例：早番の日" aria-label="型の名前">
+        <div id="setup-type-days" class="due-chips routine-days" role="group" aria-label="この型にする曜日"></div>
+      </div>
+      <!-- 先に聞いた時刻を写しておき、違う所だけ直す。写したままの時刻は薄く、直した時刻は白くする -->
+      <ul class="setup-diff"><li data-diff="wake">起床</li><li data-diff="sleep">就寝</li><li data-diff="work_start">始業</li><li data-diff="work_end">終業</li><li data-diff="breakfast">朝食</li><li data-diff="lunch">昼食</li><li data-diff="dinner">夕食</li><li data-diff="bath">入浴</li></ul>
+    </div>
     <div class="setup-foot">
       <button id="setup-start" type="button" class="cut-btn primary">次へ</button>
       <p id="setup-status" class="status" aria-live="polite"></p>
@@ -269,7 +288,8 @@
           <button type="button" class="cut-btn quiet chip" data-daytime="school" aria-pressed="false">学校</button>
           <button type="button" class="cut-btn quiet chip" data-daytime="none" aria-pressed="false">なし</button>
         </div>
-        <div class="schedule-modes" role="group" aria-label="平日と休日">
+        <!-- 足した型（D-251）は、休日の右に並ぶ（routine.js） -->
+        <div id="routine-modes" class="schedule-modes routine-modes" role="group" aria-label="時刻の区分">
           <button id="routine-mode-weekday" type="button" class="cut-btn quiet chip" aria-pressed="true">平日</button>
           <button id="routine-mode-holiday" type="button" class="cut-btn quiet chip" aria-pressed="false">休日</button>
         </div>
@@ -279,7 +299,10 @@
           <div class="strip-ticks"><span data-at="0">0</span><span data-at="6">6</span><span data-at="12">12</span><span data-at="18">18</span><span data-at="24">24</span></div>
         </div>
         <ul id="routine-list" class="routine-list band-list"></ul>
-        <span class="form-label" id="routine-holidays-label">休日にする曜日</span>
+        <div class="routine-days-head">
+          <span class="form-label" id="routine-holidays-label">休日にする曜日</span>
+          <button id="routine-type-edit" type="button" class="text-btn" hidden>名前の変更・削除</button>
+        </div>
         <div id="routine-holidays" class="due-chips routine-days" role="group" aria-labelledby="routine-holidays-label"></div>
         <div class="pref-row task-report-row">
           <span id="routine-public-label">祝日も休日にする</span>
@@ -314,6 +337,7 @@
             <button id="routine-break-save" type="button" class="cut-btn">追加</button>
           </div>
         </div>
+        <button id="routine-type-add" type="button" class="add-slot"><span>＋ 時刻の型を追加</span></button>
         <p id="routine-status" class="status" role="status"></p>
       </section>
 
@@ -1254,6 +1278,25 @@
     </div>
     <p class="note">変えるとすぐ保存されます。オフにすると、ホームの記録ボタンと声掛けから外れます。</p>
     <p id="routine-band-status" class="status" role="status"></p>
+  </dialog>
+  <!-- 時刻の型を足す・名前を変える・消す（D-251）。足すときは名前と曜日だけ聞き、時刻は平日のものを写す -->
+  <dialog id="routine-type" class="sheet band-sheet" aria-labelledby="routine-type-title">
+    <div class="sheet-head">
+      <h2 id="routine-type-title" tabindex="-1">時刻の型を追加</h2>
+      <button id="routine-type-close" type="button" class="cut-btn quiet chip">やめる</button>
+    </div>
+    <label for="routine-type-name" class="field-label">名前</label>
+    <input id="routine-type-name" type="text" maxlength="8" autocomplete="off" enterkeyhint="done" placeholder="例：早番の日">
+    <div id="routine-type-new">
+      <span class="field-label" id="routine-type-days-label">曜日</span>
+      <div id="routine-type-days" class="due-chips routine-days" role="group" aria-labelledby="routine-type-days-label"></div>
+      <p class="note">曜日は選ばなくても追加できます。時刻は平日と同じものが入り、追加したあとで直せます。</p>
+    </div>
+    <div class="form-actions">
+      <button id="routine-type-delete" type="button" class="cut-btn quiet">削除</button>
+      <button id="routine-type-save" type="button" class="cut-btn primary">追加</button>
+    </div>
+    <p id="routine-type-status" class="status ng" role="status"></p>
   </dialog>
   <dialog id="routine-day" class="sheet" aria-labelledby="routine-day-title">
     <div class="sheet-head">

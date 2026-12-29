@@ -474,7 +474,7 @@ const BreakCall = (() => {
     let from = Math.max(before, at(ws));
     const ls = routineMinutes(times.lunch);
     if (ls !== null) {
-      const band = Routine.load()[Routine.typeOf(day)];
+      const band = Routine.patternOf(Routine.typeOf(day));
       const le = ls + ((band && band.lunch && band.lunch.min) || BAND_DEFAULT_MIN.lunch);
       if (t >= at(ls) && t < at(le)) return null; // 昼食の時間の中
       if (t >= at(le)) from = Math.max(from, at(le));

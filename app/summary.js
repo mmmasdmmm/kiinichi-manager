@@ -147,7 +147,7 @@ const Summary = (() => {
         const targets = byDay.filter((x) => x !== d && x.day >= today && (!t.due || x.key <= t.due) && room(x) >= t.estimate * MIN);
         if (!targets.length) continue;
         // 平日を先に（休日は起床〜就寝を全部数えるので空きが大きく見えるため）。同じなら空きの大きい日、早い日
-        const weekday = (x) => (Routine.typeOf(x.day) === 'weekday' ? 0 : 1);
+        const weekday = (x) => (Routine.typeOf(x.day) === 'holiday' ? 1 : 0);
         const to = targets.sort((a, b) => weekday(a) - weekday(b) || room(b) - room(a) || a.day - b.day)[0];
         p.fix = { type: 'task', id: t.id, label: t.title, day: to.key, from: t.plan, value: to.key };
         break;
@@ -234,7 +234,7 @@ const Summary = (() => {
     btn.type = 'button';
     btn.setAttribute('aria-expanded', String(open));
     const events = Calendar.eventsOn(day);
-    const typeLabel = Routine.typeOf(day) === 'holiday' ? '休日' : '平日';
+    const typeLabel = Routine.nameOf(Routine.typeOf(day));
     // 日付 ｜ 1行目「予定◯件 ・ 空き◯」、2行目「気になる点 ◯」（あるときだけ）
     const body = el('span', 'summary-day-body');
     const taskN = Tasks.onDay(key).length;
@@ -354,7 +354,6 @@ const Summary = (() => {
   const REVIEW_DAYS = 7, REVIEW_TIMES = 3;
   const REVIEW_ITEMS = ['wake', 'sleep', 'work_start', 'work_end', 'breakfast', 'lunch', 'dinner', 'bath'];
   const itemLabel = (id) => (ROUTINE_ITEMS.find(([k]) => k === id) || [id, id])[1];
-  const TYPE_LABEL = { weekday: '平日', holiday: '休日' };
   const median = (list) => { const a = [...list].sort((x, y) => x - y); const n = a.length; return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2; };
   const reviewKey = (s) => `${s.type}|${s.id}`;
   function keptNow(now) {
@@ -363,7 +362,7 @@ const Summary = (() => {
     return { week, kept: v && v.week === week && Array.isArray(v.kept) ? v.kept : [] };
   }
   // 帯の今の値から、その項目の今の時刻（区分の中の8つの時刻）
-  const currentOf = (r, s) => Routine.pointsOf(r[s.type])[s.id];
+  const currentOf = (r, s) => Routine.pointsOf(Routine.patternOf(s.type, r))[s.id];
   function suggestions(now = new Date()) {
     const today = logicalDay(now);
     const groups = {};
@@ -392,15 +391,15 @@ const Summary = (() => {
       const mid = median(mins);
       const value = clockHm(Math.round(mid / 30) * 30);
       if (value === from) continue;
-      out.push({ ...s, label: itemLabel(id), typeLabel: TYPE_LABEL[type], from, value, hour: Number(clockHm(Math.floor(mid)).slice(0, 2)) });
+      out.push({ ...s, label: itemLabel(id), typeLabel: Routine.nameOf(type, r), from, value, hour: Number(clockHm(Math.floor(mid)).slice(0, 2)) });
     }
-    // 平日を先に、1日の中の順（REVIEW_ITEMS の順ではなく毎日の時刻の並び）
-    const order = ROUTINE_ITEMS.map(([id]) => id);
-    return out.sort((a, b) => (a.type === b.type ? 0 : a.type === 'weekday' ? -1 : 1) || order.indexOf(a.id) - order.indexOf(b.id));
+    // 平日・休日・足した型の順、その中は1日の中の順（REVIEW_ITEMS の順ではなく毎日の時刻の並び）
+    const order = ROUTINE_ITEMS.map(([id]) => id), kinds = Routine.kinds(r).map(([id]) => id);
+    return out.sort((a, b) => kinds.indexOf(a.type) - kinds.indexOf(b.type) || order.indexOf(a.id) - order.indexOf(b.id));
   }
   // 案を毎日の時刻に当てた帯（r を変える）。当てられなければ false
   function applyTo(r, s) {
-    const p = r[s.type];
+    const p = Routine.patternOf(s.type, r);
     const v = clockMin(s.value);
     const span = (a, b) => ((b - a) % 1440 + 1440) % 1440;
     if (s.id === 'wake' || s.id === 'sleep') {

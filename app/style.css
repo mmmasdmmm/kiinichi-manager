@@ -56,7 +56,7 @@
   --size-btn-primary: 48px;
   /* 初期設定（D-225） */
   --size-setup: 430px;      /* 画面の最大の幅 */
-  --size-setup-step: 22px;  /* 進み具合の線の長さ */
+  --size-setup-step: 18px;  /* 進み具合の線の長さ */
   --size-setup-art: 96px;   /* 顔を置く所の最小の高さ */
   --size-setup-face: 300px; /* 顔の最大の幅 */
   --size-face-dots: 50px;   /* 顔の絵の横のマス数。幅をこの倍数にすると、マスの大きさがそろう */
@@ -65,6 +65,7 @@
   --size-setup-row: 80px;   /* 時刻の1行の高さ（背の低い端末では下で縮める） */
   --size-setup-move: 56px;  /* −と＋の幅 */
   --size-setup-time: 112px; /* 時刻の欄の幅 */
+  --size-setup-diff: 96px;  /* 変わる日の画面の、時刻の欄の幅 */
   --size-icon: 24px;
   --size-icon-s: 16px;
   --portrait-max-h: 420px;
@@ -291,6 +292,15 @@ body[data-state="setup"] #onboard-setup {
 }
 .setup-time:focus-within { box-shadow: inset 0 0 0 2px var(--color-accent); }
 .setup-time input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; }
+/* 曜日で時刻が変わる日（D-251）：2列に並べ、数字を押して直す。先に入れた時刻のままの所は薄く、直した所は白く */
+.setup-type { display: grid; gap: var(--space-3); }
+.setup-type input { min-height: var(--size-record); }
+.setup-type .routine-days { margin: 0; }
+.setup-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-4); list-style: none; margin: 0; padding: 0; }
+.setup-diff li { display: grid; grid-template-columns: auto minmax(0, var(--size-setup-diff)); align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--size-band-row); box-shadow: inset 0 -1px 0 var(--color-gold-faint); }
+.setup-diff b { font-size: var(--fs-subhead); font-weight: 600; white-space: nowrap; }
+.setup-diff .setup-time { min-height: var(--tap); font-size: var(--fs-title3); }
+.setup-diff .same .setup-time span { font-weight: 400; color: var(--color-text-tertiary); }
 .setup-foot { padding-top: var(--space-2); }
 .setup-foot .cut-btn { margin: 0; }
 .setup-foot .status { margin: var(--space-3) 0 0; text-align: center; }
@@ -304,6 +314,13 @@ body[data-state="setup"] #onboard-setup {
   .setup-body { gap: var(--space-3); padding: var(--space-3) 0; }
   .dialogue.dialogue-mini.setup-say { margin-top: var(--space-1); padding-block: var(--space-2); }
   .setup-foot .status { margin-top: var(--space-2); }
+}
+@media (max-height: 48em) { /* 変わる日の画面（D-251）は中身が多いので、詰めて1画面に収める */
+  .setup-diff li { min-height: calc(var(--tap) + var(--space-1)); }
+  .setup-type { gap: var(--space-2); }
+  .setup-type input { min-height: var(--tap); }
+  .setup-body[data-setup="types"] { gap: var(--space-2); padding: var(--space-2) 0 0; }
+  .setup-body[data-setup="types"] .setup-seg .cut-btn.chip { min-height: var(--tap); }
 }
 
 /* ========== 見た目の決まり v7「懸木の狩人」（D-021。CR-*） ==========
@@ -878,6 +895,9 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 .cal-day-head h2 { margin: 0; font-size: var(--fs-body); font-weight: 700; white-space: nowrap; }
 #cal-daytype { flex: none; margin: 0; }
 #cal-daytype .cut-btn { min-width: var(--size-cal-type); margin: 0; padding: 0 var(--space-2); }
+.cal-day-head.many { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+.cal-day-head.many #cal-daytype { flex-wrap: wrap; }
+.cal-day-head.many .cut-btn { flex: 1 0 auto; }
 .cal-day-note { margin: 0; text-align: right; font-size: var(--fs-caption); color: var(--color-text-secondary); }
 .cal-day .schedule-row { position: relative; padding-left: var(--space-3); }
 .cal-day .schedule-row.next { box-shadow: inset 0 -1px 0 var(--color-gold-faint); } /* 左は予定の色の線だけ（次の予定は「次 ・ あと◯」で分かる） */
@@ -1072,6 +1092,13 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 .band-mark { flex: none; width: var(--space-1); height: 1.25em; }
 .band-use-row { margin-top: var(--space-3); }
 .routine-days { margin-top: var(--space-1); }
+/* 足した型（D-251）：曜日の見出しの右に「名前の変更・削除」。型を足していないときは出ない */
+.routine-days-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.text-btn { width: auto; min-height: var(--tap); margin: 0; padding: 0; border-radius: 0; background: none; color: var(--color-text-secondary); font-size: var(--fs-footnote); font-weight: 400; text-decoration: underline; text-underline-offset: 0.25em; }
+#routine-type-delete[hidden] + .cut-btn { grid-column: 1 / -1; }
+/* 区分が3つ以上のとき：名前の長さに合わせて幅を分け、入りきらなければ折り返す */
+.schedule-modes.many { flex-wrap: wrap; }
+.schedule-modes.many .cut-btn { flex: 1 0 auto; min-width: var(--size-cal-type); padding: 0 var(--space-2); }
 /* 休みの期間（D-189）：見出しの横にひとこと。行は「期間＋日数」と右に控えめな「消す」 */
 .routine-breaks-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-4); }
 .routine-breaks { list-style: none; margin: var(--space-1) 0 0; padding: 0; }

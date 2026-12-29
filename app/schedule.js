@@ -425,14 +425,14 @@ const Schedule = (() => {
     num.className = 'cal-date';
     num.textContent = String(date.getDate());
     b.append(num);
-    // その日だけ区分を変えた日（D-190）：いつもは休日の出勤日に「出」、いつもは平日の休みの日に「休」
+    // その日だけ区分を変えた日（D-190）：いつもは休日の出勤日に「出」、休みの日に「休」。足した型（D-251）は名前の1文字め、型の日を平日にしたら「平」
     const own = Routine.load().days[dateStr(date)];
     if (own) {
       const mark = document.createElement('span');
       mark.className = 'cal-daytype';
-      mark.textContent = own === 'weekday' ? '出' : '休';
+      mark.textContent = own === 'holiday' ? '休' : own !== 'weekday' ? [...Routine.nameOf(own)][0] : Routine.usualTypeOf(date) === 'holiday' ? '出' : '平';
       num.append(mark);
-      b.setAttribute('aria-label', `${b.getAttribute('aria-label')} この日だけ${own === 'weekday' ? '平日' : '休日'}`);
+      b.setAttribute('aria-label', `${b.getAttribute('aria-label')} この日だけ${Routine.nameOf(own)}`);
     }
     for (let lane = 0; lane < CELL_TAGS; lane++) {
       const x = lanes[lane];
@@ -488,22 +488,32 @@ const Schedule = (() => {
     $('cal-day-list').replaceChildren(...(rows.length ? rows : [noneRow()]));
   }
   // ---------- その日だけの区分（D-190） ----------
-  const TYPE_NAMES = { weekday: '平日', holiday: '休日' };
+  // 足した型（D-251）があれば、平日・休日の右に並べる（その分、日付の下の行に移す）。なければ今までどおり
+  const typeBox = $('cal-daytype');
   // 下の1行は、いつもの区分と違う日だけ（D-203）。変えた直後の知らせも兼ねる
   function renderDayType() {
     const type = Routine.typeOf(selected), usual = Routine.usualTypeOf(selected);
-    for (const b of document.querySelectorAll('#cal-daytype [data-daytype]')) b.setAttribute('aria-pressed', String(b.dataset.daytype === type));
-    $('cal-daytype-status').textContent = type === usual ? '' : `この日だけ${TYPE_NAMES[type]}（いつもは${TYPE_NAMES[usual]}）`;
+    const r = Routine.load();
+    typeBox.parentElement.classList.toggle('many', r.types.length > 0);
+    for (const b of [...typeBox.querySelectorAll('[data-daytype^="t"]')]) b.remove();
+    typeBox.append(...r.types.map((t) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cut-btn quiet chip';
+      b.dataset.daytype = t.id;
+      b.textContent = t.name;
+      return b;
+    }));
+    for (const b of typeBox.children) b.setAttribute('aria-pressed', String(b.dataset.daytype === type));
+    $('cal-daytype-status').textContent = type === usual ? '' : `この日だけ${Routine.nameOf(type, r)}（いつもは${Routine.nameOf(usual, r)}）`;
   }
-  for (const b of document.querySelectorAll('#cal-daytype [data-daytype]')) {
-    b.addEventListener('click', () => {
-      const type = b.dataset.daytype;
-      if (type === Routine.typeOf(selected)) return;
-      if (!Routine.setDayType(selected, type)) { $('cal-daytype-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
-      Sound.play('select');
-      window.dispatchEvent(new Event('routinechange')); // ホームの記録ボタン・声掛けの予約・予定の画面を決め直す
-    });
-  }
+  typeBox.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-daytype]');
+    if (!b || b.dataset.daytype === Routine.typeOf(selected)) return;
+    if (!Routine.setDayType(selected, b.dataset.daytype)) { $('cal-daytype-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+    Sound.play('select');
+    window.dispatchEvent(new Event('routinechange')); // ホームの記録ボタン・声掛けの予約・予定の画面を決め直す
+  });
   // ---------- 1日の輪（D-108） ----------
   // 描く順（あとのものが上）と色（D-111。そのほかは置いたときに選んだ色）
   const order = { sleep: 0, work: 1, meal: 2, bath: 2, task: 3, free: 3, other: 3, event: 4 };
@@ -1327,6 +1337,7 @@ const Schedule = (() => {
   onShow('schedule', () => render(new Date(), true)); // 開くたびに作り直す（ほかの画面でタスクの期限を変えたときも合うように）
   setInterval(() => { if (location.hash === '#schedule') render(); }, 1000);
   window.addEventListener('routinechange', () => render(new Date(), true)); // 毎日の時刻を変えたら描き直す
+  window.addEventListener('routinetoast', (e) => toast.show(e.detail.message, e.detail.undo)); // 足した型を消した知らせ（取り消せる。D-251）
   window.addEventListener('routineday', (e) => { $('routine-msg').textContent = e.detail; }); // その日だけ変えた知らせ // 「あと何分」と過ぎた予定を、分が変わったら直す
   render();
 

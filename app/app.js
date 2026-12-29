@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v92';
+const APP_VERSION = 'phase3-v93';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -870,13 +870,15 @@ function callsChanged(ok) {
   renderCalls();
   if (ok) window.dispatchEvent(new Event('routinechange'));
 }
-// 選ぶ画面の説明：平日と休日の時刻から、実際に声が掛かる時刻を書く（同じなら1つ。使っていない区分は出さない。就寝は次の日の区分で決まる。D-155）
+// 選ぶ画面の説明：平日・休日・足した型の時刻から、実際に声が掛かる時刻を書く（同じなら1つ。使っていない区分は出さない。就寝は次の日の区分で決まる。D-155）
 function callTimes(id, plus) {
   const r = Routine.load();
-  const at = (kind) => { const t = Routine.pointsOf(r[kind])[id]; return t ? clockHm(clockMin(t) + plus) : null; };
-  const w = at('weekday'), h = at('holiday');
-  if (w && w === h) return `${w} `;
-  const parts = [w && `平日 ${w}`, h && `休日 ${h}`].filter(Boolean);
+  const at = (kind) => { const t = Routine.pointsOf(Routine.patternOf(kind, r))[id]; return t ? clockHm(clockMin(t) + plus) : null; };
+  // 足した型（D-251）も並べる。同じ時刻の区分はまとめる（例：平日と早番の日 12:00・休日 13:00）
+  const names = new Map();
+  for (const [kind, name] of Routine.kinds(r)) names.set(at(kind), [...(names.get(at(kind)) || []), name]);
+  if (names.size === 1 && !names.has(null)) return `${[...names.keys()][0]} `;
+  const parts = [...names].filter(([t]) => t).map(([t, list]) => `${list.join('と')} ${t}`);
   return parts.length ? `${id === 'sleep' ? '翌朝が' : ''}${parts.join('・')} ` : plus ? `時刻の${plus}分後` : '時刻';
 }
 function openCall(id, label) {

@@ -62,7 +62,7 @@ const DB = {
   pomodoro: 'db.pomodoro',       // { conf: { work, short, long, rounds, autoBreak, autoWork }, run } … ポモドーロの設定と、動いている回（D-207。この端末だけ）
   pomoNotify: 'db.pomoNotify',   // { 予約したキー: 送る時刻 } … ポモドーロの切り替わりの通知の予約（D-207。この端末だけ・引っ越しで移さない）
   routineOverrides: 'db.routineOverrides', // { 'YYYY-MM-DD': { 項目: 'HH:MM' か null } } … 毎日の時刻をその日だけ変えたもの（D-060 ⑭）
-  routine: 'db.routine',         // { weekday: { wake: '07:00', … }, holiday: { … }, holidays: [0, 6], updatedAt } … 毎日の時刻（D-048）
+  routine: 'db.routine',         // { weekday: { sleep: { start, min }, … }, holiday: { … }, types: [{ id, name, days, pattern }], holidays: [0, 6], … } … 毎日の時刻（D-048・D-251）
   prefs: 'db.prefs',             // { screenLines: true, voice: true, weekly: true, taskFolded: [], tone: 'client' } … 端末ごとの好み（D-047, D-049, D-082）
   sync: 'db.sync',               // { url, token, lastAt, lastSig, dirty, error } … スプレッドシートへの控えの送り先と状態（D-050。この端末だけ）
   events: 'db.events',           // [ { id, title, memo, color, allDay, date, endDate, start, end, seriesId, createdAt, updatedAt } ] … 予定（D-164〜D-166。端末が正本。スプレッドシートに控え）
