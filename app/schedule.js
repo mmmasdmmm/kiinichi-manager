@@ -311,7 +311,7 @@ const Schedule = (() => {
   // ---------- リスト ----------
   // 毎日の時刻は、いつも「毎日の時刻 ◯件」の1行にまとめ、押すと開く（D-101。選ぶ所は D-169 でなくした）
   const openDays = new Set(); // まとめた行を開いている日（開き直すとたたむ）
-  // まとめた1行：「毎日の時刻 ◯件」と、最初と最後、次の項目、その日だけの変更の有無。押すと開く・たたむ
+  // まとめた1行：「テンプレートの時刻 ◯件」と、最初と最後、次の項目、その日だけの変更の有無。押すと開く・たたむ
   function routineSummaryRow(date, routines, skipped, now, next) {
     const key = dateStr(date);
     const open = openDays.has(key);
@@ -324,12 +324,12 @@ const Schedule = (() => {
     const time = document.createElement('span');
     time.className = 'schedule-time allday';
     time.textContent = '毎日';
-    // 2行：「毎日の時刻 ◯件」と、その下に最初〜最後・次の項目（小さく）
+    // 2行：「テンプレートの時刻 ◯件」と、その下に最初〜最後・次の項目（小さく）
     const title = document.createElement('span');
     title.className = 'schedule-title';
     const main = document.createElement('span');
     main.className = 'routine-summary-main';
-    main.textContent = `毎日の時刻 ${routines.length}件`;
+    main.textContent = `テンプレートの時刻 ${routines.length}件`;
     title.append(main);
     const nx = routines.find((r) => sameEvent(r, next));
     const sub = [routines.length ? `${hm(routines[0].at)}〜${hm(routines[routines.length - 1].at)}` : '', nx ? `次 ${nx.title} ${hm(nx.at)}` : ''].filter(Boolean).join(' ・ ');

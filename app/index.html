@@ -91,7 +91,7 @@
     <div data-setup="types" class="setup-body" hidden>
       <div id="setup-kind" class="schedule-modes setup-seg" role="group" aria-label="直すもの">
         <button type="button" class="cut-btn quiet chip" data-kind="holiday">休日の時刻を直す</button>
-        <button type="button" class="cut-btn quiet chip" data-kind="type">新しい型を追加</button>
+        <button type="button" class="cut-btn quiet chip" data-kind="type">パターンを追加</button>
       </div>
       <div id="setup-type" class="setup-type">
         <div class="setup-field"><label class="form-label" for="setup-type-name">名前</label><input id="setup-type-name" type="text" maxlength="8" autocomplete="off" enterkeyhint="done" placeholder="例：早番の日"></div>
@@ -271,7 +271,7 @@
           <button id="schedule-mode-month" type="button" class="cut-btn quiet chip" aria-pressed="false">月</button>
         </div>
         <!-- 「毎日の時刻」と「予定を足す」は、切り替えと同じ行の小さなアイコン（D-121） -->
-        <button id="routine-open" type="button" class="icon-chip routine-open" aria-expanded="false" aria-controls="routine-panel" aria-label="毎日の時刻">
+        <button id="routine-open" type="button" class="icon-chip routine-open" aria-expanded="false" aria-controls="routine-panel" aria-label="テンプレートの時刻設定">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>
         </button>
         <button id="event-add-open" type="button" class="icon-chip" aria-label="予定を追加">
@@ -280,12 +280,13 @@
       </div>
       <p id="routine-msg" class="status ok" role="status"></p>
       <section id="routine-panel" class="card routine-panel" aria-labelledby="routine-panel-title" hidden>
-        <h2 id="routine-panel-title">毎日の時刻</h2>
+        <h2 id="routine-panel-title">テンプレートの時刻設定</h2>
         <!-- 並び（D-253）：区分 → 曜日 → 1日の帯と時刻 → どの区分にも共通の設定 -->
-        <!-- 足した型（D-251）は、休日の右に並ぶ（routine.js） -->
-        <div id="routine-modes" class="schedule-modes routine-modes" role="group" aria-label="時刻の区分">
+        <!-- 足した型（D-251）は休日の右に並び、そのいちばん右に「＋ パターンを追加」（D-254。routine.js） -->
+        <div id="routine-modes" class="schedule-modes routine-modes many" role="group" aria-label="時刻の区分">
           <button id="routine-mode-weekday" type="button" class="cut-btn quiet chip" aria-pressed="true">平日</button>
           <button id="routine-mode-holiday" type="button" class="cut-btn quiet chip" aria-pressed="false">休日</button>
+          <button id="routine-type-add" type="button" class="cut-btn quiet chip routine-type-add">＋ パターンを追加</button>
         </div>
         <div class="routine-days-head">
           <span class="form-label" id="routine-holidays-label">休日にする曜日</span>
@@ -299,7 +300,6 @@
           <div class="strip-ticks"><span data-at="0">0</span><span data-at="6">6</span><span data-at="12">12</span><span data-at="18">18</span><span data-at="24">24</span></div>
         </div>
         <ul id="routine-list" class="routine-list band-list"></ul>
-        <button id="routine-type-add" type="button" class="add-slot"><span>＋ 時刻の型を追加</span></button>
         <div class="pref-row task-report-row">
           <span id="routine-public-label">祝日も休日にする</span>
           <button id="routine-public" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="routine-public-label">オン</button>
@@ -671,8 +671,8 @@
         <p class="note">オンにすると、予定と1時間以上ずれた記録は、記録した時刻で表示します。</p>
         <details class="more"><summary>詳しく</summary><ul class="note note-list">
           <li>オンのとき、ずれた記録と、まだ記録していない食事・入浴が重なると、食事・入浴を後ろにずらして表示します。</li>
-          <li>変わるのは表示だけです。毎日の時刻と声掛けの時刻、記録の内容は変わりません。</li>
-          <li>週次サマリーの「毎日の時刻の見直し」は、オフのときも出ます。</li>
+          <li>変わるのは表示だけです。テンプレートの時刻と声掛けの時刻、記録の内容は変わりません。</li>
+          <li>週次サマリーの「テンプレートの時刻の見直し」は、オフのときも出ます。</li>
           <li>設定は端末内に保存します。</li>
         </ul></details>
       </section>
@@ -803,7 +803,7 @@
           </div>
         </div>
         <!-- 毎日の時刻の見直しの提案（D-159。2026-12-14 の依頼 2・Q7 A）：直近7日で同じ向きに1時間以上ずれた記録が3回以上ある項目だけ。「変える」「このまま」 -->
-        <section id="routine-review" class="dialogue dialogue-mini has-face routine-review" aria-label="毎日の時刻の見直し" hidden>
+        <section id="routine-review" class="dialogue dialogue-mini has-face routine-review" aria-label="テンプレートの時刻の見直し" hidden>
           <div class="nameplate" aria-hidden="true">キィニチ</div>
           <ul id="routine-review-list" class="routine-review-list"></ul>
         </section>
@@ -823,7 +823,7 @@
         </section>
         <button id="summary-apply" type="button" class="cut-btn primary summary-apply" hidden disabled>案を選ぶと反映できます</button>
         <div id="summary-toast" class="toast" role="status" hidden></div>
-        <details class="more"><summary>詳しく</summary><p class="note">来週の予定・毎日の時刻・タスクの見込み時間から、予定の重なりや、無理のありそうな日を探します。見つけても、自動で予定を変えることはありません。端末内で調べ、送信はしません。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">来週の予定・テンプレートの時刻・タスクの見込み時間から、予定の重なりや、無理のありそうな日を探します。見つけても、自動で予定を変えることはありません。端末内で調べ、送信はしません。</p></details>
       </section>
       <!-- 見直しの提案を変えたときの知らせ（取り消せる）。カードの外に置く（カードの中だと次のカードの下に隠れる） -->
       <div id="routine-review-toast" class="toast" role="status" hidden></div>
@@ -912,7 +912,7 @@
         <input id="move-file" type="file" accept="application/json,.json" hidden>
         <p id="move-status" class="status" role="status"></p>
         <details class="more"><summary>詳しく</summary><ul class="note note-list">
-          <li>移すもの：日報・タスク・予定・記録・毎日の時刻・設定・週報・立ち絵の画像</li>
+          <li>移すもの：日報・タスク・予定・記録・テンプレートの時刻・設定・週報・立ち絵の画像</li>
           <li>移さないもの：通知の登録、スプレッドシートの送信先と合言葉。新しいアプリで、招待コードを入力して通知を登録し、送信先と合言葉も入れ直してください。</li>
           <li>読み込むと、新しいアプリにあったデータは置き換わります。</li>
           <li>ファイルは端末内で作成し、送信はしません。</li>
@@ -1285,7 +1285,7 @@
   <!-- 時刻の型を足す・名前を変える・消す（D-251）。足すときは名前と曜日だけ聞き、時刻は平日のものを写す -->
   <dialog id="routine-type" class="sheet band-sheet" aria-labelledby="routine-type-title">
     <div class="sheet-head">
-      <h2 id="routine-type-title" tabindex="-1">時刻の型を追加</h2>
+      <h2 id="routine-type-title" tabindex="-1">パターンを追加</h2>
       <button id="routine-type-close" type="button" class="cut-btn quiet chip">やめる</button>
     </div>
     <label for="routine-type-name" class="field-label">名前</label>

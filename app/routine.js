@@ -492,9 +492,8 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
     $('routine-public').textContent = r.publicHolidays ? 'オン' : 'オフ';
     renderBreaks(r);
   }
-  // ---------- 足した型（D-251）。平日・休日の右に名前を並べる。足していなければ、今までどおり平日と休日だけ ----------
+  // ---------- 足した型（D-251）。平日・休日の右に名前を並べる。いちばん右は「＋ パターンを追加」（D-254） ----------
   function renderModes(r) {
-    $('routine-modes').classList.toggle('many', r.types.length > 0);
     $('routine-modes').replaceChildren($('routine-mode-weekday'), $('routine-mode-holiday'), ...r.types.map((t) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -503,9 +502,9 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
       b.textContent = t.name;
       b.addEventListener('click', () => { mode = t.id; render(); });
       return b;
-    }));
+    }), $('routine-type-add'));
     const pressed = { 'routine-mode-weekday': 'weekday', 'routine-mode-holiday': 'holiday' };
-    for (const b of $('routine-modes').children) b.setAttribute('aria-pressed', String((pressed[b.id] || b.dataset.type) === mode));
+    for (const b of $('routine-modes').querySelectorAll('button:not(.routine-type-add)')) b.setAttribute('aria-pressed', String((pressed[b.id] || b.dataset.type) === mode));
   }
   // 型を足す・名前を変える・消す（下から出る画面）。足すときは名前と曜日、時刻は平日のものを写す
   const typeSheet = $('routine-type');
@@ -527,7 +526,7 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
     Sound.play('open');
     typeId = id;
     typeDays = [];
-    $('routine-type-title').textContent = id ? '名前の変更・削除' : '時刻の型を追加';
+    $('routine-type-title').textContent = id ? '名前の変更・削除' : 'パターンを追加';
     $('routine-type-name').value = id ? Routine.nameOf(id) : '';
     $('routine-type-new').hidden = Boolean(id);
     $('routine-type-delete').hidden = !id;

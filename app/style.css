@@ -1118,6 +1118,7 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 #routine-type-delete[hidden] + .cut-btn { grid-column: 1 / -1; }
 /* 区分が3つ以上のとき：名前の長さに合わせて幅を分け、入りきらなければ折り返す */
 .schedule-modes.many { flex-wrap: wrap; }
+.schedule-modes .cut-btn.routine-type-add { color: var(--color-text-secondary); } /* 選ぶものではなく足すボタンなので、選んでいない区分より少し明るく（D-254） */
 .schedule-modes.many .cut-btn { flex: 1 0 auto; min-width: var(--size-cal-type); padding: 0 var(--space-2); }
 /* 休みの期間（D-189）：見出しの横にひとこと。行は「期間＋日数」と右に控えめな「消す」 */
 .routine-breaks-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-4); }
