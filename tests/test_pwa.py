@@ -4284,7 +4284,7 @@ class PwaTest(unittest.TestCase):
         for size, safe, ring in (((393, 852), (59, 34), 320), ((375, 667), (20, 0), 260)):
             page = self.clock_page(10, 0, "#schedule", size=size, safe=safe, init_script=self.DAY_TASKS)
             page.wait_for_selector("#day-ring svg", state="visible")
-            page.evaluate("putLine(document.getElementById('schedule-say-line'), '次の予定の時間だけ、先に確かめておいてくれ。')")
+            page.evaluate("document.getElementById('schedule-say-line').innerHTML = '次の予定の時間だけ、<br>先に確かめておいてくれ。'")  # 端末の文字の幅によらず2行にする
             at = page.evaluate("""() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), t = (s) => { const g = document.createRange(); g.selectNodeContents(document.querySelector(s)); return g.getClientRects().length; };
               return { h1: r('#view-schedule h1'), head: r('.schedule-head'), bar: r('.schedule-bar'), say: r('#schedule-say'), ring: r('#day-ring svg'), row: r('#schedule-days .schedule-row .schedule-title'), tab: r('.tabbar').top,
                 lines: [t('#schedule-mode-day'), t('#schedule-mode-month')], say2: r('#schedule-say-line').height, wide: document.documentElement.scrollWidth, y: scrollY }; }""")
@@ -9331,7 +9331,12 @@ class PwaTest(unittest.TestCase):
         self.assertEqual([page.input_value("#sound-volume"), page.text_content("#sound-volume-value"), page.get_attribute("#pref-sound-select", "aria-checked")], ["60", "60", "true"])
         self.assertEqual(page.get_attribute("#sound-volume", "type"), "range")
         self.assertEqual(page.query_selector("#pref-sound"), None)  # オン・オフのスイッチはつまみに替えた
-        page.click("#pref-weekly")  # 設定のスイッチ
+        def weekly_switch():  # 週報のスイッチは別の画面にある（D-266）
+            page.evaluate("location.hash = '#set-weekly'")
+            page.click("#pref-weekly")
+            page.evaluate("location.hash = '#set-calls'")
+            page.wait_for_selector("#view-set-calls", state="visible")
+        weekly_switch()  # 設定のスイッチ
         self.wait_played(page, 1)
         page.click("#call-levels [data-level=high]")  # 声掛けの量の帯
         self.wait_played(page, 2)
@@ -9344,7 +9349,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["sound"], {"select": True, "volume": 90})
         # 選ぶときの音をオフ：スイッチ・帯・目盛りは鳴らない。ほかの音は鳴る
         page.click("#pref-sound-select")
-        page.click("#pref-weekly")
+        weekly_switch()
         page.wait_for_timeout(200)
         self.assertEqual(len(page.evaluate("__audio.starts")), 3)
         self.assertEqual(page.evaluate("[Sound.play('tick'), Sound.play('select'), Sound.play('cursor')]"), [False, False, True])
@@ -9352,7 +9357,7 @@ class PwaTest(unittest.TestCase):
         self.wait_played(page, 5)
         # 0 にすると何も鳴らない（離しても鳴らさない）
         self.set_volume(page, 0)
-        page.click("#pref-weekly")
+        weekly_switch()
         page.wait_for_timeout(200)
         self.assertEqual(len(page.evaluate("__audio.starts")), 5)
         self.assertEqual(page.text_content("#sound-volume-value"), "オフ")
