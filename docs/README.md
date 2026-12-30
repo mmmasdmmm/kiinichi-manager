@@ -45,6 +45,7 @@
 | `docs/cloudflare_setup.md` | 送信サーバー（Cloudflare Workers）の設定手順 | 送信サーバーを変えるとき |
 | `docs/gas_setup.md` | スプレッドシートへの控え（Google Apps Script）の設定手順（D-050） | 控えの仕組みを変えるとき、利用者に設定を頼むとき |
 | `docs/feedback/README.md` | 利用者の感想の原文（1 件 1 行） | 見た目・使い心地の対応をするとき |
+| `docs/research/2026-12-30_ui_layout_review/` | 画面の配置の見直し（R10。D-264〜D-268。phase3-v95）：`README.md`（気になった所と採用した案A〜D・設定の入口と中身・見た目の方向・作ったときに決めた細かいこと） | 予定の「1日」・週次サマリーの来週の予定・設定の入口・ホームの右上の印を直すとき |
 | `docs/research/2026-11-08_home_review/` | ホーム改訂（D-019）の元資料：`01_knowledge_map.md`（知識領域マップ）、`03_home_instructions.md`（指示書）。知識ベース本体は `docs/ui_knowledge.md` | D-019 の経緯を確かめるとき |
 | `docs/research/2026-12-15_local_schedule/` | Google カレンダーをやめて予定をアプリの中で管理する（D-164〜D-167。phase3-v54）：`README.md`（利用者の答え・画面で変わったところ・撮り方）、`compare_i15.jpg`・`compare_se.jpg`（改善前と改善後の比べ画像。半分の大きさの JPEG） | 予定の画面・くり返し・メモを直すとき |
 | `docs/research/2026-12-15_routine_panel_ui/` | 設定の「毎日の時刻」を見やすくする（案A。D-157）：`README.md`（v49 の気になる所・案A の中身・作り方のメモ）、`request_for_dev_chat.md`（依頼文）、`routine_mock.html`（見本を描いた静的な画面）、`routine_mock_i15.jpg`・`routine_mock_se.jpg`（今・案A・案A のシート・案C の見本）、`impl_15.jpg`・`impl_se.jpg`（作った画面：v49・一覧・下から出る画面・休日） | 毎日の時刻の設定の画面を直すとき |
@@ -73,7 +74,7 @@
 
 | パス | 内容 |
 | --- | --- |
-| `app/index.html` | 本体の画面（初回導線・ホーム・各タブ・設定・通知とデータ（`#system`。D-051）） |
+| `app/index.html` | 本体の画面（初回導線・ホーム・各タブ・設定（`#settings` は入口だけ。中身は `#set-kiinichi`・`#set-calls`・`#set-plan`・`#set-weekly`。D-266）・通知とデータ（`#system`。D-051）） |
 | `app/util.js` | 共通の小道具（日付、1日の区切り＝朝4時 `todayKey`：D-034、端末内の保存 `Store`、保存の形 `DB` と引き継ぎ `migrateData`：D-043、1日の輪の色＝8色の見本・項目ごとの色 `RingColors`：D-111）。最初に読み込む |
 | `app/dialogue.js` | セリフ集から選ぶ（`pickLine`・`dialogueReady`） |
 | `app/sound.js` | 効果音 `Sound.play(id)`（R8。D-139〜）。最初に画面に触れたときに音の出口を作って5つの音を読み込み、音ごとの大きさをそろえて鳴らす。設定（音の大きさ 0〜100・選ぶときの音）もここ。どの操作で何を鳴らすかは `docs/research/2026-12-04_round8_sound/` の `request_for_dev_chat.md` の表・`silent_list_and_proposal.md` の一覧と D-143・D-145。押しただけで決まる操作の音は `app/ui.js` の `SOUND_RULES` |

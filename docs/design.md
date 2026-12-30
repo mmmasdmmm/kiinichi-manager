@@ -84,6 +84,7 @@
 | `--switch-gap` | 溝の端とつまみの間 | `4px` |
 | `--size-record` |  | `52px` |
 | `--size-btn-primary` |  | `48px` |
+| `--size-sub-link` | 設定の入口（2行。CR-F16） | `68px` |
 | `--size-icon` |  | `24px` |
 | `--size-icon-s` |  | `16px` |
 | `--portrait-max-h` |  | `420px` |
@@ -95,6 +96,7 @@
 | `--color-dayoff` | 月の予定の休日のマスの地（CR-G13。輪の「空き」の地と同じ） | `rgba(244, 241, 232, 0.04)` |
 | `--z-tabbar` | タブバーの重なり順（CR-F06） | `20` |
 | `--size-ring` | タイマーの輪の直径（CR-G02）。高さ 704px 以下の端末では `168px` | `232px` |
+| `--size-day-ring` | 予定の「1日」の輪の直径（CR-G09）。高さ 704px 以下の端末では `260px` | `320px` |
 | `--size-go` | 開始の印（▶の箱）の大きさ（CR-G15） | `32px` |
 | `--ring-w` | 輪の線の太さ | `3px` |
 | `--size-mood` | 調子の印（CR-G03） | `14px` |
