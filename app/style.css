@@ -1436,6 +1436,10 @@ body.no-screen-lines .dialogue-mini:not(.setup-say):not(.weekly-say):not(.routin
 .schedule-head h1 { flex: none; margin: 0; }
 .schedule-bar .cut-btn { white-space: nowrap; }
 .schedule-bar .schedule-modes { flex: 1; margin: 0; }
+@media (max-width: 22em) { /* 幅の狭い端末でも1行に入れる */
+  .schedule-head { gap: var(--space-2); }
+  .schedule-bar .schedule-modes .cut-btn { min-width: var(--tap); padding: 0 var(--space-1); }
+}
 /* 小さなアイコンのボタン（D-121）：押せる大きさは保ち、線だけの控えめな四角 */
 .icon-chip {
   flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); min-height: var(--tap);

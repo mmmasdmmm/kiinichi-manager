@@ -4302,6 +4302,19 @@ class PwaTest(unittest.TestCase):
             page.clock.run_for(400)
             self.assertAlmostEqual(page.eval_on_selector("#view-tasks h1", "e => e.getBoundingClientRect().top"), at["h1"]["top"], delta=2)
 
+    def test_schedule_heading_row_fits_narrow_screens(self):
+        """見出しの右の切り替えとボタンは、幅の狭い端末でも1行に入る。横にはみ出さず、文字は折り返さず、どれも 44px 以上で押せる"""
+        for w in (320, 340, 352, 360, 375, 393):
+            page = self.clock_page(10, 0, "#schedule", size=(w, 667))
+            page.wait_for_selector("#day-ring svg", state="visible")
+            at = page.evaluate("""() => ({ wide: document.documentElement.scrollWidth, boxes: [...document.querySelectorAll('.schedule-bar button')].map((e) => { const r = e.getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(e); return [r.width, r.height, r.right, e.querySelector('svg') ? 1 : g.getClientRects().length]; }) })""")
+            self.assertEqual([at["wide"], len(at["boxes"])], [w, 4])
+            for bw, bh, right, lines in at["boxes"]:
+                self.assertGreaterEqual(bw, 43.9, w)
+                self.assertGreaterEqual(bh, 43.9, w)
+                self.assertLessEqual(right, w - 15.9, w)
+                self.assertEqual(lines, 1, w)
+
     def test_small_ring_keeps_text_and_handles_readable(self):
         """背の低い端末の輪（260px）でも、札・時刻の数字・「空き」・選んだ予定の名前の文字と、つまみの大きさ（押せる範囲 44px）は、320px の輪と同じに見える"""
         seen = {}
