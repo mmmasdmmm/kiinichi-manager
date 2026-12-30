@@ -7037,6 +7037,8 @@ class PwaTest(unittest.TestCase):
         self.choose_photo(page, make_png(400, 400, (40, 120, 90, 255)))
         page.click("#portrait-save")
         page.wait_for_selector("#portrait-editor", state="hidden")
+        # 保存した画像を出し終えてから壊す（保存のあとの描き直しが、壊した画像を元に戻すことがある）
+        page.wait_for_function("(() => { const s = document.getElementById('portrait-photo').src, same = s === window.lastSrc; window.lastSrc = s; return same && s.startsWith('blob:'); })()", polling=200)
         page.evaluate("document.getElementById('portrait-photo').src = 'blob:broken'")
         page.wait_for_function("!document.body.classList.contains('has-photo')", timeout=3_000)
         self.assertTrue(page.is_hidden("#portrait-layer"))
