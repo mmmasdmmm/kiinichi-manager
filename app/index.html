@@ -96,7 +96,7 @@
       <div id="setup-type" class="setup-type">
         <div class="setup-field"><label class="form-label" for="setup-type-name">名前</label><input id="setup-type-name" type="text" maxlength="8" autocomplete="off" enterkeyhint="done" placeholder="例：早番の日"></div>
         <div class="setup-field"><span class="form-label" id="setup-type-days-label">曜日</span><div id="setup-type-days" class="due-chips routine-days" role="group" aria-labelledby="setup-type-days-label"></div></div>
-        <p class="setup-type-note">曜日を決めなくても、月のカレンダーで選べます。</p>
+        <p class="setup-type-note">曜日で決まらない日は、カレンダーで選べます。</p>
       </div>
       <!-- 先に聞いた時刻を写しておき、違う所だけ直す（D-252）。朝から夜の順に1列。押した行だけ − と ＋ が出る。直した行には平日の時刻を添える -->
       <ul class="setup-diff"><li data-diff="wake">起床</li><li data-diff="breakfast">朝食</li><li data-diff="work_start">始業</li><li data-diff="lunch">昼食</li><li data-diff="work_end">終業</li><li data-diff="dinner">夕食</li><li data-diff="bath">入浴</li><li data-diff="sleep">就寝</li></ul>
@@ -282,66 +282,75 @@
       <p id="routine-msg" class="status ok" role="status"></p>
       <section id="routine-panel" class="card routine-panel" aria-labelledby="routine-panel-title" hidden>
         <h2 id="routine-panel-title">テンプレートの時刻設定</h2>
-        <!-- 並び（D-253）：区分 → 曜日 → 1日の帯と時刻 → どの区分にも共通の設定 -->
-        <!-- 足した型（D-251）は休日の右に並び、そのいちばん右に「＋ パターンを追加」（D-254。routine.js） -->
-        <div id="routine-modes" class="schedule-modes routine-modes many" role="group" aria-label="時刻の区分">
-          <button id="routine-mode-weekday" type="button" class="cut-btn quiet chip" aria-pressed="true">平日</button>
-          <button id="routine-mode-holiday" type="button" class="cut-btn quiet chip" aria-pressed="false">休日</button>
-          <button id="routine-type-add" type="button" class="cut-btn quiet chip routine-type-add">＋ パターンを追加</button>
+        <!-- 「時刻」と、どの区分にも共通の「休み・過ごし方」に分ける（D-263） -->
+        <div id="routine-tabs" class="text-tabs" role="group" aria-label="設定の切り替え">
+          <button type="button" class="text-tab" data-tab="times" aria-pressed="true" aria-controls="routine-times">時刻</button>
+          <button type="button" class="text-tab" data-tab="common" aria-pressed="false" aria-controls="routine-common">休み・過ごし方</button>
         </div>
-        <div class="routine-days-head">
-          <span class="form-label" id="routine-holidays-label">休日にする曜日</span>
-          <button id="routine-type-edit" type="button" class="text-btn" hidden>名前の変更・削除</button>
+        <div id="routine-times">
+          <!-- 並び（D-253）：区分 → 曜日 → 1日の帯と時刻。どの区分にも共通の設定は「休み・過ごし方」のタブ（D-263） -->
+          <!-- 足した型（D-251）は休日の右に並び、そのいちばん右に「＋ パターンを追加」（D-254。routine.js） -->
+          <div id="routine-modes" class="schedule-modes routine-modes many" role="group" aria-label="時刻の区分">
+            <button id="routine-mode-weekday" type="button" class="cut-btn quiet chip" aria-pressed="true">平日</button>
+            <button id="routine-mode-holiday" type="button" class="cut-btn quiet chip" aria-pressed="false">休日</button>
+            <button id="routine-type-add" type="button" class="cut-btn quiet chip routine-type-add">＋ パターンを追加</button>
+          </div>
+          <div class="routine-days-head">
+            <span class="form-label" id="routine-holidays-label">曜日</span>
+            <button id="routine-type-edit" type="button" class="text-btn" hidden>名前の変更・削除</button>
+          </div>
+          <p id="routine-days-note" class="note">曜日で決まらない日は、カレンダーで選べます。</p>
+          <div id="routine-holidays" class="due-chips routine-days" role="group" aria-labelledby="routine-holidays-label"></div>
+          <div id="routine-strip" class="routine-strip" aria-hidden="true">
+            <div class="strip-cap"><span id="routine-strip-title">平日の1日</span></div>
+            <div id="routine-strip-bar" class="strip-bar"></div>
+            <div class="strip-ticks"><span data-at="0">0</span><span data-at="6">6</span><span data-at="12">12</span><span data-at="18">18</span><span data-at="24">24</span></div>
+          </div>
+          <ul id="routine-list" class="routine-list band-list"></ul>
+          <p class="note">ホームに記録ボタンが出る時間帯、予定の一覧、声掛けの時刻は、この時刻をもとに決まります。変えると自動で保存します。</p>
         </div>
-        <div id="routine-holidays" class="due-chips routine-days" role="group" aria-labelledby="routine-holidays-label"></div>
-        <p id="routine-type-note" class="note" hidden>曜日を決めなくても、月のカレンダーで選べます。</p>
-        <div id="routine-strip" class="routine-strip" aria-hidden="true">
-          <div class="strip-cap"><span id="routine-strip-title">平日の1日</span></div>
-          <div id="routine-strip-bar" class="strip-bar"></div>
-          <div class="strip-ticks"><span data-at="0">0</span><span data-at="6">6</span><span data-at="12">12</span><span data-at="18">18</span><span data-at="24">24</span></div>
-        </div>
-        <ul id="routine-list" class="routine-list band-list"></ul>
-        <div class="pref-row task-report-row">
-          <span id="routine-public-label">祝日も休日にする</span>
-          <button id="routine-public" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="routine-public-label">オン</button>
-        </div>
-        <!-- 休みの期間（D-189）：年末年始・夏休みなど、平日でも休日の時刻にする期間。終わりの日を含む。過ぎた期間は出さない -->
-        <div class="field-label-row routine-breaks-head">
-          <span class="form-label" id="routine-breaks-label">休みの期間</span>
-          <small class="field-label-aside">この間は休日の時刻にします</small>
-        </div>
-        <ul id="routine-breaks" class="routine-breaks" aria-labelledby="routine-breaks-label"></ul>
-        <button id="routine-break-add" type="button" class="add-slot" aria-expanded="false" aria-controls="routine-break-form"><span>＋ 休みの期間を追加</span></button>
-        <div id="routine-break-form" class="routine-break-form" hidden>
-          <div class="routine-break-dates">
-            <div>
-              <span class="form-label" id="routine-break-start-label">始まりの日</span>
-              <label class="date-field">
-                <span class="date-field-text" id="routine-break-start-text" aria-hidden="true">-</span>
-                <input id="routine-break-start" type="date" aria-labelledby="routine-break-start-label">
-              </label>
+        <div id="routine-common" hidden>
+          <div class="pref-row task-report-row">
+            <span id="routine-public-label">祝日も休日にする</span>
+            <button id="routine-public" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="routine-public-label">オン</button>
+          </div>
+          <!-- 休みの期間（D-189）：年末年始・夏休みなど、平日でも休日の時刻にする期間。終わりの日を含む。過ぎた期間は出さない -->
+          <div class="field-label-row routine-breaks-head">
+            <span class="form-label" id="routine-breaks-label">休みの期間</span>
+            <small class="field-label-aside">この間は休日の時刻にします</small>
+          </div>
+          <ul id="routine-breaks" class="routine-breaks" aria-labelledby="routine-breaks-label"></ul>
+          <button id="routine-break-add" type="button" class="add-slot" aria-expanded="false" aria-controls="routine-break-form"><span>＋ 休みの期間を追加</span></button>
+          <div id="routine-break-form" class="routine-break-form" hidden>
+            <div class="routine-break-dates">
+              <div>
+                <span class="form-label" id="routine-break-start-label">始まりの日</span>
+                <label class="date-field">
+                  <span class="date-field-text" id="routine-break-start-text" aria-hidden="true">-</span>
+                  <input id="routine-break-start" type="date" aria-labelledby="routine-break-start-label">
+                </label>
+              </div>
+              <div>
+                <span class="form-label" id="routine-break-end-label">終わりの日</span>
+                <label class="date-field">
+                  <span class="date-field-text" id="routine-break-end-text" aria-hidden="true">-</span>
+                  <input id="routine-break-end" type="date" aria-labelledby="routine-break-end-label">
+                </label>
+              </div>
             </div>
-            <div>
-              <span class="form-label" id="routine-break-end-label">終わりの日</span>
-              <label class="date-field">
-                <span class="date-field-text" id="routine-break-end-text" aria-hidden="true">-</span>
-                <input id="routine-break-end" type="date" aria-labelledby="routine-break-end-label">
-              </label>
+            <div class="form-actions">
+              <button id="routine-break-cancel" type="button" class="cut-btn quiet">やめる</button>
+              <button id="routine-break-save" type="button" class="cut-btn">追加</button>
             </div>
           </div>
-          <div class="form-actions">
-            <button id="routine-break-cancel" type="button" class="cut-btn quiet">やめる</button>
-            <button id="routine-break-save" type="button" class="cut-btn">追加</button>
+          <!-- 日中の過ごし方（D-187）。仕事・学校・なし -->
+          <span class="form-label" id="routine-daytime-label">日中の過ごし方</span>
+          <div id="routine-daytime" class="schedule-modes" role="group" aria-labelledby="routine-daytime-label">
+            <button type="button" class="cut-btn quiet chip" data-daytime="work" aria-pressed="true">仕事</button>
+            <button type="button" class="cut-btn quiet chip" data-daytime="school" aria-pressed="false">学校</button>
+            <button type="button" class="cut-btn quiet chip" data-daytime="none" aria-pressed="false">なし</button>
           </div>
         </div>
-        <!-- 日中の過ごし方（D-187）。仕事・学校・なし -->
-        <span class="form-label" id="routine-daytime-label">日中の過ごし方</span>
-        <div id="routine-daytime" class="schedule-modes" role="group" aria-labelledby="routine-daytime-label">
-          <button type="button" class="cut-btn quiet chip" data-daytime="work" aria-pressed="true">仕事</button>
-          <button type="button" class="cut-btn quiet chip" data-daytime="school" aria-pressed="false">学校</button>
-          <button type="button" class="cut-btn quiet chip" data-daytime="none" aria-pressed="false">なし</button>
-        </div>
-        <p class="note">ホームに記録ボタンが出る時間帯、予定の一覧、声掛けの時刻は、この時刻をもとに決まります。変えると自動で保存します。</p>
         <p id="routine-status" class="status" role="status"></p>
       </section>
 
@@ -1298,8 +1307,9 @@
     <input id="routine-type-name" type="text" maxlength="8" autocomplete="off" enterkeyhint="done" placeholder="例：早番の日">
     <div id="routine-type-new">
       <span class="field-label" id="routine-type-days-label">曜日</span>
+      <p class="note">曜日で決まらない日は、カレンダーで選べます。</p>
       <div id="routine-type-days" class="due-chips routine-days" role="group" aria-labelledby="routine-type-days-label"></div>
-      <p class="note">曜日を決めなくても、月のカレンダーで選べます。時刻は平日と同じものが入り、追加したあとで直せます。</p>
+      <p class="note">時刻は平日と同じです。追加したあとで直せます。</p>
     </div>
     <div class="form-actions">
       <button id="routine-type-delete" type="button" class="cut-btn quiet">削除</button>
