@@ -235,7 +235,7 @@ function showLine(key, { index, hash, vars, extra, weight = LINE_WEIGHT.press, f
   putLine(bubble, kinich + (extra || ''));
   const face = lineFace(key, picked.index);
   setHomeFace(face && { id: face, until: faceUntil });
-  showAhau(ahau);
+  showAhau(Report.askedOn(todayKey()) ? '' : ahau); // 日報のつらい言葉について聞いた日は、合いの手を出さない（D-260）
   document.getElementById('bubble-choices').hidden = true; // 選択肢は、それを出したセリフのときだけ
   document.getElementById('bubble-mood').hidden = true;
   document.getElementById('bubble-review').hidden = true;

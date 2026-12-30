@@ -384,7 +384,7 @@ test('送信の記録（D-177）：予約の時刻との差・結果の数・Cro
 });
 
 // ---------- 週報 ----------
-const V2_OK = { headline: '案内文の下書きは木曜に仕上がって、上司も通した。', items: [{ text: '水曜は問い合わせで下書きが止まったが、木曜にはFAQの案にしている。', days: ['水', '木'] }, { text: '疲れたと書いた日はない。', days: ['月', '火'] }], next: { text: '月曜の朝のうちに、FAQを見てもらう相手を決めるといい。', days: ['日'] }, aside: null, safety: false };
+const V2_OK = { headline: '案内文の下書きは木曜に仕上がって、上司も通した。', items: [{ text: '水曜は問い合わせで下書きが止まったが、木曜にはFAQの案にしている。', days: ['水', '木'] }, { text: '疲れたと書いた日はない。', days: ['月', '火'] }], next: { text: '月曜の朝のうちに、FAQを見てもらう相手を決めるといい。', days: ['日'] }, aside: null, safety: false, consult: false, medical: false };
 const INPUT = '<week start="2027-01-11" />\n<days>月曜：ひみつの日記の中身</days>';
 const wk = (over = {}) => ({ v: 'weekly-v2', week: '2027-01-11', tone: 'client', level: 'normal', input: INPUT, days: ['月', '火', '水', '木', '金', '日'], ...over });
 function claude(s, text = JSON.stringify(V2_OK)) {
@@ -452,6 +452,14 @@ test('週報：「今週の話題」がある週は、items の1つ目がその�
   // 安全を優先する週報（items 0個）は、話題がなくても通す
   replies.push({ headline: '受け取った。信頼できる人か、専門の相談窓口に話してくれ。', items: [], next: null, aside: null, safety: true });
   assert.equal((await s.post('/api/weekly', tokenOf(w), wk({ topic: true }))).data.parts.safety, true);
+  // つらい言葉があって「言葉のあや」ではない日がある週（アプリが送る safety・consult）は、ふつうの週報・勧めのない週報で済ませない（D-260）
+  const heavy = (x) => ({ headline: '水曜に書いてあったことは、軽く扱わない。', items: [], next: null, aside: null, safety: true, consult: false, medical: false, ...x });
+  replies.push(V2_OK, heavy());
+  assert.deepEqual((await s.post('/api/weekly', tokenOf(w2), wk({ safety: true }))).data.parts, heavy());
+  assert.match(calls.at(-1).messages[2].content, /safety が true でない/);
+  replies.push(heavy(), heavy({ headline: '軽く扱わない。相談窓口に話してくれ。', consult: true }));
+  assert.equal((await s.post('/api/weekly', tokenOf(w2), wk({ safety: true, consult: true }))).data.parts.consult, true);
+  assert.match(calls.at(-1).messages[2].content, /相談を勧める一文を足す/);
   // 書いていない週と、前のアプリ（know を送る）は、話題を求めない
   replies.push(V2_OK, V2_OK);
   assert.deepEqual((await s.post('/api/weekly', tokenOf(w2), wk())).data.parts, V2_OK);
@@ -625,7 +633,17 @@ test('週報 v2 の確かめ（prompt §5）：言い回し・根拠の曜日・
   assert.equal(checkWeekly(base({ aside: '本音だ。' }), { asideAllowed: false }).parts.aside, null);
   assert.equal(checkWeekly(base({ aside: 'あ'.repeat(51) })).parts.aside, null);
   assert.equal(checkWeekly(base({ aside: '本音だ。' })).parts.aside, '本音だ。');
-  // 安全：来週へ・添えは出さない。項目は1つまで
-  r = checkWeekly(base({ safety: true, aside: '本音だ。' }));
-  assert.deepEqual([r.parts.safety, r.parts.next, r.parts.aside, r.parts.items.length], [true, null, null, 1]);
+  // つらい言葉がある週（D-260）：来週へ・添えは出さない。ほかの出来事は2つまで。短い版の長さでは切らない
+  const three = { items: [item('水曜は進んだ。'), item('木曜は休んだ。'), item('金曜に出した。')], safety: true, aside: '本音だ。' };
+  for (const level of ['normal', 'short']) {
+    r = checkWeekly(base(three), { level });
+    assert.deepEqual([r.parts.safety, r.parts.next, r.parts.aside, r.parts.items.length], [true, null, null, 2], level);
+    assert.equal(checkWeekly(base({ headline: 'う'.repeat(80), items: [item('あ'.repeat(60)), item('い'.repeat(60))], next: null, safety: true }), { level }).ok, true);
+  }
+  assert.equal(checkWeekly(base({ safety: true, items: [] })).ok, true);
+  r = checkWeekly(base({ consult: true, medical: 'yes' })); // 相談・受診を勧めた印は、true だけを受け取る
+  assert.deepEqual([r.parts.consult, r.parts.medical], [true, false]);
+  // 「頑張れ」は使わない。「頑張れなかった」は落とさない
+  assert.equal(checkWeekly(base({ headline: '来週も頑張れ。' })).ok, false);
+  assert.equal(checkWeekly(base({ headline: '水曜は頑張れなかったと書いてあった。' })).ok, true);
 });

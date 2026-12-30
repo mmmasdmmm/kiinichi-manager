@@ -55,7 +55,7 @@ const SAVE_FAILED = '保存できませんでした。もう一度試してく�
 const DB = {
   meta: 'db.meta',               // { schema: 6 }
   tasks: 'db.tasks',             // [ { id, title, due, priority, subtasks: [ { id, title, done, doneAt } ], done, doneAt, createdAt, updatedAt, toReport } ]
-  reports: 'db.reports',         // { 'YYYY-MM-DD': { mood, feel, log, memo, tasks: [名前], know（旧）, concern（旧）, left（旧）, savedAt } } … 欄は D-149・D-259
+  reports: 'db.reports',         // { 'YYYY-MM-DD': { mood, feel, log, memo, tasks: [名前], heavy, know（旧）, concern（旧）, left（旧）, savedAt } } … 欄は D-149・D-259
   reportDraft: 'db.reportDraft', // { date, mood, feel, log, memo } … 保存前の書きかけ（この端末だけ）
   records: 'db.records',         // { 'YYYY-MM-DD': { wake: { time: '07:12', at: 1794190000000 }, … } } … 日付は朝4時区切り
   timer: 'db.timer',             // { list: [ { id, name, minutes } ], running, done, cancelPending } … list は一覧のテンプレート（初めの4つも利用者が足したものも同じ形。D-206）

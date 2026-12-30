@@ -1318,8 +1318,16 @@ body.no-screen-lines .dialogue-mini:not(.setup-say):not(.weekly-say):not(.routin
 .weekly-days { margin-left: 0.2em; font-size: var(--fs-caption); color: var(--color-text-tertiary); white-space: nowrap; }
 .weekly-aside { margin: var(--space-2) 0 0; font-size: var(--fs-subhead); color: var(--color-text-secondary); }
 #weekly-redo { justify-self: start; margin-top: var(--space-2); }
-/* 相談先の案内（D-150）：キャラクターの面ではなく、普通の注意の文として出す */
-.weekly-safety { margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); font-size: var(--fs-footnote); line-height: var(--lh-body); border-left: 2px solid var(--color-line); background: var(--color-surface-2); }
+/* 相談できる所（D-260。厚生労働省「まもろうよ こころ」）：ふだんは小さな文字のリンク。.clear は、はっきり見せるとき（日報で「そういう気持ちがある」を選んだあと） */
+.help-link { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); min-height: var(--tap); font-size: var(--fs-footnote); color: var(--color-text-secondary); text-decoration: none; }
+.help-link[hidden] { display: none; }
+.help-name { text-decoration: underline; }
+.help-from { font-size: var(--fs-caption); color: var(--color-text-tertiary); }
+.help-link.clear { flex-direction: column; align-items: flex-start; justify-content: center; margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-line); background: var(--color-surface-2); color: var(--color-text); }
+.help-link.clear .help-name { font-size: var(--fs-body); font-weight: 600; }
+.help-link.clear .help-from { font-size: var(--fs-footnote); color: var(--color-text-secondary); }
+#report-ask { flex-wrap: wrap; }
+#report-ask .cut-btn { flex: 1 1 auto; }
 /* ふりかえりの見出し（D-234）：左に「先週のふりかえり」と日付、右に前後の週へ移る ‹ ›（.cal-nav）。前の週がなければ ‹ › は出さない */
 .review-head { display: flex; align-items: center; }
 .review-head h2 { flex: 1; margin: 0; }

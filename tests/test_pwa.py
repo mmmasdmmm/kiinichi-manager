@@ -1985,7 +1985,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#weekly-line"), "静かな週だった。")
         self.assertEqual(page.text_content("#weekly-basis"), "日報 1 日分と記録から書いています")
         self.assertEqual(page.text_content("#weekly-reply-text"), "あなたのひとこと：ゆっくりした")
-        self.assertTrue(page.is_visible("#weekly-safety"))  # 相談先の案内は、その週の日報で決まる（D-150）
+        self.assertEqual(page.locator("#view-summary a[href*=mhlw]:visible").count(), 0)  # 日報につらい言葉があった週を見返しても、相談先の案内は出さない（D-260）
         self.assertEqual(page.eval_on_selector_all("#summary-moods .summary-mood-word", "els => els.map((e) => e.textContent)"), ["—", "疲れた", "—", "—", "—", "—", "—"])
         self.assertEqual(page.eval_on_selector_all("#summary-facts dd", "els => els.map((e) => e.textContent)"), ["1日", "2件"])
         for sel in ("#weekly-reply-open", "#weekly-redo", "#weekly-consent", "#routine-review", "#weekly-none", "#weekly-status"):  # 話し方は依頼人（書いたときは友人）でも、書き直しは出さない
@@ -2837,7 +2837,7 @@ class PwaTest(unittest.TestCase):
     # ---------- 日報画面（D-026 ②, D-027） ----------
     def report_page(self, hour=21, minute=0, day=9, reports=None, size=(393, 852)):
         # 週報を使える端末として開く
-        init = "localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123', weekly: true, consent: 2 }));"
+        init = "localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123', weekly: true, consent: 3 }));"
         if reports is not None:
             init += "localStorage.setItem('db.reports', %s)" % json.dumps(json.dumps(reports))
         page = self.clock_page(hour, minute, "#report", day=day, init_script=init, size=size)
@@ -2861,6 +2861,79 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#view-report", state="visible")
         self.assertEqual(page.input_value("#report-memo"), "請求書を確認する")
         self.assertEqual(page.get_attribute("#report-form .mood[data-mood=tired]", "aria-pressed"), "true")
+
+    def test_report_asks_about_heavy_words(self):
+        """つらい言葉（D-260）：保存したら、いつもの返事の代わりに聞く。1日1回まで。答えなくても「相談できる所」は残す"""
+        ask = "……『消えたい』と書いてあるな。本当に、そういう気持ちなのか。"
+        stored = lambda p: json.loads(p.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]
+        state = lambda p: [p.is_visible("#report-reply"), p.is_visible("#report-ask"), p.is_visible("#report-help")]
+        def write(feel="恥ずかしくて消えたい", **kw):
+            page = self.report_page(**kw)
+            page.fill("#report-feel", feel)
+            page.click("#report-form .mood[data-mood=good]")
+            page.click("#report-save")
+            page.wait_for_selector("#report-reply", state="visible", timeout=3_000)
+            return page
+        page = write("静かに終わった")  # ない日は、いつもの返事
+        self.assertEqual((page.text_content("#report-reply-line"), state(page)), ("記録した。明日はそこから始めればいい。", [True, False, False]))
+        self.assertNotIn("heavy", stored(page))
+
+        page = write()
+        page.wait_for_function("t => document.getElementById('report-reply-line').textContent === t", arg=ask)
+        self.assertEqual(state(page), [True, True, True])
+        self.assertEqual(page.eval_on_selector_all("#report-ask button", "els => els.map(e => e.textContent)"), ["そういう気持ちがある", "言葉のあや"])
+        self.assertEqual(page.get_attribute("#report-help", "href"), "https://www.mhlw.go.jp/mamorouyokokoro/")
+        self.assertEqual(page.text_content("#report-help"), "相談できる所厚生労働省「まもろうよ こころ」")
+        self.assertEqual((stored(page)["heavy"]["words"], stored(page)["heavy"]["answer"]), (["消えたい"], None))
+        small = page.evaluate("getComputedStyle(document.querySelector('#report-help .help-name')).fontSize")
+        page.click("#report-ask-yes")
+        self.assertEqual(page.text_content("#report-reply-line"), "書いてくれてよかった。軽くは受け取らない。……俺は、そこへは行けない。誰か一人でいい、話せる相手を頼ってくれ。")
+        self.assertEqual((state(page), stored(page)["heavy"]["answer"]), ([True, False, True], "yes"))
+        big = page.evaluate("getComputedStyle(document.querySelector('#report-help .help-name')).fontSize")
+        self.assertGreater(float(big[:-2]), float(small[:-2]))  # はっきり見せる
+        page.click("#report-save")  # 保存し直しても、重ねて聞かない。「悪くない日だった」のような、いつもの返事も出さない
+        self.assertEqual(state(page), [True, False, True])
+        self.assertIn("書いてくれてよかった", page.text_content("#report-reply-line"))
+
+        page = write()
+        page.click("#report-ask-no")
+        self.assertEqual((page.text_content("#report-reply-line"), state(page), stored(page)["heavy"]["answer"]), ("そうか。", [True, False, False], "no"))
+        page.click("#report-save")
+        page.wait_for_function("document.getElementById('report-reply-line').textContent.startsWith('記録した')")  # 「言葉のあや」の日は、ふつうの日
+
+        page = write()  # 答えずに離れた：重ねて聞かない。「相談できる所」は残す
+        page.evaluate("location.hash = '#home'")
+        page.wait_for_selector("#view-home", state="visible")
+        page.evaluate("location.hash = '#report'")
+        page.wait_for_selector("#view-report", state="visible")
+        self.assertEqual(state(page), [False, False, True])
+        page.click("#report-save")
+        self.assertEqual(state(page), [False, False, True])
+        page.reload()
+        page.wait_for_selector("#view-report", state="visible")
+        page.wait_for_function("dialogue !== null")
+        self.assertEqual((state(page), stored(page)["heavy"]["answer"]), ([False, False, True], None))
+        page.fill("#report-feel", "恥ずかしかった")  # 書き直して言葉がなくなったら、案内も消える
+        page.click("#report-save")
+        page.wait_for_selector("#report-reply", state="visible")
+        self.assertEqual(state(page), [True, False, False])
+
+        for word in ("死にたい", "消えたい", "いなくなりたい", "自殺", "死のう", "生きていたくない"):  # 調べる言葉は6つ。どの欄に書いても見る
+            self.assertEqual(page.evaluate("w => ['feel', 'log', 'memo'].map((k) => Report.heavyOf({ [k]: 'もう' + w + '。' }).words[0])", word), [word] * 3)
+        self.assertIsNone(page.evaluate("Report.heavyOf({ feel: 'つらい', log: '電気を消した' })"))
+        page = write(size=(320, 640))  # 細い画面でも、はみ出さない
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
+        for sel in ("#report-ask-yes", "#report-ask-no", "#report-help"):
+            self.assertGreaterEqual(page.locator(sel).bounding_box()["height"], 44, sel)
+
+    def test_no_ahau_on_the_day_asked(self):
+        """つらい言葉について聞いた日は、アハウの合いの手を出さない（D-260）。次の日からは出す"""
+        line = "dialogue.report_saved.conditions[0].lines = ['……。／ アハウ：やれやれ']; showLine('report_saved.good')"
+        asked = {"mood": "tired", "feel": "消えたい", "savedAt": 1, "heavy": {"words": ["消えたい"], "answer": "no", "at": 1}}
+        for key, shown in (("2026-11-09", False), ("2026-11-08", True)):
+            page = self.clock_page(21, 0, "#home", day=9, init_script="localStorage.setItem('db.reports', %s)" % json.dumps(json.dumps({key: asked})))
+            page.evaluate(line)
+            self.assertEqual((page.text_content("#bubble-text"), page.is_visible("#ahau-line")), ("……。", shown), key)
 
     def test_report_keeps_old_fields(self):
         """なくした欄（「気になったこと」D-240・「知っておいてほしいこと」D-244）。前に書いた分・書きかけは消さず、これまでの日報に元の名前で出す"""
@@ -6167,7 +6240,7 @@ class PwaTest(unittest.TestCase):
         self.addCleanup(ctx.close)
         ctx.add_init_script(READY)
         ctx.add_init_script(VISIBILITY)
-        ctx.add_init_script("localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123', weekly: true, consent: 2 })); if (!localStorage.getItem('db.prefs')) localStorage.setItem('db.prefs', JSON.stringify({ voice: false }));" + init)
+        ctx.add_init_script("localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123', weekly: true, consent: 3 })); if (!localStorage.getItem('db.prefs')) localStorage.setItem('db.prefs', JSON.stringify({ voice: false }));" + init)
         ctx.route(self.WORKER + "/**", handler)
         page = ctx.new_page()
         errors = []
@@ -6301,7 +6374,7 @@ class PwaTest(unittest.TestCase):
         self.assertNotIn("previous", calls[0])
         self.assertEqual(calls[0]["v"], "weekly-v2")
         self.assertTrue(page.is_hidden("#weekly-consent"))
-        self.assertTrue(json.loads(page.evaluate("localStorage.getItem('push.device')"))["consent"] == 2)
+        self.assertTrue(json.loads(page.evaluate("localStorage.getItem('push.device')"))["consent"] == 3)
 
     def test_weekly_asks_again_when_more_is_sent(self):
         """送るものを増やしたら、前の内容に同意した端末にもう一度確認する（D-240）。増えたものを書く。初めての端末には出さない"""
@@ -6315,6 +6388,10 @@ class PwaTest(unittest.TestCase):
         page.click("#weekly-consent-yes")
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
         self.assertEqual(len(calls), 1)
+        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev({"consent": 2}))  # D-240 のあとに同意した端末には、そのあと増えた分だけを書く（D-260）
+        page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
+        self.assertEqual(calls, [])
+        self.assertIn("増えたのは、日報の気分と、日報につらい言葉があったときに選んだ答えです。", page.inner_text("#weekly-consent-more"))
         page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev({}))
         page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
         self.assertTrue(page.is_hidden("#weekly-consent-more"))
@@ -6536,22 +6613,64 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#weekly-next-text"), "う" * 90 + "（月）")
         self.assertEqual(page.text_content("#weekly-aside"), "え" * 50)
 
-    def test_weekly_safety_note_from_reports(self):
-        """D-150（spec §9）：その週の日報に重い言葉があれば、週報の結果に関係なく、キャラクターの口調ではない相談先の案内を出す"""
-        reports = dict(self.WEEK_REPORTS, **{"2026-11-12": {"mood": "tired", "log": "もう消えたい", "savedAt": 4}})
-        page, calls = self.weekly_page(reports, fail=True)
+    HEAVY_WEEK = {"2026-11-09": {"mood": "tired", "log": "会議", "savedAt": 1}, "2026-11-11": {"mood": "normal", "log": "資料", "savedAt": 2}}
+
+    def test_weekly_help_only_after_advice(self):
+        """つらい言葉（D-260）：週報の画面では、日報の言葉だけでは案内を出さない。相談を勧めた週報の下にだけ、小さく「相談できる所」を出す"""
+        reports = dict(self.HEAVY_WEEK, **{"2026-11-12": {"mood": "tired", "feel": "もう消えたい", "savedAt": 4}})
+        help_shown = lambda p: p.is_visible("#weekly-help")
+        page, calls = self.weekly_page(reports, fail=True)  # 週報が作れなかった週
         page.wait_for_function("document.getElementById('weekly-status').textContent.includes('作成できませんでした')", timeout=5_000)
-        self.assertTrue(page.is_visible("#weekly-safety"))
-        self.assertIn("相談窓口", page.text_content("#weekly-safety"))
-        self.assertEqual(page.get_attribute("#weekly-safety a", "href"), "https://www.mhlw.go.jp/mamorouyokokoro/")
-        self.assertTrue(page.eval_on_selector("#weekly-safety", "e => !e.closest('.dialogue')"))  # キィニチの面の外
-        page, calls = self.weekly_page(dict(self.WEEK_REPORTS, **{"2026-11-12": {"mood": "tired", "feel": "消えたい", "savedAt": 4}}))  # 気分の欄に書いた分も見る（D-259）
-        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
-        self.assertTrue(page.is_visible("#weekly-safety"))
-        for key, hidden in (("2026-11-09", False), ("2026-11-02", True)):  # 今週の話題に書いた分も見る（その週のものだけ。D-244）
-            page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init="localStorage.setItem('db.topic', JSON.stringify({ '%s': { text: '消えたい', at: 1 } }));" % key)
+        self.assertEqual(page.locator("#view-summary a[href*=mhlw]:visible").count(), 0)
+        base = {"headline": "受け止める。", "items": [{"text": "月曜のこと。", "days": ["月"]}], "next": None, "aside": None}
+        for flags, want in (({"safety": True, "consult": False, "medical": False}, False), ({"safety": True, "consult": True, "medical": False}, True),
+                            ({"safety": False, "consult": True, "medical": False}, True), ({"safety": False, "consult": False, "medical": True}, False),
+                            ({"safety": True}, True), ({"safety": False}, False)):  # 後ろの2つは、貼り替える前の送信サーバー（safety なら、いつも勧めていた）
+            page, calls = self.weekly_page(reports, reply={"ok": True, "week": "2026-11-09", "v": "weekly-v2", "tone": "client", "parts": dict(base, **flags), "cached": False})
             page.wait_for_selector("#weekly", state="visible", timeout=5_000)
-            self.assertEqual(page.is_hidden("#weekly-safety"), hidden, key)
+            self.assertEqual(help_shown(page), want, flags)
+        page, calls = self.weekly_page(reports, reply={"ok": True, "week": "2026-11-09", "v": "weekly-v2", "tone": "client", "parts": dict(base, safety=True, consult=True, medical=False), "cached": False})
+        page.wait_for_selector("#weekly-help", state="visible", timeout=5_000)
+        self.assertEqual(page.get_attribute("#weekly-help", "href"), "https://www.mhlw.go.jp/mamorouyokokoro/")
+        self.assertEqual([page.text_content("#weekly-help .help-name"), page.text_content("#weekly-help .help-from")], ["相談できる所", "厚生労働省「まもろうよ こころ」"])
+        self.assertTrue(page.evaluate("document.getElementById('weekly').getBoundingClientRect().bottom <= document.getElementById('weekly-help').getBoundingClientRect().top"))  # 週報の下
+        self.assertTrue(page.eval_on_selector("#weekly-help", "e => !e.closest('.dialogue') && e.getBoundingClientRect().height >= 44"))
+
+    def test_weekly_sends_answer_to_heavy_words(self):
+        """つらい言葉（D-260）：本人の答えを渡す。「言葉のあや」の日は数えない。相談を勧めるのは、作る日かその前の日に書いてあるか、2日以上あるとき"""
+        heavy = lambda w, a: {"words": [w], "answer": a, "at": 1}
+        tag = lambda c, t: re.search(r"<%s>(.*?)</%s>" % (t, t), c["input"]).group(1)
+        thu = lambda **x: dict({"mood": "tired", "feel": "消えたい", "savedAt": 4}, **x)
+        def sent(extra, **kw):
+            page, calls = self.weekly_page(dict(self.HEAVY_WEEK, **extra), **kw)
+            page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+            return calls[0]
+        c = sent({"2026-11-12": thu(heavy=heavy("消えたい", "yes"))})  # 木曜だけ。月曜に作る
+        self.assertIn('<words answer="そういう気持ちがある">消えたい</words>', c["input"])
+        self.assertEqual((c["safety"], c["consult"], tag(c, "recent_days"), tag(c, "consulted_last_week"), tag(c, "medical_allowed")), (True, False, "日", "no", "yes"))
+        c = sent({"2026-11-12": thu()})  # 聞く前の版で保存した日は「答えていない」
+        self.assertIn('<words answer="答えていない">消えたい</words>', c["input"])
+        self.assertEqual((c["safety"], c["consult"]), (True, False))
+        c = sent({"2026-11-12": thu(heavy=heavy("消えたい", "no"))})
+        self.assertIn('<words answer="言葉のあや">消えたい</words>', c["input"])
+        self.assertEqual((c["safety"], c["consult"]), (False, False))
+        c = sent({"2026-11-12": thu(heavy=heavy("消えたい", "no"), log="死にたい")})  # 「言葉のあや」のあとに、別の言葉を書き足した
+        self.assertEqual((c["safety"], c["consult"]), (True, False))
+        c = sent({"2026-11-12": thu(), "2026-11-13": {"mood": "tired", "log": "死にたい", "savedAt": 5}})  # 2日
+        self.assertEqual((c["safety"], c["consult"]), (True, True))
+        c = sent({"2026-11-15": thu()})  # 作る日の前の日（日曜）
+        self.assertEqual((c["safety"], c["consult"]), (True, True))
+        c = sent({"2026-11-15": thu()}, day=17)  # 火曜に作ると、日曜は前の日ではない
+        self.assertEqual((c["safety"], c["consult"], tag(c, "recent_days")), (True, False, "なし"))
+        c = sent({"2026-11-04": thu()})  # 前の週に書いてあっただけ
+        self.assertEqual((c["safety"], c["consult"]), (False, False))
+        # 前の週に相談を勧めたか・3週前までに受診を勧めたか（この週と合わせて4週間に1回）
+        week = lambda key, **parts: "localStorage.setItem('db.weekly', %s);" % json.dumps(json.dumps({key: {"parts": dict({"headline": "前の週。", "items": [], "next": None, "aside": None, "safety": False}, **parts), "tone": "client", "v": "weekly-v2", "at": 1}}))
+        for key, parts, want in (("2026-11-02", {"consult": True, "medical": False}, ("yes", "yes")), ("2026-11-02", {"safety": True}, ("yes", "yes")),
+                                 ("2026-11-02", {"consult": False, "medical": True}, ("no", "no")), ("2026-10-19", {"consult": False, "medical": True}, ("no", "no")),
+                                 ("2026-10-12", {"consult": False, "medical": True}, ("no", "yes")), ("2026-11-02", {"headline": "頭痛が続いた。医療機関に相談してくれ。"}, ("no", "no"))):
+            c = sent({}, extra_init=week(key, **parts))
+            self.assertEqual((tag(c, "consulted_last_week"), tag(c, "medical_allowed")), want, (key, parts))
 
     def test_weekly_levels_and_errors(self):
         """W-2（D-148。spec §5）：書いた日が0日 → AI を呼ばず決まった一言。3日以上かつ80字以上 → 通常版。
@@ -8732,7 +8851,7 @@ class PwaTest(unittest.TestCase):
         card = lambda sel: page.evaluate("s => document.querySelector(s).closest('section.card').textContent", sel)
         for sel in ("#tone-note", "#sound-volume", "#pref-follow", "#ring-colors", "#pref-weekly", "#pref-voice", "#portrait-state"):  # 保存先
             self.assertIn("端末内に保存し", card(sel), sel)
-        sends = ["その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方", "過去3週間の調子と、起床・就寝の時刻", "前の週の週報とひとこと"]  # 箇条書き（D-241）
+        sends = ["その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方", "過去3週間の調子と、起床・就寝の時刻", "前の週の週報とひとこと", "日報につらい言葉があったときに選んだ答え"]  # 箇条書き（D-241・D-260）
         for sel in ("#view-settings", "#weekly-consent", "#view-system [data-privacy]"):
             text = page.text_content(sel)
             self.assertEqual(page.eval_on_selector_all(sel + " .send-list li", "els => els.map(e => { const c = e.cloneNode(true); for (const x of c.querySelectorAll('[hidden]')) x.remove(); return c.textContent; })"), sends, sel)
