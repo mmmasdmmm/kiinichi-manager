@@ -9475,7 +9475,7 @@ class PwaTest(unittest.TestCase):
 
     def watch_nudge(self, page):
         """文が揺れた回数を window.__nudged に数える（揺れは 300ms で終わるので、あとから見ても分かるように）"""
-        page.evaluate("() => { window.__nudged = 0; new MutationObserver((l) => { if (l.some((m) => m.target.classList.contains('nudge') || (m.oldValue || '').includes('nudge'))) window.__nudged += 1; }).observe(document.getElementById('guide-note'), { attributes: true, attributeFilter: ['class'], attributeOldValue: true }); }")
+        page.evaluate("() => { window.__nudged = 0; new MutationObserver((l) => { if (l.some((m) => m.target.classList.contains('nudge') || (m.oldValue || '').includes('nudge'))) window.__nudged += 1; }).observe(document.getElementById('guide-text'), { attributes: true, attributeFilter: ['class'], attributeOldValue: true }); }")
 
     def guide_ring(self, page):
         """輪の上の時刻の位置・長押し・動かす操作"""
@@ -9504,7 +9504,7 @@ class PwaTest(unittest.TestCase):
             page.evaluate("() => { window.__events = 0; for (const t of ['routinechange', 'calendarchange']) window.addEventListener(t, () => { window.__events += 1; }); }")
             center = lambda: page.text_content("#day-ring .ring-center")
             # 文は画面の中に収まり、明るい所に重ならない
-            box = page.eval_on_selector("#guide-note", "e => { const r = e.getBoundingClientRect(), g = document.querySelector('#day-ring svg').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.top >= g.bottom; }")
+            box = page.eval_on_selector("#guide-text", "e => { const r = e.getBoundingClientRect(), g = document.querySelector('#day-ring svg').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.top >= g.bottom; }")
             self.assertTrue(box, size)
             # 暗い所・ほかの項目・短く押すだけでは何も起きず、文が揺れる
             self.watch_nudge(page)
@@ -9513,7 +9513,7 @@ class PwaTest(unittest.TestCase):
                 act()
                 self.assertGreater(page.evaluate("window.__nudged"), 0)
                 page.clock.run_for(400)
-                self.assertFalse(page.eval_on_selector("#guide-note", "e => e.classList.contains('nudge')"))
+                self.assertFalse(page.eval_on_selector("#guide-text", "e => e.classList.contains('nudge')"))
                 self.assertEqual([self.guide(page), page.locator("#day-ring .ring-handle").count(), page.locator("dialog[open]").count()], [first, 0, 1])
             hold(12 * 60 + 15)
             self.assertEqual([self.guide(page), center()], [first, "12:00〜12:30"])
@@ -9523,6 +9523,8 @@ class PwaTest(unittest.TestCase):
             self.assertEqual(center(), "13:00〜13:30")
             page.click("#guide-later")
             self.assertEqual([self.guide(page), page.evaluate(keep) == before, page.evaluate("window.__events")], [None, True, 0])
+            # 終わったら画面を上に戻し、彼が一言言う
+            self.assertEqual([page.text_content("#schedule-say-line"), page.evaluate("scrollY"), page.is_visible("#day-legend")], [page.evaluate("candidates('schedule_practice.done')[0]"), 0, True])
             self.assertIn("昼食 12:00〜12:30", page.get_attribute("#day-ring svg", "aria-label"))
             self.assertEqual(page.locator("#day-ring .ring-handle").count(), 0)
             # もう出さない。次に開いたときは、選んでいた「月」に戻る
@@ -9553,6 +9555,7 @@ class PwaTest(unittest.TestCase):
         hold(12 * 60 + 15)
         page.click("#guide-later")
         self.assertEqual([self.guide(page), page.locator("#day-ring .ring-handle").count()], [None, 0])
+        self.assertNotEqual(page.text_content("#schedule-say-line"), page.evaluate("candidates('schedule_practice.done')[0]"))  # 「あとで」では何も言わない
         self.assertIsNone(again(60 * 1000))
         page.evaluate("() => { const d = new Date(); Routine.setOverride(d, 'lunch', null); }")  # 昼食がない日
         self.assertIn("夕食を長押し", again(11 * 60 * 1000)[0])
@@ -9581,8 +9584,7 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(page.eval_on_selector("#records-sheet", "e => e.open"))
         page.clock.run_for(600)
         self.assertEqual(self.guide(page), ["押し忘れたときは、時刻を選んで記録できます", "あとで"])
-        page.wait_for_function("document.getAnimations().every((a) => a.playState === 'finished')", polling=50, timeout=3_000)
-        self.assertTrue(page.evaluate(over, ["#guide-hit", "#records-sheet-edit"]))
+        page.wait_for_function(over, arg=["#guide-hit", "#records-sheet-edit"], polling=50, timeout=3_000)  # 一覧がせり上がる動きに合わせて付いていく
         page.click("#guide-hit")
         self.assertEqual([self.guide(page), page.get_attribute("#records-sheet-edit", "aria-pressed")], [None, "true"])
         page.click("#records-sheet-close")

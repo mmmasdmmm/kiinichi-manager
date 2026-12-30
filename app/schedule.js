@@ -793,7 +793,7 @@ const Schedule = (() => {
     sel = null;
     practice = { key: keyOf(b), moved: false, on };
     render(new Date(), true);
-    return { title: b.title, area: practiceArea, end: () => { practice = null; clearSel(); } };
+    return { title: b.title, area: practiceArea, end: () => { const done = practice.moved; practice = null; clearSel(); if (done) say.react('schedule_practice.done'); } };
   }
   let backToMonth = false;
   function practiceSpan(b, d0) {
@@ -808,7 +808,7 @@ const Schedule = (() => {
     if (sel || !b) return { box, path: `M${box.left} ${box.top + R}a${R} ${R} 0 1 1 ${R * 2} 0a${R} ${R} 0 1 1 ${-R * 2} 0Z` };
     const at = (m, r) => { const [x, y] = pt(m, r); return [box.left + x * k, box.top + y * k]; };
     const [m0, m1] = practiceSpan(b, d0);
-    return { box, path: arc(m0, m1, RING.r0 - 4, RING.r1 + 4, at, k) };
+    return { box, at: at((m0 + m1) / 2, RING.r1)[0], path: arc(m0, m1, RING.r0 - 4, RING.r1 + 4, at, k) }; // at：三角が指す所
   }
 
   function renderDay(now) {
