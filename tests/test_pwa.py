@@ -8730,7 +8730,7 @@ class PwaTest(unittest.TestCase):
         items = page.query_selector_all("#routine-review-list .routine-review-item")
         self.assertEqual(len(items), 2)
         self.assertIn(page.text_content("[data-review='weekday|bath'] .line"),  # 候補の2つのどちらか
-                      ["入浴、最近21時台が多い。ルーティンを21:30に変えるか？", "入浴は21時台の日が続いている。毎日の時刻を21:30にしておくか？"])
+                      ["入浴、最近21時台が多い。ルーティンを21:30に変えるか？", "入浴は21時台の日が続いている。21:30にしておくか？"])
         self.assertEqual(page.text_content("[data-review='weekday|bath'] .routine-review-what"), "平日・入浴 22:30 → 21:30")
         self.assertEqual(page.text_content("[data-review='weekday|wake'] .routine-review-what"), "平日・起床 07:00 → 08:30（睡眠の長さを変えます）")
         # 変える：起床は睡眠の始まりはそのまま、長さで合わせる
