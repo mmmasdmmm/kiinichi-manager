@@ -458,9 +458,20 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
   $('routine-band-close').addEventListener('click', () => sheet.close());
   sheet.addEventListener('click', (e) => { if (e.target === e.currentTarget) { Sound.play('close'); sheet.close(); } });
   sheet.addEventListener('close', () => { editing = null; });
+  // 欄の並び。型を足した人には、型 → 曜日 → 時刻 の順にして、どの区分にも共通の設定を下にまとめる（D-252）。足していない人は今までどおり
+  const panel = $('routine-panel');
+  const ORDER = [...panel.children];
+  function arrange(typed) {
+    if (panel.classList.contains('typed') === typed) return;
+    panel.classList.toggle('typed', typed);
+    const top = [$('routine-panel-title'), $('routine-modes'), panel.querySelector('.routine-days-head'), $('routine-holidays'), $('routine-type-note'), $('routine-strip'), $('routine-list'), $('routine-type-add')];
+    const last = [$('routine-daytime-label'), $('routine-daytime'), panel.querySelector('.note'), $('routine-status')];
+    panel.replaceChildren(...(typed ? [...top, ...ORDER.filter((e) => !top.includes(e) && !last.includes(e)), ...last] : ORDER));
+  }
   function render() {
     const r = Routine.load();
     if (!Routine.kinds(r).some(([id]) => id === mode)) mode = 'weekday'; // 開いていた型を消した
+    arrange(r.types.length > 0);
     const times = Routine.patternOf(mode, r);
     const type = r.types.find((t) => t.id === mode); // 足した型を開いているとき（D-251）
     renderModes(r);
@@ -469,7 +480,7 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
     // 曜日の帯：足した型を開いているときは、その型にする曜日。ほかは今までどおり「休日にする曜日」
     const dayKind = type ? type.id : 'holiday', dayName = type ? type.name : '休日', mine = type ? type.days : r.holidays;
     $('routine-holidays-label').textContent = `${dayName}にする曜日`;
-    $('routine-type-edit').hidden = !type;
+    $('routine-type-edit').hidden = $('routine-type-note').hidden = !type;
     $('routine-type-add').hidden = r.types.length >= TYPE_MAX;
     $('routine-holidays').replaceChildren(...WEEK_LABELS.map((w, n) => {
       const b = document.createElement('button');

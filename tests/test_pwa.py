@@ -569,8 +569,9 @@ class PwaTest(unittest.TestCase):
         self.assertEqual((off.is_enabled("#setup-start"), off.input_value("#setup-invite")), (True, "ABCD-EFGH-JKLM"))
 
     def test_setup_pages_fit_and_lines_stay_in_two_rows(self):
-        """初期設定の画面（D-225）：どの量・どの話し方でも、幅 360・375・390 で一言は2行以内、横にはみ出さず、1画面に収まる。押す所は 44px 以上"""
-        for size in ((360, 740), (375, 667), (390, 844)):
+        """初期設定の画面（D-225）：どの量・どの話し方でも、幅 360・375・390 で一言は2行以内、横にはみ出さず、1画面に収まる。押す所は 44px 以上。
+        「新しい型を追加」だけは行が多いので、背の低い端末（高さ 812 より下）では縦に送る（D-252）"""
+        for size in ((360, 740), (375, 667), (375, 812), (390, 844)):
             page = self.new_page(permissions=["notifications"])
             page.set_viewport_size({"width": size[0], "height": size[1]})
             for url, handler in self.REAL_LINES.items():
@@ -589,7 +590,8 @@ class PwaTest(unittest.TestCase):
                   if (!line.textContent || rows > 2.05) out.push([name, '一言', rows]);
                   const root = document.documentElement;
                   if (root.scrollWidth > innerWidth) out.push([name, '横', root.scrollWidth]);
-                  if (root.scrollHeight > innerHeight + 1) out.push([name, '縦', root.scrollHeight]);
+                  const long = innerHeight < 812 && name.endsWith('types') && !$('setup-type').hidden;
+                  if (root.scrollHeight > innerHeight + 1 && !long) out.push([name, '縦', root.scrollHeight]);
                   for (const b of $('onboard-setup').querySelectorAll('button, input')) { const r = b.getBoundingClientRect(); if (r.width && (r.height < 44 || r.left < 0 || r.right > innerWidth)) out.push([name, b.id || b.textContent, r.width, r.height]); }
                   if (name.endsWith('vary')) document.querySelector('[data-vary=yes]').click(); // 変わる日がある（D-251）
                   if (name.endsWith('types')) {
@@ -5687,34 +5689,46 @@ class PwaTest(unittest.TestCase):
         page.click("#setup-vary [data-vary=yes]")
         self.assertEqual((page.text_content("#setup-start"), page.evaluate("Setup.flow().at(-1)")), ("次へ", "types"))
         self.setup_next(page, "types")
-        shown = lambda: page.eval_on_selector_all("#onboard-setup [data-diff]", "els => els.filter((e) => !e.hidden).map((e) => [e.dataset.diff, e.querySelector('span').textContent, e.classList.contains('same')])")
-        self.assertEqual(shown(), [["wake", "6:30", True], ["sleep", "23:00", True], ["breakfast", "7:00", True], ["lunch", "12:00", True], ["dinner", "19:00", True]])  # 休日は仕事なし。ふつうは入浴を聞かない
-        page.fill("[data-diff=wake] input", "09:00")
+        shown = lambda: page.eval_on_selector_all("#onboard-setup [data-diff]", "els => els.filter((e) => !e.hidden).map((e) => [e.dataset.diff, e.querySelector('.diff-time').textContent, e.classList.contains('same')])")
+        self.assertEqual(shown(), [["wake", "6:30", True], ["breakfast", "7:00", True], ["lunch", "12:00", True], ["dinner", "19:00", True], ["sleep", "23:00", True]])  # 朝から夜の順（D-252）。休日は仕事なし。ふつうは入浴を聞かない
+        opened = lambda: page.eval_on_selector_all("#onboard-setup [data-diff]", "els => els.filter((e) => e.querySelector('.diff-edit').checkVisibility()).map((e) => e.dataset.diff)")
+
+        def fill(id, value):  # 押した行だけ − 時刻 ＋ になる（D-252）
+            if opened() != [id]:
+                page.click(f"[data-diff={id}] .diff-row")
+            self.assertEqual(opened(), [id])
+            page.fill(f"[data-diff={id}] input", value)
+
+        self.assertEqual(opened(), ["wake"])
+        fill("wake", "09:00")
         self.assertEqual([x for x in shown() if not x[2]], [["wake", "9:00", False], ["breakfast", "9:30", False]])  # 朝食は起床の30分後についてくる
-        page.fill("[data-diff=sleep] input", "08:45")
+        self.assertEqual(page.text_content("[data-diff=breakfast] small"), "平日 7:00")  # 直した行には平日の時刻を添える
+        self.assertEqual(page.get_attribute("[data-diff=breakfast] .diff-row", "aria-label"), "朝食 9:30（平日は7:00）。直す")
+        page.click("[data-diff=wake] [aria-label='起床を1時間遅く']")
+        page.click("[data-diff=wake] [aria-label='起床を1時間早く']")
+        self.assertEqual(shown()[0], ["wake", "9:00", False])
+        fill("sleep", "08:45")
         page.click("#setup-start")
         self.assertIn("1〜16時間にしてください", page.text_content("#setup-status"))
-        page.fill("[data-diff=sleep] input", "00:30")
+        fill("sleep", "00:30")
         page.click("#setup-kind [data-kind=type]")
-        self.assertEqual([x[0] for x in shown()], ["wake", "sleep", "work_start", "work_end", "breakfast", "lunch", "dinner"])
+        self.assertEqual([x[0] for x in shown()], ["wake", "breakfast", "work_start", "lunch", "work_end", "dinner", "sleep"])
         self.assertTrue(all(x[2] for x in shown()))  # 休日で直した分は写らない
         page.click("#setup-start")
         self.assertEqual(page.text_content("#setup-status"), "名前を入力してください")
         page.fill("#setup-type-name", "早番の日")
-        page.click("#setup-start")
-        self.assertEqual(page.text_content("#setup-status"), "曜日を選んでください")
         page.click("#setup-type-days [data-day='1']")
         page.click("#setup-type-days [data-day='6']")
-        page.fill("[data-diff=wake] input", "05:00")
-        page.fill("[data-diff=work_start] input", "07:00")
-        page.fill("[data-diff=work_end] input", "16:00")
+        fill("wake", "05:00")
+        fill("work_start", "07:00")
+        fill("work_end", "16:00")
         # 開いていない方の時刻がおかしいときは、そちらを開いて理由を出す
-        page.fill("[data-diff=sleep] input", "04:30")
+        fill("sleep", "04:30")
         page.click("#setup-kind [data-kind=holiday]")
         page.click("#setup-start")
         self.assertEqual(page.get_attribute("#setup-kind [data-kind=type]", "aria-pressed"), "true")
         self.assertIn("1〜16時間にしてください", page.text_content("#setup-status"))
-        page.fill("[data-diff=sleep] input", "23:00")
+        fill("sleep", "23:00")
         self.assertIsNone(page.evaluate("localStorage.getItem('db.routine')"))
         page.click("#setup-start")
         page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
@@ -5723,6 +5737,47 @@ class PwaTest(unittest.TestCase):
         self.assertEqual((r["holiday"]["sleep"], r["holiday"]["work"], r["holiday"]["breakfast"]["start"], r["holidays"]), ({"start": "00:30", "min": 510}, None, "09:30", [0]))
         t = r["types"][0]
         self.assertEqual((t["name"], t["days"], t["pattern"]["sleep"], t["pattern"]["work"], t["pattern"]["lunch"]), ("早番の日", [1, 6], {"start": "23:00", "min": 360}, {"start": "07:00", "min": 540}, r["weekday"]["lunch"]))
+
+    def test_setup_type_without_weekday(self):
+        """初期設定で足す型は、曜日を決めなくてもよい（D-252）。曜日なしの型は、月の画面で選んだ日だけに使う"""
+        page, calls = self.setup_page()
+        self.setup_to_level(page)
+        for now in ("sleep", "day", "meal"):
+            self.setup_next(page, now)
+        self.setup_next(page, "vary")
+        page.click("#setup-vary [data-vary=yes]")
+        self.setup_next(page, "types")
+        page.click("#setup-kind [data-kind=type]")
+        page.fill("#setup-type-name", "早番の日")
+        page.click("[data-diff=work_start] .diff-row")
+        page.fill("[data-diff=work_start] input", "07:00")
+        page.click("#setup-start")
+        page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
+        self.assertEqual(page.evaluate("Routine.load().types.map((t) => [t.name, t.days, t.pattern.work.start])"), [["早番の日", [], "07:00"]])
+        self.assertEqual(page.evaluate("[0, 1, 2, 3, 4, 5, 6].map((n) => Routine.typeOf(addDays(parseDay('2026-11-08'), n)))"), ["holiday", *["weekday"] * 5, "holiday"])
+        page.evaluate("Routine.setDayType(parseDay('2026-11-12'), 't1')")
+        self.assertEqual(page.evaluate("['2026-11-12', '2026-11-19'].map((d) => Routine.timesFor(parseDay(d)).work_start)"), ["07:00", "09:00"])
+
+    def test_routine_panel_order_with_added_type(self):
+        """毎日の時刻の並び（D-252）：型を足した人は 型 → 曜日 → 時刻 → 共通の設定。足していない人は今までどおり。最後の型を消すと元の並びに戻る"""
+        order = "['routine-modes', 'routine-holidays', 'routine-list', 'routine-public', 'routine-break-add', 'routine-daytime'].sort((a, b) => document.getElementById(a).compareDocumentPosition(document.getElementById(b)) & 4 ? -1 : 1)"
+        page = self.clock_page(10, 0, "#schedule")
+        page.click("#routine-open")
+        plain = ["routine-daytime", "routine-modes", "routine-list", "routine-holidays", "routine-public", "routine-break-add"]
+        self.assertEqual(page.evaluate(order), plain)
+        before = page.evaluate("[...document.getElementById('routine-panel').children].map((e) => e.id || e.className)")
+        page.click("#routine-type-add")
+        page.fill("#routine-type-name", "早番の日")
+        page.click("#routine-type-save")
+        self.assertEqual(page.evaluate(order), ["routine-modes", "routine-holidays", "routine-list", "routine-public", "routine-break-add", "routine-daytime"])
+        self.assertEqual(sorted(page.evaluate("[...document.getElementById('routine-panel').children].map((e) => e.id || e.className)")), sorted(before))  # 何も消えていない
+        self.assertTrue(page.is_visible("#routine-type-note"))
+        page.click("#routine-mode-weekday")
+        self.assertTrue(page.is_hidden("#routine-type-note"))
+        page.click("#routine-modes [data-type=t1]")
+        page.click("#routine-type-edit")
+        page.click("#routine-type-delete")
+        self.assertEqual(page.evaluate("[...document.getElementById('routine-panel').children].map((e) => e.id || e.className)"), before)
 
     def real_lines(self, key, cond):
         """本物のセリフ（app/data/dialogue.json）の、その条件の文（3つの関係性すべて）"""

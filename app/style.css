@@ -65,7 +65,8 @@
   --size-setup-row: 80px;   /* 時刻の1行の高さ（背の低い端末では下で縮める） */
   --size-setup-move: 56px;  /* −と＋の幅 */
   --size-setup-time: 112px; /* 時刻の欄の幅 */
-  --size-setup-diff: 96px;  /* 変わる日の画面の、時刻の欄の幅 */
+  --size-setup-label: 28px; /* 変わる日の画面の、「名前」「曜日」の幅 */
+  --size-setup-name: 64px;  /* 同じ画面の、「起床」などの幅 */
   --size-icon: 24px;
   --size-icon-s: 16px;
   --portrait-max-h: 420px;
@@ -292,15 +293,31 @@ body[data-state="setup"] #onboard-setup {
 }
 .setup-time:focus-within { box-shadow: inset 0 0 0 2px var(--color-accent); }
 .setup-time input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; }
-/* 曜日で時刻が変わる日（D-251）：2列に並べ、数字を押して直す。先に入れた時刻のままの所は薄く、直した所は白く */
-.setup-type { display: grid; gap: var(--space-3); }
-.setup-type input { min-height: var(--size-record); }
-.setup-type .routine-days { margin: 0; }
-.setup-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-4); list-style: none; margin: 0; padding: 0; }
-.setup-diff li { display: grid; grid-template-columns: auto minmax(0, var(--size-setup-diff)); align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--size-band-row); box-shadow: inset 0 -1px 0 var(--color-gold-faint); }
+/* 曜日で時刻が変わる日（D-251・D-252）：朝から夜の順に1列。押した行だけ − 時刻 ＋ になる。先に入れた時刻のままの所は薄く、直した所は白く */
+.setup-type { display: grid; gap: var(--space-1); }
+.setup-field { display: grid; grid-template-columns: var(--size-setup-label) minmax(0, 1fr); align-items: center; gap: var(--space-2); }
+.setup-field input { min-height: var(--tap); margin: 0; }
+.setup-field .routine-days { margin: 0; }
+.setup-type-note { margin: 0; font-size: var(--fs-footnote); line-height: var(--lh-tight); color: var(--color-text-secondary); }
+.setup-diff { list-style: none; margin: 0; padding: 0; }
+.setup-diff li { box-shadow: inset 0 -1px 0 var(--color-gold-faint); }
+.setup-diff li:first-child { box-shadow: inset 0 1px 0 var(--color-gold-faint), inset 0 -1px 0 var(--color-gold-faint); }
 .setup-diff b { font-size: var(--fs-subhead); font-weight: 600; white-space: nowrap; }
-.setup-diff .setup-time { min-height: var(--tap); font-size: var(--fs-title3); }
-.setup-diff .same .setup-time span { font-weight: 400; color: var(--color-text-tertiary); }
+.diff-row, .diff-edit { display: grid; align-items: center; min-height: var(--tap); }
+.diff-row[hidden], .diff-edit[hidden] { display: none; }
+.diff-row {
+  grid-template-columns: var(--space-1) var(--size-setup-name) minmax(0, 1fr) auto; gap: 0 var(--space-3); width: 100%; margin: 0; padding: 0 var(--space-1) 0 0;
+  border-radius: 0; background: transparent; color: var(--color-text); text-align: left;
+}
+.diff-row small { font-size: var(--fs-footnote); font-weight: 400; font-variant-numeric: tabular-nums; color: var(--color-text-tertiary); }
+.diff-time { font-size: var(--fs-title2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.same .diff-time { font-weight: 400; color: var(--color-text-tertiary); }
+.diff-edit { grid-template-columns: var(--space-1) minmax(0, 1fr) var(--size-setup-move) var(--size-setup-time) var(--size-setup-move); gap: 0 var(--space-1); min-height: var(--size-record); background: color-mix(in srgb, var(--color-surface-1) 70%, transparent); }
+.diff-edit b { padding-left: var(--space-2); }
+.diff-edit .cut-btn.chip { width: 100%; min-height: var(--tap); padding: 0; font-size: var(--fs-title2); color: var(--color-text); }
+.diff-edit .setup-time { min-height: var(--tap); font-size: var(--fs-title2); }
+.setup-body[data-setup="types"] { gap: var(--space-2); padding: var(--space-3) 0 0; }
+.setup-body[data-setup="types"] .setup-seg .cut-btn.chip { min-height: var(--size-btn-primary); }
 .setup-foot { padding-top: var(--space-2); }
 .setup-foot .cut-btn { margin: 0; }
 .setup-foot .status { margin: var(--space-3) 0 0; text-align: center; }
@@ -315,11 +332,9 @@ body[data-state="setup"] #onboard-setup {
   .dialogue.dialogue-mini.setup-say { margin-top: var(--space-1); padding-block: var(--space-2); }
   .setup-foot .status { margin-top: var(--space-2); }
 }
-@media (max-height: 48em) { /* 変わる日の画面（D-251）は中身が多いので、詰めて1画面に収める */
-  .setup-diff li { min-height: calc(var(--tap) + var(--space-1)); }
-  .setup-type { gap: var(--space-2); }
-  .setup-type input { min-height: var(--tap); }
-  .setup-body[data-setup="types"] { gap: var(--space-2); padding: var(--space-2) 0 0; }
+@media (max-height: 56em) { /* 変わる日の画面（D-252）は行が多いので、上を詰めて時刻の行に場所を回す。一言はどの関係でも1行 */
+  #onboard-setup[data-page="types"] .setup-say { min-height: 0; }
+  .setup-body[data-setup="types"] { padding-top: var(--space-2); }
   .setup-body[data-setup="types"] .setup-seg .cut-btn.chip { min-height: var(--tap); }
 }
 
@@ -1094,7 +1109,12 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 .routine-days { margin-top: var(--space-1); }
 /* 足した型（D-251）：曜日の見出しの右に「名前の変更・削除」。型を足していないときは出ない */
 .routine-days-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
-.text-btn { width: auto; min-height: var(--tap); margin: 0; padding: 0; border-radius: 0; background: none; color: var(--color-text-secondary); font-size: var(--fs-footnote); font-weight: 400; text-decoration: underline; text-underline-offset: 0.25em; }
+/* 型を足した人の並び（D-252）：型 → 曜日 → 時刻。共通の設定は金の細い線の下 */
+.routine-panel.typed .routine-days-head { margin-top: var(--space-2); }
+.routine-panel.typed #routine-type-add { margin-top: var(--space-3); }
+.routine-panel.typed .task-report-row { margin-top: var(--space-5); padding-top: var(--space-3); border-top: 1px solid var(--color-gold-faint); }
+.routine-panel.typed #routine-daytime-label { margin-top: var(--space-5); }
+.text-btn { width: auto; flex: none; white-space: nowrap; min-height: var(--tap); margin: 0; padding: 0; border-radius: 0; background: none; color: var(--color-text-secondary); font-size: var(--fs-footnote); font-weight: 400; text-decoration: underline; text-underline-offset: 0.25em; }
 #routine-type-delete[hidden] + .cut-btn { grid-column: 1 / -1; }
 /* 区分が3つ以上のとき：名前の長さに合わせて幅を分け、入りきらなければ折り返す */
 .schedule-modes.many { flex-wrap: wrap; }

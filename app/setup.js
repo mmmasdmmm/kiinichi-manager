@@ -1,6 +1,6 @@
 // 初期設定（D-225）。ホーム画面のアプリをはじめて開いたときに、1画面に1つずつ聞く。
 //   話し方 → 招待コード → 声掛けの量 → 起床と就寝 → 日中 → 食事（「ひかえめ」は食事を聞かない） → 曜日で時刻が変わる日があるか
-//   「変わる日がある」なら、もう1画面だけ、休日の時刻か新しい型（名前・曜日・時刻）を直す（D-251）
+//   「変わる日がある」なら、もう1画面だけ、休日の時刻か新しい型（名前・曜日・時刻）を直す（D-251・D-252）
 // 招待コードは2つめの画面で登録まで済ませ、最後の画面で通知の許可を聞く。許可しなくてもホームに進む。
 // 話し方は選んだときに、ほかは最後にまとめて保存する。キィニチの文はセリフ集の setup（1つめの画面だけ first_launch の1つめの文）。
 // app.js（enablePush・renderPush・renderCalls・applyTone・showIdle）の後に読み込む。
@@ -21,7 +21,8 @@ const Setup = (() => {
     vary: false,         // 曜日で時刻が変わる日があるか（D-251）
     kind: 'holiday',     // 変わる日の画面で直しているもの：'holiday'（休日の時刻）か 'type'（新しい型）
     diff: { holiday: {}, type: {} }, // 先に入れた時刻と違う所だけ { 項目: 'HH:MM' }
-    name: '', days: [],  // 新しい型の名前と曜日
+    open: 'wake',        // −と＋が出ている行（1つだけ。D-252）
+    name: '', days: [],  // 新しい型の名前と曜日（曜日は決めなくてもよい）
   };
   const high = () => s.level === 'high';
   const flow = () => ['tone', ...(asksCode ? ['code'] : []), 'level', ...(asksTimes ? ['sleep', 'day', ...(s.level === 'low' ? [] : ['meal']), 'vary', ...(s.vary ? ['types'] : [])] : [])];
@@ -39,10 +40,18 @@ const Setup = (() => {
   const asksDiff = (id) => (id.startsWith('work_') ? s.kind === 'type' && s.daytime !== 'none' : id === 'bath' ? high() : id === 'wake' || id === 'sleep' || s.level !== 'low');
   function drawDiff() {
     const t = timesOf(s.kind);
+    if (!asksDiff(s.open)) s.open = 'wake'; // 開いていた行が、この区分では出ない
     for (const li of document.querySelectorAll('#onboard-setup [data-diff]')) {
       const id = li.dataset.diff;
+      const same = t[id] === s.times[id], open = id === s.open;
       li.hidden = !asksDiff(id);
-      li.classList.toggle('same', t[id] === s.times[id]);
+      li.classList.toggle('same', same);
+      const row = li.querySelector('.diff-row');
+      row.hidden = open;
+      li.querySelector('.diff-edit').hidden = !open;
+      row.setAttribute('aria-label', `${li.dataset.label} ${clock(t[id])}${same ? '' : `（平日は${clock(s.times[id])}）`}。直す`);
+      row.querySelector('small').textContent = same ? '' : `平日 ${clock(s.times[id])}`;
+      row.querySelector('.diff-time').textContent = clock(t[id]);
       li.querySelector('.setup-time span').textContent = clock(t[id]);
       const input = li.querySelector('input');
       if (input !== document.activeElement) input.value = t[id];
@@ -60,15 +69,22 @@ const Setup = (() => {
     say('次に出る確認で「許可」を押してください'); // 直したら、前の「〜にしてください」を消す
     drawDiff();
   }
+  // 1つの時刻＝1行。閉じているときは行全体がボタン（名前・平日の時刻・時刻）、押すと前の画面と同じ − 時刻 ＋ になる
+  const DIFF_KIND = { wake: 'sleep', sleep: 'sleep', work_start: 'work', work_end: 'work', bath: 'bath' }; // 毎日の時刻と同じ色
   function diffRow(li) {
-    const id = li.dataset.diff, label = li.textContent;
-    const name = document.createElement('b');
-    name.textContent = label;
-    li.replaceChildren(name, timeBox(label, (v) => setDiff(id, v), () => timesOf(s.kind)[id]));
+    const id = li.dataset.diff, label = li.textContent, now = () => timesOf(s.kind)[id];
+    li.dataset.label = label;
+    const el = (tag, cls, ...inside) => { const e = document.createElement(tag); e.className = cls; e.append(...inside); return e; };
+    const mark = () => { const m = el('span', 'band-color'); m.style.setProperty('background', `var(--ring-${RingColors.of(DIFF_KIND[id] || 'meal')})`); return m; };
+    const row = el('button', 'diff-row', mark(), el('b', '', label), el('small', ''), el('span', 'diff-time'));
+    row.type = 'button';
+    const less = moveButton(label, -HOUR, now, (v) => setDiff(id, v));
+    row.addEventListener('click', () => { Sound.play('select'); s.open = id; drawDiff(); less.focus({ preventScroll: true }); });
+    li.replaceChildren(row, el('div', 'diff-edit', mark(), el('b', '', label), less, timeBox(label, (v) => setDiff(id, v), now), moveButton(label, HOUR, now, (v) => setDiff(id, v))));
   }
-  // 型の名前と曜日がそろっているか。だめなら理由
-  const badType = () => Routine.badTypeName(Routine.defaults(), s.name) || (s.days.length ? '' : '曜日を選んでください');
-  // 変わる日の画面で、進めない理由。名前と曜日は、新しい型を開いているときだけ確かめる。時刻がおかしければ、その時刻のある方を開く
+  // 型の名前が決まっているか。だめなら理由。曜日は決めなくてもよい（予定の「月」で日ごとに選ぶ。D-252）
+  const badType = () => Routine.badTypeName(Routine.defaults(), s.name);
+  // 変わる日の画面で、進めない理由。名前は、新しい型を開いているときだけ確かめる。時刻がおかしければ、その時刻のある方を開く
   function badTypes() {
     if (s.kind === 'type' && badType()) return badType();
     for (const kind of badType() ? ['holiday'] : [s.kind, s.kind === 'type' ? 'holiday' : 'type']) {
@@ -155,23 +171,24 @@ const Setup = (() => {
     drawTimes();
   }
   function timeRow(li) {
-    const { time: id, label } = li.dataset;
-    const move = (min, mark, word) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'cut-btn quiet chip';
-      b.textContent = mark;
-      b.setAttribute('aria-label', `${label}を1時間${word}`);
-      b.addEventListener('click', () => {
-        if (document.activeElement && document.activeElement !== b) document.activeElement.blur();
-        Sound.play('select');
-        setTime(id, clockHm(clockMin(s.times[id]) + min));
-      });
-      return b;
-    };
+    const { time: id, label } = li.dataset, now = () => s.times[id], set = (v) => setTime(id, v);
     const name = document.createElement('b');
     name.textContent = label;
-    li.append(name, move(-HOUR, '−', '早く'), timeBox(label, (v) => setTime(id, v), () => s.times[id]), move(HOUR, '＋', '遅く'));
+    li.append(name, moveButton(label, -HOUR, now, set), timeBox(label, set, now), moveButton(label, HOUR, now, set));
+  }
+  // 時刻の左右の − と ＋（1時間ずつ）
+  function moveButton(label, min, now, set) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cut-btn quiet chip';
+    b.textContent = min < 0 ? '−' : '＋';
+    b.setAttribute('aria-label', `${label}を1時間${min < 0 ? '早く' : '遅く'}`);
+    b.addEventListener('click', () => {
+      if (document.activeElement && document.activeElement !== b) document.activeElement.blur();
+      Sound.play('select');
+      set(clockHm(clockMin(now()) + min));
+    });
+    return b;
   }
   // 数字を大きく出し、その上に透明な時刻の欄を重ねる（押すと時刻のホイールが開く）
   function timeBox(label, set, now) {
