@@ -592,7 +592,7 @@ body.from-notification .dialogue { --dlg-top: var(--color-accent); }
 .home-header-acts { display: flex; align-items: center; }
 .home-header-acts .icon-btn:not(:last-child) { margin-right: 0; }
 .summary-entry { position: relative; }
-/* 週の変わり目は、金の細い色の点だけ（主ボタンの金の塗りと競わない。V3-08） */
+/* 読んでいない週報があるときは、金の細い色の点だけ（主ボタンの金の塗りと競わない。V3-08） */
 .summary-entry.attention { color: var(--color-text); }
 .summary-entry.attention::after {
   content: ""; position: absolute; top: var(--space-2); right: var(--space-2);

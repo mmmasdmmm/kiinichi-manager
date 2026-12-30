@@ -262,7 +262,27 @@ const Weekly = (() => {
   // 週報を作ったあとに、今週の話題を書いた・書き直したか
   const newTopic = (saved, week) => Boolean(Topic.text(week)) && Topic.text(week) !== saved.topic;
 
-  // ---------- 返事（D-060 ⑪） ----------
+  // ---------- 未読の印（D-258）：ホームの右上の入口は、まだ読んでいない週報を読める間だけ光らせる ----------
+  //   ・作った週報に unread を付け、週次サマリーで見せたら消す（印のない前からの週報は、読んだものとして扱う）
+  //   ・日曜の日報を保存したあとは、開けば今週の週報が読めるので、作る前でも光らせる（D-244）。作れなかったあとは光らせない
+  //   ・いちばん新しい週だけ。週報を使わない人・使う前の同意がまだの人・日報のない週は光らせない
+  const isShown = () => location.hash === '#summary' && document.visibilityState === 'visible';
+  function unread(now = new Date()) {
+    if (!Prefs.get('weekly')) return false;
+    const week = target(now);
+    const saved = load()[week.key];
+    if (saved) return saved.unread === true;
+    return week.current && failed !== week.key && Settings.weekly() === 'ok' && levelOf(week.days) !== 'none';
+  }
+  function mark(now = new Date()) { $('summary-entry').classList.toggle('attention', unread(now)); }
+  function read(key) {
+    const all = load();
+    if (!all[key] || !all[key].unread) return;
+    delete all[key].unread;
+    save(all);
+  }
+
+  // ---------- ひとこと（利用者が週報に書く返事。D-060 ⑪・D-258。データの名前は reply のまま） ----------
   const REPLY_MAX = 300;
   const REPLY_EDITS = 1; // 書いたあと書き直せる回数
   let replyWeek = null;
@@ -272,10 +292,10 @@ const Weekly = (() => {
     $('weekly-reply').hidden = !can;
     const has = Boolean(reply && reply.text);
     $('weekly-reply-text').hidden = !has;
-    if (has) $('weekly-reply-text').textContent = `あなたの返事：${reply.text}`;
+    if (has) $('weekly-reply-text').textContent = `あなたのひとこと：${reply.text}`;
     const canEdit = !has || (reply.edits || 0) < REPLY_EDITS;
     $('weekly-reply-open').hidden = readOnly || !canEdit || !$('weekly-reply-form').hidden;
-    $('weekly-reply-open').textContent = has ? '返事を書き直す' : '返事をする';
+    $('weekly-reply-open').textContent = has ? 'ひとことを書き直す' : 'キィニチにひとこと書く';
   }
   $('weekly-reply-open').addEventListener('click', () => {
     const w = load()[replyWeek] || {};
@@ -292,7 +312,7 @@ const Weekly = (() => {
   $('weekly-reply-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('weekly-reply-input').value.trim().slice(0, REPLY_MAX);
-    if (!text) { $('weekly-reply-status').textContent = '返事を書いてください'; return; }
+    if (!text) { $('weekly-reply-status').textContent = 'ひとことを書いてください'; return; }
     const all = load();
     const w = all[replyWeek];
     if (!w) return;
@@ -332,8 +352,8 @@ const Weekly = (() => {
       const now = load();
       const before = now[week.key] || {};
       now[week.key] = parts
-        ? { parts, tone, v: V, level, at: Date.now(), ...(topic ? { topic } : {}), ...(before.reply ? { reply: before.reply } : {}), ...(redo ? { redone: true } : {}) }
-        : { text: String(r.text || ''), at: Date.now() }; // 古い送信サーバー：話し方は覚えない（書き直しても同じ文が返るため）
+        ? { parts, tone, v: V, level, at: Date.now(), unread: true, ...(topic ? { topic } : {}), ...(before.reply ? { reply: before.reply } : {}), ...(redo ? { redone: true } : {}) }
+        : { text: String(r.text || ''), at: Date.now(), unread: true }; // 古い送信サーバー：話し方は覚えない（書き直しても同じ文が返るため）
       if (!parts && !now[week.key].text) throw new Error('空でした');
       save(now);
       failed = null;
@@ -396,6 +416,8 @@ const Weekly = (() => {
       $('weekly-basis').hidden = true;
       renderReply(week.key, null, false);
     }
+    if (on && saved && isShown()) read(week.key); // 裏にいる間に作り終えた分は、戻って見えたとき（onShow がここを呼ぶ）
+    mark(now);
     $('weekly-consent-more').hidden = !(Settings.device() && Settings.device().consent); // 前の内容に同意した端末にだけ、増えたものを書く
     $('weekly-consent').hidden = !(on && !saved && !week.past && level !== 'none' && allow === 'consent' && !declined);
     if (!on || saved || week.past || level === 'none' || allow !== 'ok') return;
@@ -415,9 +437,11 @@ const Weekly = (() => {
   $('weekly-consent-no').addEventListener('click', () => { declined = true; render(); });
   window.addEventListener('pushserverchange', () => render());
   window.addEventListener('pushrolechange', () => render());
+  onShow('home', () => mark());
+  setInterval(() => mark(), 60 * 1000); // 開いたまま週が変わったとき
 
   // 起動時（report.js の最初の描画はこのファイルより前に走るため、ここで入口のチップと、まだなら作る）。閉じている間に終わったタイマーを数えたあとにする
   document.addEventListener('DOMContentLoaded', () => render());
 
-  return { target, shown, move, levelOf, input, facts, lifeOf, clean, render, load };
+  return { target, shown, move, levelOf, input, facts, lifeOf, clean, render, load, unread };
 })();

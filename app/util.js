@@ -68,7 +68,7 @@ const DB = {
   events: 'db.events',           // [ { id, title, memo, color, allDay, date, endDate, start, end, seriesId, createdAt, updatedAt } ] … 予定（D-164〜D-166。端末が正本。スプレッドシートに控え）
   eventSeries: 'db.eventSeries', // [ { id, title, memo, color, allDay, start, end, days, from, through, createdAt, updatedAt } ] … 予定のくり返しのもと（D-166）
   topic: 'db.topic',             // { 週の初めの日付: { text, at } } … 今週の話題。週に1つ（D-244）
-  weekly: 'db.weekly',           // { 週の初めの日付: { parts, tone, v, level, at, topic, reply, redone }（古いものは { text, at }） } … 週報（D-058・D-148）
+  weekly: 'db.weekly',           // { 週の初めの日付: { parts, tone, v, level, at, unread, topic, reply, redone }（古いものは { text, at }） } … 週報（D-058・D-148）
   stats: 'db.stats',             // { days: { 日付: { notified, missed, skipped, unused, timers } }, closedThrough, lineShown } … 内部の記録（D-060 ⑩。この端末だけ・見せない）
   portrait: 'db.portrait',     // { w, h, alpha, scale, x, y, ui, at } … 写真から選んだ立ち絵の置き方と部品の透け具合（D-066, D-067。画像は IndexedDB。この端末だけ）
   faces: 'db.faces',           // 前の版で入れた「表情ごとの画像」の控え（D-219）。もう使わない（D-236）。初期設定に戻すと消える

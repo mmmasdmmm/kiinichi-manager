@@ -519,18 +519,9 @@ const Summary = (() => {
     showLine('routine_review.kept', { vars: reviewVars(s) });
   });
 
-  // ホームの入口：日曜の16時から月曜の終わりまでは目立たせる（週の変わり目。仮の答え D1）
-  function markEntry(now = new Date()) {
-    const d = logicalDay(now).getDay(); // 深夜0〜4時は前の日（日曜の夜の続き）
-    const h = now.getHours();
-    $('summary-entry').classList.toggle('attention', d === 1 || (d === 0 && (h >= 16 || h < DAY_STARTS_AT)));
-  }
-
   onShow('summary', () => render());
   dialogueReady.then(() => { if (location.hash === '#summary') render(); }); // セリフ集が後から届いたら、キィニチの言い方で描き直す
   if (location.hash === '#summary') render(); // 週次サマリーのまま開き直したとき
   window.addEventListener('calendarchange', () => { if (location.hash === '#summary') render(); });
-  markEntry();
-  setInterval(() => markEntry(), 60 * 1000);
-  return { analyze, review, render, markEntry, suggestions, applyTo, offerHome };
+  return { analyze, review, render, suggestions, applyTo, offerHome };
 })();

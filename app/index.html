@@ -115,7 +115,7 @@
     <ul class="send-list">
       <li>その週の日報・今週の話題・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
       <li>過去3週間の調子と、起床・就寝の時刻</li>
-      <li>前の週の週報と返事</li>
+      <li>前の週の週報とひとこと</li>
     </ul>
     <ul class="note note-list">
       <li>送信した内容は、AIの学習には使われません。AIサービスの規約で決まっています。</li>
@@ -137,7 +137,7 @@
         </div>
         <!-- 設定は日常的に開かないので右上（D-019 Q1）。歯車は簡略化すると太陽に見えるためスライダー型 -->
         <div class="home-header-acts">
-          <!-- 週次サマリーの入口（D-102）。日曜の夕方〜月曜は金の点で目立たせる -->
+          <!-- 週次サマリーの入口（D-102）。まだ読んでいない週報を読める間は、金の点で目立たせる（D-258） -->
           <a id="summary-entry" class="icon-btn summary-entry" href="#summary" data-view="summary" aria-label="週次サマリー">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="1"/><path d="M4 10h16M9 3v4M15 3v4M8 15l2.5 2.5L16 13"/></svg>
           </a>
@@ -695,7 +695,7 @@
             <ul class="send-list">
               <li>その週の日報・今週の話題・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
               <li>過去3週間の調子と、起床・就寝の時刻</li>
-              <li>前の週の週報と返事</li>
+              <li>前の週の週報とひとこと</li>
             </ul></li>
           <li>タイマーの使用回数は、最後まで進んだ回数と曜日だけです。自分で付けた名前は送信しません。</li>
           <li>送信した内容は、AIの学習には使われません。AIサービスの規約で決まっています。</li>
@@ -765,13 +765,13 @@
           <!-- 話し方を変えた週・作ったあとに今週の話題を書いた週は、1回だけ書き直せる（W-6・D-244） -->
           <button id="weekly-redo" type="button" class="cut-btn quiet chip" hidden>今の話し方で書き直す</button>
           <p id="weekly-basis" class="weekly-basis"></p>
-          <!-- 返事をする（D-060 ⑪）。返事は次の週の週報を作るときに使う。1回だけ書き直せる -->
+          <!-- キィニチにひとこと書く（D-060 ⑪・D-258）。次の週の週報を作るときに使う。1回だけ書き直せる -->
           <div id="weekly-reply" class="weekly-reply">
             <p id="weekly-reply-text" class="weekly-reply-text" hidden></p>
             <p id="weekly-reply-ack" class="line weekly-reply-ack" hidden></p>
-            <button id="weekly-reply-open" type="button" class="cut-btn quiet chip" hidden>返事をする</button>
+            <button id="weekly-reply-open" type="button" class="cut-btn quiet chip" hidden>キィニチにひとこと書く</button>
             <form id="weekly-reply-form" class="task-form" hidden>
-              <label for="weekly-reply-input">キィニチへの返事（次の週報を書くときに読みます）</label>
+              <label for="weekly-reply-input">感想や、書き方の希望などを自由に書いてください。次の週報を書くときの参考にします。</label>
               <textarea id="weekly-reply-input" rows="3" maxlength="300"></textarea>
               <div class="form-actions">
                 <button id="weekly-reply-cancel" type="button" class="cut-btn quiet">やめる</button>
@@ -790,7 +790,7 @@
           <ul class="note send-list">
             <li>その週の日報・今週の話題・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
             <li>過去3週間の調子と、起床・就寝の時刻</li>
-            <li>前の週の週報と返事</li>
+            <li>前の週の週報とひとこと</li>
           </ul>
           <ul class="note note-list">
             <li>送信した内容は、AIの学習には使われません。AIサービスの規約で決まっています。</li>
