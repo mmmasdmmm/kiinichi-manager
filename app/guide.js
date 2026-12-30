@@ -24,7 +24,7 @@ const Guide = (() => {
   const markDone = (id) => put(id, { done: true });
 
   // ---------- 表示 ----------
-  let step = null; // { view, text, button, above, area() → { path, box, at }, target, press, close }
+  let step = null, touching = false; // { view, text, button, above, area() → { path, box, at }, target, press, close }
   const rectPath = ({ left: l, top: t, right: r, bottom: b }) => `M${l + CUT} ${t}H${r}V${b - CUT}L${r - CUT} ${b}H${l}V${t + CUT}Z`;
   const tabTop = () => document.querySelector('.tabbar').getBoundingClientRect().top;
   function buttonArea(target) {
@@ -50,7 +50,10 @@ const Guide = (() => {
     text.style.setProperty('--at', `${x - left}px`);
     // 「あとで」：下のタブの上の、記録ボタンの場所。文を上に置くときは、文のすぐ上
     later.style.left = `${(W - later.offsetWidth) / 2}px`;
-    later.style.top = `${step.above ? top - later.offsetHeight : tabTop() - EDGE - (RECORD_H + later.offsetHeight) / 2}px`;
+    const home = tabTop() - EDGE - (RECORD_H + later.offsetHeight) / 2, low = top + h;
+    later.style.top = `${step.above ? top - later.offsetHeight : Math.max(home, low)}px`; // 文には重ねない
+    // 文が長くなった・彼の一言の行が増えて輪が下がった：文と「あとで」が元の場所に入るまで画面を送る（指を置いている間は動かさない）
+    if (step.view === 'schedule' && low > home && !touching) window.scrollBy(0, low - home);
   }
   // 絶対座標の点（M・L・H・V・A の終わり）だけを OVER ずつ動かす
   function shift(path) {
@@ -90,6 +93,8 @@ const Guide = (() => {
   }
   function putOff() { const s = step; if (!s) return; close(); if (s.close) s.close(); }
 
+  window.addEventListener('pointerdown', () => { touching = true; }, true);
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { touching = false; }, true);
   dim.addEventListener('pointerdown', nudge);
   later.addEventListener('click', putOff);
   el.addEventListener('cancel', (e) => { e.preventDefault(); putOff(); });
@@ -119,9 +124,6 @@ const Guide = (() => {
     const base = { view: 'schedule', area: run.area, close: () => { run.end(); window.scrollTo(0, from); } }; // 閉じたら、送った画面を戻す（上の彼の一言が見えるように）
     markShown('schedule');
     show({ ...base, text: `${run.title}を長押しで選んでから、動かしてみてください` });
-    // 輪の下に、文と「あとで」が入るまで画面を送る
-    const over = text.getBoundingClientRect().bottom - later.getBoundingClientRect().top;
-    if (over > 0) { window.scrollBy(0, over); place(); }
   }
 
   // 手動の記録：「…」→ 一覧の鉛筆

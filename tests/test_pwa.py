@@ -5654,7 +5654,7 @@ class PwaTest(unittest.TestCase):
         tabs = lambda: page.eval_on_selector_all("#routine-modes [aria-pressed]", "els => els.map((e) => [e.textContent, e.getAttribute('aria-pressed')])")
         days = lambda: page.eval_on_selector_all("#routine-holidays button[aria-pressed=true]", "els => els.map((e) => e.textContent).join('')")
         saved = lambda: json.loads(page.evaluate("localStorage.getItem('db.routine')"))
-        self.assertEqual((tabs(), page.text_content("#routine-holidays-label"), days()), ([["平日", "true"], ["休日", "false"]], "平日にする曜日", "月火水木金"))
+        self.assertEqual((tabs(), page.text_content("#routine-holidays-label"), days()), ([["平日", "true"], ["休日", "false"]], "曜日", "月火水木金"))
         self.assertTrue(page.is_hidden("#routine-type-edit"))
         last = lambda: page.eval_on_selector("#routine-modes", "e => [e.lastElementChild.id, e.lastElementChild.textContent, e.lastElementChild.hasAttribute('aria-pressed')]")
         self.assertEqual((last(), page.text_content("#routine-panel-title")), (["routine-type-add", "＋ パターンを追加", False], "テンプレートの時刻設定"))  # 区分のいちばん右（D-254）
@@ -5670,7 +5670,7 @@ class PwaTest(unittest.TestCase):
             page.click(f"#routine-type-days [aria-label={w}]")
         page.click("#routine-type-save")
         self.assertTrue(page.is_hidden("#routine-type"))
-        self.assertEqual((tabs(), page.text_content("#routine-holidays-label"), days()), ([["平日", "false"], ["休日", "false"], ["早番の日", "true"]], "早番の日にする曜日", "月土"))
+        self.assertEqual((tabs(), page.text_content("#routine-holidays-label"), days()), ([["平日", "false"], ["休日", "false"], ["早番の日", "true"]], "曜日", "月土"))
         self.assertEqual(page.text_content("#routine-status"), "「早番の日」を追加しました")
         self.assertEqual(last()[0], "routine-type-add")
         r = saved()
@@ -5880,27 +5880,26 @@ class PwaTest(unittest.TestCase):
         page = self.clock_page(10, 0, "#schedule")
         page.click("#routine-open")
         order = lambda: page.evaluate("[...document.getElementById('routine-panel').children].map((e) => e.id || e.className)")
-        want = ["routine-modes", "routine-holidays", "routine-strip", "routine-list", "routine-break-add", "routine-daytime", "routine-status"]
+        want = ["routine-modes", "routine-days-note", "routine-holidays", "routine-strip", "routine-list", "routine-break-add", "routine-daytime", "routine-status"]
         before = order()
         self.assertEqual([x for x in before if x in want], want)
         head = lambda: (page.text_content("#routine-holidays-label"), page.eval_on_selector_all("#routine-holidays [aria-pressed=true]", "els => els.map((e) => e.textContent).join('')"), page.evaluate("document.getElementById('routine-holidays').offsetTop"))
         top = head()[2]
-        self.assertEqual(head()[:2], ("平日にする曜日", "月火水木金"))
+        self.assertEqual(head()[:2], ("曜日", "月火水木金"))
         page.click("#routine-holidays [aria-label=月曜日を平日にする]")  # 平日から外した曜日は休日に
         self.assertEqual((head()[1], page.text_content("#routine-status")), ("火水木金", "月曜日を「休日」にしました"))
         page.click("#routine-mode-holiday")
-        self.assertEqual(head(), ("休日にする曜日", "日月土", top))
+        self.assertEqual(head(), ("曜日", "日月土", top))
         page.click("#routine-holidays [aria-label=月曜日を休日にする]")
         self.assertEqual((head()[1], page.text_content("#routine-status")), ("日土", "月曜日を「平日」にしました"))
         page.click("#routine-type-add")
         page.fill("#routine-type-name", "早番の日")
         page.click("#routine-type-save")
-        self.assertEqual((order(), head()[:2]), (before, ("早番の日にする曜日", "")))
+        self.assertEqual((order(), head()[:2]), (before, ("曜日", "")))
         top = head()[2]  # 足すと区分が2行になることがある。切り替えでは動かない
-        self.assertTrue(page.is_visible("#routine-type-note"))
         page.click("#routine-holidays [aria-label=水曜日を早番の日にする]")
         page.click("#routine-mode-weekday")
-        self.assertEqual((head()[1:], page.is_hidden("#routine-type-note")), (("月火木金", top), True))
+        self.assertEqual(head()[1:], ("月火木金", top))
         page.click("#routine-holidays [aria-label=水曜日を平日にする]")
         self.assertEqual((head()[1], page.evaluate("Routine.load().types[0].days")), ("月火水木金", []))
 
@@ -9488,6 +9487,46 @@ class PwaTest(unittest.TestCase):
         def drag(a, b):
             page.mouse.move(*at(a)); page.mouse.down(); page.mouse.move(*at(b), steps=4); page.mouse.up(); page.clock.run_for(50)
         return hold, drag
+
+    def test_guide_text_keeps_clear_of_its_button(self):
+        """予定の案内の間に彼の一言の行が増えて輪が下がっても、文は「あとで」「閉じる」に重ならない（v93 で重なった）"""
+        for size in ((393, 852), (375, 667)):
+            page = self.clock_page(9, 0, "#home", day=30, size=size, init_script=GUIDE_NEW)
+            page.evaluate("document.documentElement.style.setProperty('--safe-top', '59px'); document.documentElement.style.setProperty('--safe-bottom', '34px')")
+            page.evaluate("""() => {
+                const line = document.getElementById('schedule-say-line');
+                window.__say = '短い一言。';
+                const put = () => { if (line.textContent !== window.__say) line.textContent = window.__say; };
+                new MutationObserver(put).observe(line, { childList: true, characterData: true, subtree: true });
+                put(); window.__put = put;
+            }""")
+            page.evaluate("location.hash = '#schedule'")
+            page.clock.run_for(600)
+            clear = "() => { const t = document.getElementById('guide-text').getBoundingClientRect(), b = document.getElementById('guide-later').getBoundingClientRect(); return t.bottom <= b.top + 0.5 && b.bottom <= document.querySelector('.tabbar').getBoundingClientRect().top; }"
+            self.assertTrue(page.evaluate(clear), size)
+            page.evaluate("window.__say = '長い一言。'.repeat(12); window.__put()")
+            page.clock.run_for(300)
+            self.assertTrue(page.evaluate(clear), size)
+            hold, drag = self.guide_ring(page)
+            hold(12 * 60 + 15)
+            page.evaluate("window.__say = '長い一言。'.repeat(18); window.__put()")
+            drag(12 * 60 + 15, 13 * 60 + 15)
+            page.clock.run_for(300)
+            self.assertEqual([self.guide(page)[1], page.evaluate(clear)], ["閉じる", True], size)
+
+    def test_routine_strip_keeps_sleep_and_work_full(self):
+        """1日の帯：睡眠と仕事は、時刻が重なっても細くしない。細くするのは、その上に乗る食事と入浴だけ"""
+        page = self.clock_page(10, 0, "#schedule")
+        page.click("#routine-open")
+        page.click("#routine-type-add")
+        page.fill("#routine-type-name", "早番の日")
+        page.click("#routine-type-save")
+        for start in ("06:00", "15:00"):  # 朝・夜に睡眠（23:30〜07:00）と重なる
+            page.evaluate("(start) => { const r = Routine.load(); r.types[0].pattern.work = { start, min: 570 }; Routine.save(r); }", start)
+            page.click("#routine-mode-weekday")
+            page.click("#routine-modes [data-type]")
+            thin = page.eval_on_selector_all("#routine-strip-bar .strip-seg", "els => Object.fromEntries(els.map((e) => [e.dataset.band, e.classList.contains('on')]))")
+            self.assertEqual([thin["sleep"], thin["work"], any(v for k, v in thin.items() if k not in ("sleep", "work"))], [False, False, True], start)
 
     def test_guide_schedule_is_a_practice_that_saves_nothing(self):
         """予定の案内：「月」を開いていた人にも「1日」で始め、昼食だけを動かせる。動かした分は保存せず、閉じると元の時刻に戻る。もう出さない"""

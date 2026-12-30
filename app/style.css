@@ -1114,6 +1114,8 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 /* 毎日の時刻の並び（D-253）：区分 → 曜日 → 時刻 → どの区分にも共通の設定。曜日の見出しの高さは、右の「名前の変更・削除」がなくても同じにする */
 .routine-panel .routine-days-head { align-items: center; min-height: var(--tap); margin-top: var(--space-2); }
 .routine-panel .routine-days-head .form-label { margin: 0; }
+#routine-days-note { margin: calc(var(--space-1) * -1) 0 var(--space-2); } /* 「曜日」のすぐ下に付ける */
+#routine-type-new .field-label + .note { margin: 0 0 var(--space-2); }
 .routine-panel .task-report-row { margin-top: var(--space-5); }
 .routine-panel #routine-daytime-label { margin-top: var(--space-5); }
 .text-btn { width: auto; flex: none; white-space: nowrap; min-height: var(--tap); margin: 0; padding: 0; border-radius: 0; background: none; color: var(--color-text-secondary); font-size: var(--fs-footnote); font-weight: 400; text-decoration: underline; text-underline-offset: 0.25em; }

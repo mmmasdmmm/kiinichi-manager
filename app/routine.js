@@ -391,7 +391,7 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
     li.append(btn);
     return li;
   }
-  // 1日の帯：0〜24時に6つの帯を塗る。0時をまたぐものは両端に分ける。ほかの長い帯に重なるもの（仕事の中の昼食など）は上に細く
+  // 1日の帯：0〜24時に6つの帯を塗る。0時をまたぐものは両端に分ける。睡眠・仕事に重なる食事と入浴（仕事の中の昼食など）は上に細く
   function renderStrip(times) {
     $('routine-strip-title').textContent = `${modeLabel()}の1日`;
     const spans = shownBands().filter(([id]) => times[id]).map(([id]) => {
@@ -402,7 +402,7 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
     const hit = (x, y) => parts(x).some(([a, b]) => parts(y).some(([c, d]) => a < d && c < b));
     const segs = [];
     for (const x of [...spans].sort((p, q) => q.min - p.min)) { // 長いものから描く（短いものが上）
-      const thin = spans.some((y) => y !== x && y.min > x.min && hit(x, y));
+      const thin = !['sleep', 'work'].includes(x.id) && spans.some((y) => y !== x && y.min > x.min && hit(x, y)); // 睡眠と仕事は、互いに重なっても細くしない
       for (const [a, b] of parts(x)) {
         const i = document.createElement('i');
         i.className = 'strip-seg' + (thin ? ' on' : '');
@@ -492,8 +492,7 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
     // 曜日の帯：開いている区分にする曜日（D-253）。平日は、ほかの区分になっていない曜日
     const dayName = modeLabel(), taken = [...r.holidays, ...r.types.flatMap((t) => t.days)];
     const mine = type ? type.days : mode === 'holiday' ? r.holidays : [0, 1, 2, 3, 4, 5, 6].filter((n) => !taken.includes(n));
-    $('routine-holidays-label').textContent = `${dayName}にする曜日`;
-    $('routine-type-edit').hidden = $('routine-type-note').hidden = !type;
+    $('routine-type-edit').hidden = !type;
     $('routine-type-add').hidden = r.types.length >= TYPE_MAX;
     $('routine-holidays').replaceChildren(...WEEK_LABELS.map((w, n) => {
       const b = document.createElement('button');
