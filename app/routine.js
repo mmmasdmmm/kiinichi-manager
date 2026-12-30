@@ -193,9 +193,32 @@ const Routine = {
       publicHolidays: typeof r.publicHolidays === 'boolean' ? r.publicHolidays : d.publicHolidays,
       breaks: this.breaksOf(r.breaks),
       days: this.dayTypesOf(r.days, types),
+      since: r.since && typeof r.since === 'object' && !Array.isArray(r.since) ? r.since : null,
+      updatedAt: Number.isFinite(r.updatedAt) ? r.updatedAt : 0,
     };
   },
-  save(r) { return Store.write(DB.routine, { ...r, updatedAt: Date.now() }); },
+  // asIs：渡したものをそのまま書く（取り消し。since も前のものに戻す）
+  save(r, asIs = false) { return Store.write(DB.routine, asIs ? r : { ...r, since: this.sinceAfter(this.load(), r), updatedAt: Date.now() }); },
+  // 時刻の見直しの提案（summary.js）が記録を数え始める時点 since：{ '区分|項目': ミリ秒 }（D-255）。
+  // 過ぎた日の区分と予定の時刻は、今の設定から出している。変える前の記録まで数えると、直したばかりの時刻を元に戻す提案や、
+  // 足したばかりの型への提案が出てしまうため、時刻を変えた項目・足した型・曜日を入れた区分は、そこから数え直す
+  sinceAfter(prev, next) {
+    const now = Date.now(), out = {};
+    const kindOf = (r, n) => { const t = r.types.find((x) => x.days.includes(n)); return t ? t.id : r.holidays.includes(n) ? 'holiday' : 'weekday'; };
+    const gained = new Set([0, 1, 2, 3, 4, 5, 6].filter((n) => kindOf(next, n) !== kindOf(prev, n)).map((n) => kindOf(next, n)));
+    const had = this.kinds(prev).map(([id]) => id);
+    for (const [type] of this.kinds(next)) {
+      const fresh = !had.includes(type) || gained.has(type);
+      const a = this.pointsOf(this.patternOf(type, prev)), b = this.pointsOf(this.patternOf(type, next));
+      for (const [id] of ROUTINE_ITEMS) {
+        const at = fresh || a[id] !== b[id] ? now : this.countFrom(type, id, prev);
+        if (at) out[`${type}|${id}`] = at;
+      }
+    }
+    return out;
+  },
+  // since のない控え（前の版）は、いつ変えたか分からないので、最後に保存した時から数える
+  countFrom(type, id, r = this.load()) { return (r.since ? r.since[`${type}|${id}`] : r.updatedAt) || 0; },
   // 1つの区分の帯を、8つの時刻で（その区分の中だけで見る：就寝＝睡眠の始まり、起床＝睡眠の終わり）。スプレッドシートへの控え・設定の表示に使う
   pointsOf(p) {
     return {
@@ -307,7 +330,7 @@ const Routine = {
 };
 Routine.prune();
 // 今使っている端末の時刻を変えない（D-187 ⑥）
-if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routine.save(Routine.oldDefaults());
+if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routine.save({ ...Routine.oldDefaults(), since: {}, updatedAt: Date.now() }, true);
 
 // ---------- 設定の「毎日の時刻」 ----------
 (() => {
@@ -567,7 +590,7 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
     render();
     $('routine-status').textContent = '';
     // 5秒は取り消せる（予定を消したときと同じ帯）
-    window.dispatchEvent(new CustomEvent('routinetoast', { detail: { message: `「${name}」を削除しました`, undo: () => { Routine.save(prev); mode = id; changed(''); render(); } } }));
+    window.dispatchEvent(new CustomEvent('routinetoast', { detail: { message: `「${name}」を削除しました`, undo: () => { Routine.save(prev, true); mode = id; changed(''); render(); } } }));
   });
   // ---------- 休みの期間（D-189）。これから先の期間（終わりの日が今日以降）だけ出す ----------
   const breakLabel = (b) => `${labelShort(parseDay(b.start))}〜${labelShort(parseDay(b.end))}`;

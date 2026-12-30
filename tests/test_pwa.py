@@ -5683,6 +5683,59 @@ class PwaTest(unittest.TestCase):
         r = json.loads(page.evaluate("localStorage.getItem('db.routine')"))
         self.assertEqual([r["types"][0]["pattern"]["lunch"], r["weekday"]["lunch"]["start"]], [{"start": "12:30", "min": 45}, "12:00"])
 
+    LUNCH = """(o) => localStorage.setItem('db.records', JSON.stringify(Object.fromEntries(Object.entries(o).map(([d, t]) => [d, { lunch: { time: t, at: 1 } }]))))"""
+
+    def test_review_counts_last_five_days_of_each_type(self):
+        """見直しの提案は、区分ごとに直近の5日のうち3日以上ずれたら出す（D-255）。週に1日の型なら3週目に出る"""
+        page = self.clock_page(14, 0, "#summary", day=10, init_script=self.typed_init(types=[{**self.TYPED["types"][0], "days": [2]}], breaks=[], days={}, publicHolidays=False))  # 火曜だけ早番（昼食 11:00）
+        got = lambda **over: (page.evaluate(self.LUNCH, {**{d: "11:00" for d in ("2026-10-13", "2026-10-20", "2026-10-27")}, **{k.replace("_", "-")[1:]: v for k, v in over.items()}}),
+                              [(x["type"], x["id"], x["value"], x["count"]) for x in page.evaluate("Summary.suggestions()")])[1]
+        late = "12:30"
+        self.assertEqual(got(_2026_11_03=late, _2026_11_10=late), [])  # 2日だけ
+        self.assertEqual(got(_2026_10_27=late, _2026_11_03=late, _2026_11_10=late), [("t1", "lunch", "12:30", 3)])
+        self.assertEqual(got(_2026_10_06=late, _2026_10_13=late, _2026_10_20=late, _2026_11_03="11:00", _2026_11_10="11:00"), [])  # 直近の5日には2日しかない
+        # 今日は、記録するまで数えない（記録したら、いちばん古い日が外れる）
+        self.assertEqual(got(_2026_10_06=late, _2026_10_20=late, _2026_11_03=late), [("t1", "lunch", "12:30", 3)])
+        self.assertEqual(got(_2026_10_06=late, _2026_10_20=late, _2026_11_03=late, _2026_11_10="11:00"), [])
+        # ほかの区分の日は混ぜない。平日は平日の時刻（12:00）と比べる。向きが違うずれも足さない
+        self.assertEqual(got(_2026_11_03=late, _2026_11_10=late, _2026_11_09="13:30", _2026_11_06="13:30"), [])
+        self.assertEqual(got(_2026_10_27="09:30", _2026_11_03=late, _2026_11_10=late), [])
+        # 8週間より前は見ない（曜日を決めていない型で、使った日が離れているとき）
+        page.evaluate("() => { const r = Routine.load(); r.types[0].days = []; r.days = Object.fromEntries(['2026-09-15', '2026-09-16', '2026-11-10'].map((d) => [d, 't1'])); r.since = {}; Routine.save(r, true); }")
+        self.assertEqual(got(_2026_09_15=late, _2026_09_16=late, _2026_11_10=late), [])
+        page.evaluate("() => { const r = Routine.load(); r.days['2026-09-17'] = 't1'; r.days['2026-09-18'] = 't1'; Routine.save(r, true); }")
+        self.assertEqual(got(_2026_09_16=late, _2026_09_17=late, _2026_11_10=late), [("t1", "lunch", "12:30", 3)])
+
+    def test_review_counts_only_after_times_or_days_changed(self):
+        """時刻・曜日を変えた、型を足したときは、そのあとの記録だけを数える（D-255。過ぎた日の区分は今の設定から出すため）。取り消したら前のとおりに数える"""
+        page = self.clock_page(14, 0, "#summary", day=10, init_script=self.typed_init(types=[{**self.TYPED["types"][0], "days": [2]}], breaks=[], days={}, publicHolidays=False))
+        page.evaluate(self.LUNCH, {**{d: "12:30" for d in ("2026-10-27", "2026-11-03", "2026-11-10")}, **{d: "12:00" for d in ("2026-10-28", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09")}})
+        got = lambda: [(x["type"], x["id"]) for x in page.evaluate("Summary.suggestions()")]
+        edit = lambda js: page.evaluate("(js) => { window.before = Routine.load(); const r = Routine.load(); new Function('r', js)(r); Routine.save(r); }", js)
+        undo = lambda: page.evaluate("Routine.save(window.before, true)")
+        self.assertEqual(got(), [("t1", "lunch")])
+        edit("r.types[0].pattern.lunch.start = '10:30'")  # 時刻を変えた項目だけ数え直す
+        self.assertEqual((got(), page.evaluate("Object.keys(Routine.load().since)")), ([], ["t1|lunch"]))
+        undo()
+        self.assertEqual(got(), [("t1", "lunch")])
+        for js in ("r.types[0].pattern.dinner.start = '17:00'", "r.weekday.lunch.start = '12:15'", "r.days['2026-11-20'] = 't1'"):  # ほかの項目・ほかの区分・これからの日は関係ない
+            edit(js)
+            self.assertEqual(got(), [("t1", "lunch")], js)
+            undo()
+        edit("Routine.putWeekday(r, 3, 't1')")  # 水曜も早番に
+        self.assertEqual(got(), [])
+        undo()
+        edit("Routine.addType(r, '遅番の日', [1, 4, 5], r.types[0].pattern)")  # 月・木・金は 12:00 に食べていた。昼食 11:00 の型を足しても、前の記録とは比べない
+        self.assertEqual(got(), [("t1", "lunch")])
+        undo()
+        # 前の版の控え（since がない）は、最後に保存した時から数える。1つ直しても、ほかの項目はその時のまま
+        page.evaluate("() => { const r = Routine.load(); r.since = null; r.updatedAt = new Date(2026, 9, 27, 12, 0).getTime(); Routine.save(r, true); }")
+        self.assertEqual(got(), [("t1", "lunch")])
+        edit("r.weekday.bath.start = '22:00'")
+        self.assertEqual((got(), page.evaluate("[Routine.countFrom('t1', 'lunch'), Routine.countFrom('weekday', 'bath')].map((t) => new Date(t).getDate())")), ([("t1", "lunch")], [27, 10]))
+        page.evaluate("() => { const r = Routine.load(); r.since = null; r.updatedAt = new Date(2026, 9, 27, 13, 0).getTime(); Routine.save(r, true); }")
+        self.assertEqual(got(), [])
+
     def test_setup_asks_days_that_differ(self):
         """初期設定の最後（D-251）：だいたい同じならそのまま始まる。変わる日があれば、もう1画面で休日の時刻と新しい型を直せる。先の時刻を写しておき、違う所だけ変わる"""
         page, calls = self.setup_page()
@@ -8658,7 +8711,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate(kept), before)
 
     def test_routine_review_suggestion(self):
-        """毎日の時刻の見直しの提案（D-159）：直近7日で同じ向きに1時間以上ずれた記録が3回以上 → ふりかえりに案。
+        """毎日の時刻の見直しの提案（D-159・D-255）：区分ごとに直近の5日のうち3日以上、同じ向きに1時間以上ずれた → ふりかえりに案。
         新しい時刻は真ん中を30分単位に。起床は睡眠の長さを変える。「変える」は取り消せる。「このまま」はその週はもう出さない"""
         at = lambda d, h, m: int(datetime(2026, 11, d, h, m).timestamp() * 1000)
         rec = lambda d, h, m: {"time": "%02d:%02d" % (h, m), "at": at(d, h, m)}
@@ -8692,11 +8745,14 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(len(page.query_selector_all("#routine-review-list .routine-review-item")), 2)
         # このまま：その週は出さない（覚える）。毎日の時刻は変えない
         page.click("[data-review='weekday|bath'] .routine-review-keep")
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routineReview')")), {"week": "2026-11-09", "kept": ["weekday|bath"]})
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routineReview')")), {"week": "2026-11-09", "kept": ["weekday|bath"], "seen": {"weekday|bath": at(13, 20, 50)}})
         self.assertEqual(page.evaluate("Routine.load().weekday.bath.start"), "22:30")
         self.assertEqual([x["id"] for x in page.evaluate("Summary.suggestions()")], ["wake"])
-        # 次の週になれば「このまま」は忘れる（直近7日（10〜16日）に3回あれば、また出る。起床は2回になるので出ない）
-        self.assertEqual([x["id"] for x in page.evaluate("Summary.suggestions(new Date(2026, 10, 16, 21, 0))")], ["bath"])
+        # 次の週は、新しくずれた記録が増えたらまた出す。増えていなければ、同じ記録でもう一度は聞かない（D-255）。起床は「このまま」を押していないので出る
+        monday = lambda: [x["id"] for x in page.evaluate("Summary.suggestions(new Date(2026, 10, 16, 22, 0))")]
+        self.assertEqual(monday(), ["wake"])
+        page.evaluate("(t) => { const all = JSON.parse(localStorage.getItem('db.records')); all['2026-11-16'] = { bath: t }; localStorage.setItem('db.records', JSON.stringify(all)); }", rec(16, 21, 0))
+        self.assertEqual(monday(), ["wake", "bath"])
         # 就寝・仕事・食事の当て方：記録した側の端だけ動かす
         r = page.evaluate("""() => { const r = Routine.load();
           Summary.applyTo(r, { type: 'weekday', id: 'sleep', value: '00:30' });
