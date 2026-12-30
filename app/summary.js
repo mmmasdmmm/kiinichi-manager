@@ -258,13 +258,21 @@ const Summary = (() => {
     }
     return li;
   }
+  function emptyRow(days, whole) {
+    const li = el('li', 'summary-none', whole ? '来週は予定なし' : undefined);
+    if (!whole) li.append(...days.flatMap((d, i) => [...(i ? ['・'] : []), el('span', '', labelShort(d))]), ' は予定なし'); // 日付の途中では折り返さない
+    return li;
+  }
   function render(now = new Date()) {
     renderReview(now);
     const days = weekOf(addDays(weekStart(logicalDay(now)), 7));
     $('summary-next-title').textContent = `来週の予定（${labelShort(days[0])}〜${labelShort(days[6])}）`;
     const held = (d) => Blocks.on(d).filter((b) => b.kind !== 'task').map((b) => Blocks.range(b)); // タスクの時間は見込みで数えるので重ねない
     const results = days.map((d) => ({ day: d, ...analyze(d, timedEvents(d), Routine.timesFor(d), held(d)) }));
-    $('summary-next').replaceChildren(...results.map((r) => dayRow(r.day, r, now)));
+    // 予定・タスク・気になる点のどれもない日は行を作らず、最後の1行にまとめる（押しても開かない。D-265）
+    const isEmpty = (r) => !r.problems.length && !Calendar.eventsOn(r.day).length && !Tasks.onDay(dateStr(r.day)).length;
+    const empty = results.filter(isEmpty);
+    $('summary-next').replaceChildren(...results.filter((r) => !isEmpty(r)).map((r) => dayRow(r.day, r, now)), ...(empty.length ? [emptyRow(empty.map((r) => r.day), empty.length === results.length)] : []));
     const all = [...results.flatMap((r) => r.problems.map((p) => ({ ...p, day: r.day }))), ...taskProblems(results, logicalDay(now))]
       .sort((a, b) => a.day - b.day);
     $('summary-problems-count').textContent = String(all.length);

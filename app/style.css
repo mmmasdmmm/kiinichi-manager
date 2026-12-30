@@ -55,6 +55,7 @@
   --size-strip: 18px;   /* 毎日の時刻の1日の帯（D-157） */
   --size-ripple: 72px;     /* ホームを触ったときの波紋（D-096） */
   --size-btn-primary: 48px;
+  --size-sub-link: 68px;   /* 設定の入口（2行。D-266） */
   /* 初期設定（D-225） */
   --size-setup: 430px;      /* 画面の最大の幅 */
   --size-setup-step: 18px;  /* 進み具合の線の長さ */
@@ -172,7 +173,7 @@
 
 /* 背の低い端末（高さ 704px まで。iPhone SE など）：タイマーの輪を縮めて、下のボタンまで1画面に収める（D-207） */
 @media (max-height: 44em) {
-  :root { --size-ring: 208px; --size-setup-row: 68px; }
+  :root { --size-ring: 208px; --size-setup-row: 68px; --size-day-ring: 260px; } /* 予定の「1日」の輪も縮める（D-264）。中の文字とつまみは schedule.js が割り戻して、見える大きさを変えない */
   #timer-running:has(#timer-notify:not(:empty)) { --size-ring: 168px; } /* 通知が届かない理由が、下のタブに隠れないように */
 }
 
@@ -1158,11 +1159,14 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 #call-status:empty { display: none; }
 .routine-days .cut-btn { margin-top: 0; min-width: var(--tap); padding: 0; }
 
-/* 設定の一番下の「通知とデータ ›」（D-051）。控えめなボタンの見た目で、押すと別の画面へ */
+/* 設定の入口（D-051・D-266）。控えめなボタンの見た目で、押すと別の画面へ。1行目は名前、2行目は今の設定 */
 .sub-link {
-  display: flex; align-items: center; justify-content: space-between; min-height: var(--size-btn-primary);
-  margin-top: var(--space-5); padding: 0 var(--space-4); text-decoration: none; font-weight: 600;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--size-sub-link);
+  margin-top: var(--space-3); padding: 0 var(--space-4); text-decoration: none; font-weight: 600;
 }
+.sub-link-main { min-width: 0; display: flex; flex-direction: column; }
+.sub-link-name { font-size: var(--fs-body); font-weight: 700; }
+.sub-link-now { font-size: var(--fs-footnote); font-weight: 400; letter-spacing: 0; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 
 /* 予定を足す・直す（D-054。アプリの中の予定：D-164）。下から出る画面（D-168） */
 .event-add .status:empty { display: none; }
@@ -1423,8 +1427,20 @@ body.no-screen-lines .dialogue-mini:not(.setup-say):not(.weekly-say):not(.routin
 .routine-days .cut-btn[aria-pressed="true"] { --btn-line: var(--color-text); --btn-fill: var(--color-surface-2); }
 
 /* 予定の「追加」（CR-F10）：見るのが主の画面なので金の全幅ボタンにせず、切り替えの右に小さく */
-.schedule-bar { display: flex; align-items: stretch; gap: var(--space-2); margin-top: var(--space-3); }
+.schedule-bar { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: var(--space-2); }
+/* 切り替えとボタンは見出しの行の右（D-264）。金の線は、設定の見出しと同じで行全体の下に引く（CR-F05） */
+.schedule-head {
+  display: flex; align-items: flex-end; gap: var(--space-4); margin-top: var(--space-4); padding-bottom: var(--space-2);
+  background: linear-gradient(90deg, var(--color-gold-line), transparent) left bottom / 100% 1px no-repeat;
+}
+.schedule-head h1 { flex: none; align-self: flex-start; margin: var(--space-2) 0 0; } /* 上から数えて、ほかの画面の題名と同じ高さに置く（文字の種類で動かない） */
+.schedule-bar .cut-btn { white-space: nowrap; }
 .schedule-bar .schedule-modes { flex: 1; margin: 0; }
+@media (max-width: 22em) { /* 幅の狭い端末でも1行に入れる */
+  .schedule-head { gap: var(--space-2); }
+  .schedule-bar { gap: var(--space-1); }
+  .schedule-bar .schedule-modes .cut-btn { min-width: var(--tap); padding: 0 var(--space-1); }
+}
 /* 小さなアイコンのボタン（D-121）：押せる大きさは保ち、線だけの控えめな四角 */
 .icon-chip {
   flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); min-height: var(--tap);
@@ -1531,7 +1547,6 @@ input:is([type="date"], [type="time"]):is(:focus, :focus-visible) { box-shadow: 
 .gap-bg { fill: var(--ring-gap-bg); }
 .gap-line { stroke: var(--ring-gap-line); stroke-width: 2; }
 .gap-name { fill: var(--color-text-secondary); font-weight: 400; }
-.day-legend i.swatch.gap { background: repeating-linear-gradient(45deg, var(--ring-gap-line) 0 1.5px, var(--ring-gap-bg) 1.5px var(--space-1)); }
 .ring-seg.c1, .swatch.c1 { fill: var(--ring-c1); --sw: var(--ring-c1); } .ring-seg.c2, .swatch.c2 { fill: var(--ring-c2); --sw: var(--ring-c2); }
 .ring-seg.c3, .swatch.c3 { fill: var(--ring-c3); --sw: var(--ring-c3); } .ring-seg.c4, .swatch.c4 { fill: var(--ring-c4); --sw: var(--ring-c4); }
 .ring-seg.c5, .swatch.c5 { fill: var(--ring-c5); --sw: var(--ring-c5); } .ring-seg.c6, .swatch.c6 { fill: var(--ring-c6); --sw: var(--ring-c6); }
@@ -1547,8 +1562,13 @@ input:is([type="date"], [type="time"]):is(:focus, :focus-visible) { box-shadow: 
 .ring-now-dot { fill: var(--color-accent); }
 .ring-center { fill: var(--color-text); font-weight: 300; font-variant-numeric: tabular-nums; }
 .ring-sub { fill: var(--color-text-secondary); }
-.day-legend { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0 var(--space-3); padding: 0; font-size: var(--fs-caption); color: var(--color-text-secondary); }
-.day-legend i { display: inline-block; width: var(--size-mood-s); height: var(--size-mood-s); margin-right: var(--space-1); vertical-align: -1px; background: var(--sw); }
+/* 一覧の小見出し（D-264）：「今日のタスク」と「予定」 */
+.day-group { margin: var(--space-3) 0 0; padding-bottom: var(--space-1); font-size: var(--fs-footnote); font-weight: 700; color: var(--color-text-tertiary); box-shadow: inset 0 -1px 0 var(--color-gold-faint); }
+@media (max-height: 44em) { /* 背の低い端末：一言が2行の日も、一覧の1行目まで最初の画面に見せる（D-264） */
+  #schedule-day-view .cal-head { margin-top: var(--space-1); }
+  .day-ring { margin-top: 0; }
+  .day-group { margin-top: var(--space-2); }
+}
 /* 色の見本のボタン（D-111）：押せる大きさの四角に色。選んでいるものは白い縁 */
 .swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .swatch-btn { width: var(--tap); min-height: var(--tap); margin: 0; padding: var(--space-2); border: 0; border-radius: 0; background: transparent; }
@@ -1591,6 +1611,8 @@ input:is([type="date"], [type="time"]):is(:focus, :focus-visible) { box-shadow: 
   display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--size-record); margin: 0;
   padding: var(--space-2) 0; border: 0; border-radius: 0; background: transparent; color: var(--color-text); font: inherit; text-align: left;
 }
+.summary-none { padding: var(--space-3) 0 var(--space-1); font-size: var(--fs-footnote); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; } /* 予定のない日のまとめ（D-265） */
+.summary-none span { white-space: nowrap; }
 .summary-day-date { flex: none; min-width: 5.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .summary-day-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .summary-day-info { font-size: var(--fs-subhead); color: var(--color-text-secondary); }
@@ -1726,7 +1748,7 @@ p.form-hint { margin: var(--space-1) 0 0; }
   font-size: var(--fs-footnote); font-weight: 500; text-decoration: underline; text-underline-offset: 0.25em; pointer-events: auto;
 }
 /* 文と「あとで」を置く所は、下にあるものを隠して読みやすくする（場所は残す） */
-body[data-guide="schedule"] :is(.day-legend, #schedule-days), body[data-guide="records"] .next-strip, body[data-guide="weekly"] .record-dock { visibility: hidden; }
+body[data-guide="schedule"] #schedule-days, body[data-guide="records"] .next-strip, body[data-guide="weekly"] .record-dock { visibility: hidden; }
 body[data-guide="schedule"] .schedule { padding-bottom: 50vh; } /* 輪の下に文を置けるように、画面を送れる長さを足す */
 /* 暗い所を触ったとき、文を軽く揺らす（CR-M02：300ms 以内・1回きり） */
 .guide-text.nudge { color: var(--color-accent); animation: guide-nudge 280ms ease-out; }
