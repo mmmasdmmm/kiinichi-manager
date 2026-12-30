@@ -641,6 +641,11 @@ test('週報 v2 の確かめ（prompt §5）：言い回し・根拠の曜日・
     assert.equal(checkWeekly(base({ headline: 'う'.repeat(80), items: [item('あ'.repeat(60)), item('い'.repeat(60))], next: null, safety: true }), { level }).ok, true);
   }
   assert.equal(checkWeekly(base({ safety: true, items: [] })).ok, true);
+  // 日報に書いてあったつらい言葉は、引用でも書かせない（D-260）。ふつうの週の引用は今までどおり
+  assert.match(checkWeekly(base({ headline: '火曜に「消えたい」と書いてあった。', safety: true })).retry, /引用/);
+  assert.match(checkWeekly(base({ headline: '火曜の「いないほうがいい」は受け取った。', safety: true })).retry, /引用/);
+  assert.equal(checkWeekly(base({ headline: '火曜に書いてあったことは、軽く扱わない。', safety: true })).ok, true);
+  assert.deepEqual(checkWeekly(base({ headline: '金曜は「ひと安心」だったな。', items: [item('火曜は消えたいと書いてあった。'), item('木曜は休んだ。')] })).parts.items.map((x) => x.text), ['木曜は休んだ。']);
   r = checkWeekly(base({ consult: true, medical: 'yes' })); // 相談・受診を勧めた印は、true だけを受け取る
   assert.deepEqual([r.parts.consult, r.parts.medical], [true, false]);
   // 「頑張れ」は使わない。「頑張れなかった」は落とさない

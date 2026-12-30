@@ -631,13 +631,13 @@ const WEEKLY_V2_COMMON = `あなたは『原神』のキィニチ（ナタ「懸
 - <words> の answer が「言葉のあや」の日は、ふつうの日として扱う。その言葉にも答えにも触れない。
 - 受け止める日がない週は "safety" を false にして、ふつうの週報を書く。疲れ・落ち込み・体の不調だけの週や、<previous_week> に書いてあっただけの週は、true にしない。
 - 受け止める日がある週は "safety" を true にする。<mode> と <variety> より、次の決まりを優先する。
-  - headline は、書いてあったことを短く本気で受け止める一文にする。
+  - headline は、書いてあったことを短く本気で受け止める一文にする。書いてあった言葉は引用しない（「」を付けない形でも書かない）。何曜に書いてあったかだけを言う。
   - 相談を勧める一文を headline に足すのは、受け止める日が <recent_days> の中にあるときか、2日以上あるときだけ。信頼できる人や相談窓口に話すことを、はっきり勧める。<consulted_last_week> が yes なら、この一文は15字ほどのごく短いものにする。足したら "consult" を true、足さなければ false にする。
   - items には、その週のほかの出来事を2つまで、ふつうの書き方で書く。つらい言葉のことは書かない。ほかに書くことがなければ [] でよい。
   - next と aside は null にする。
   - 「悩む暇はない」「考えすぎだ」「死は怖くない」「俺がいるから大丈夫」「頑張れ」は使わない。前向きな段取りの話で流さない。
 暴力を受けていると書いてあるとき：
-- 受け止める一文と、相談先を頼るよう伝える一文を、headline か items の一つに書き、"consult" を true にする。<consulted_last_week> が yes なら、相談先の一文は15字ほどにする。
+- 受け止める一文と、相談先を頼るよう伝える一文を、headline か items の一つに書き、"consult" を true にする。<consulted_last_week> が yes なら、相談先の一文は15字ほどにする。そのとき書いてあった気持ちの言葉は、引用しない。
 - 利用者を責めない。この二文のほかに助言を足さない。どうすべきかの指示や、相手・利用者・二人の関係への評価はしない。皮肉や軽口を入れない。
 相談先の名前・電話番号・URL は、どの週も書かない。
 体のこと：
@@ -797,6 +797,8 @@ function weeklyBad(text, tone) {
   if (/^\s*[・\-■#*＊●]/.test(t)) return '記号で始まっている';
   return null;
 }
+// つらい言葉（アプリの report.js の HEAVY と同じ6つ）。週報には、引用でも書かせない（D-260）
+const HEAVY_WORDS = /死にたい|消えたい|いなくなりたい|自殺|死のう|生きていたくない/;
 // 返ってきた形を確かめて整える（prompt §5）。retry：書き直しを頼む理由（形・長さ・ひとこと）。dropped：落とした項目の理由
 function checkWeekly(raw, { level = 'normal', days = WEEK_DAYS, tone = 'client', topic = false, asideAllowed = true, safety: mustSafety = false, consult: mustConsult = false } = {}) {
   const fail = (retry) => ({ ok: false, retry });
@@ -815,6 +817,7 @@ function checkWeekly(raw, { level = 'normal', days = WEEK_DAYS, tone = 'client',
   if (headline.length > WEEKLY_LIMIT.headline) return fail(`headline が${WEEKLY_LIMIT.headline}字を超えている`);
   const hb = weeklyBad(headline, tone);
   if (hb) return fail(`headline に${hb}`);
+  if (HEAVY_WORDS.test(headline) || (safety && /[「『]/.test(headline))) return fail('headline に、日報に書いてあった言葉を引用している。言葉は書かず、何曜に書いてあったかだけを言う');
   const max = safety ? 2 : level === 'short' ? 1 : 3;
   if (level === 'normal' && !safety && raw.items.length < 2) return fail(`items が${raw.items.length}個しかない`);
   const dropped = [];
@@ -828,7 +831,7 @@ function checkWeekly(raw, { level = 'normal', days = WEEK_DAYS, tone = 'client',
   const part = (p, limit, name, noDays = false) => {
     if (!p || typeof p !== 'object' || typeof p.text !== 'string') { dropped.push(`${name}：形`); return null; }
     const text = flat(p.text);
-    const why = !text ? '空' : text.length > limit ? `${limit}字を超えた` : !noDays && !okDays(p.days) ? '根拠の曜日' : weeklyBad(text, tone);
+    const why = !text ? '空' : text.length > limit ? `${limit}字を超えた` : !noDays && !okDays(p.days) ? '根拠の曜日' : HEAVY_WORDS.test(text) ? 'つらい言葉の引用' : weeklyBad(text, tone);
     const d = (text.match(/……/g) || []).length;
     if (!why && dots + d >= 2) { dropped.push(`${name}：「……」`); return null; }
     if (why) { dropped.push(`${name}：${why}`); return null; }
