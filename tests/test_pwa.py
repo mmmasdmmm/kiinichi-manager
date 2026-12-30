@@ -9513,8 +9513,8 @@ class PwaTest(unittest.TestCase):
             self.assertTrue(page.evaluate(clear), size)
             hold, drag = self.guide_ring(page)
             hold(12 * 60 + 15)
-            page.evaluate("window.__say = '長い一言。'.repeat(18); window.__put()")
             drag(12 * 60 + 15, 13 * 60 + 15)
+            page.evaluate("window.__say = '長い一言。'.repeat(18); window.__put()")
             page.clock.run_for(300)
             self.assertEqual([self.guide(page)[1], page.evaluate(clear)], ["閉じる", True], size)
 
