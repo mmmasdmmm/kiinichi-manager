@@ -337,6 +337,16 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
   const $ = (id) => document.getElementById(id);
   if (!$('routine-list')) return;
   let mode = 'weekday';
+  // 「時刻」と「休み・過ごし方」のタブ（D-263）。開くたびに「時刻」から
+  const tabs = [...document.querySelectorAll('#routine-tabs [data-tab]')];
+  function showTab(name) {
+    for (const b of tabs) {
+      b.setAttribute('aria-pressed', String(b.dataset.tab === name));
+      $(b.getAttribute('aria-controls')).hidden = b.dataset.tab !== name;
+    }
+    $('routine-status').textContent = ''; // もう一方のタブで変えたときの知らせは残さない
+  }
+  for (const b of tabs) b.addEventListener('click', () => showTab(b.dataset.tab));
   function changed(message) {
     $('routine-status').textContent = message;
     window.dispatchEvent(new Event('routinechange')); // ホームの記録ボタン・予定・声掛け（notify.js）を決め直す
@@ -649,6 +659,7 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
   // ホームの「日付を選ぶ」（D-191）：欄を開いて、候補の期間を入れた入力を出す
   window.addEventListener('routinebreakopen', (e) => {
     if ($('routine-panel').hidden) $('routine-open').click();
+    showTab('common');
     showBreakForm(true);
     $('routine-break-start').value = e.detail.start;
     $('routine-break-end').value = e.detail.end;
@@ -702,6 +713,7 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
     $('routine-panel').hidden = !open;
     $('routine-open').setAttribute('aria-expanded', String(open));
     if (open) {
+      showTab('times');
       render();
       // 開いた欄の頭が見えるように、ページそのものを動かす。scrollIntoView は iPhone のホーム画面アプリで
       // 見えている範囲だけを動かすことがあり、下に固定したタブバーが画面の途中に浮いて見えた（2026-12-03 の報告）

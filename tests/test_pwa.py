@@ -5517,6 +5517,7 @@ class PwaTest(unittest.TestCase):
         page.click("#routine-open")
         self.assertEqual(page.evaluate("document.querySelector('#routine-list li[data-band=work] .band-name').firstChild.textContent"), "学校")
         self.assertEqual(page.get_attribute("#routine-daytime [data-daytime=school]", "aria-pressed"), "true")
+        page.click("#routine-tabs [data-tab=common]")
         # 「なし」にすると、仕事の行も、声掛けの一覧も、輪の色の一覧もその場で消える
         top = "document.querySelector('#routine-daytime').getBoundingClientRect().top"
         before = page.evaluate("() => { window.__same = true; document.querySelector('#routine-daytime').scrollIntoView({ block: 'center' }); return %s; }" % top)
@@ -5879,7 +5880,7 @@ class PwaTest(unittest.TestCase):
         """毎日の時刻の並び（D-253）：区分 → 曜日 → 時刻 → 共通の設定。型を足しても足さなくても同じ。曜日は、開いている区分にする曜日を出す"""
         page = self.clock_page(10, 0, "#schedule")
         page.click("#routine-open")
-        order = lambda: page.evaluate("[...document.getElementById('routine-panel').children].map((e) => e.id || e.className)")
+        order = lambda: page.evaluate("[...document.querySelectorAll('#routine-times > *, #routine-common > *, #routine-status')].map((e) => e.id || e.className)")
         want = ["routine-modes", "routine-days-note", "routine-holidays", "routine-strip", "routine-list", "routine-break-add", "routine-daytime", "routine-status"]
         before = order()
         self.assertEqual([x for x in before if x in want], want)
@@ -5959,6 +5960,7 @@ class PwaTest(unittest.TestCase):
         page.click("#season-pick")
         page.wait_for_selector("#routine-break-form:not([hidden])")
         self.assertEqual((page.input_value("#routine-break-start"), page.input_value("#routine-break-end")), ("2026-12-29", "2027-01-03"))
+        self.assertTrue(page.is_visible("#routine-break-form"))  # 「休み・過ごし方」のタブに替えて開く（D-263）
         self.assertIsNone(page.evaluate("Season.due(new Date(2026, 11, 28, 10))"))  # もう一度聞いたので、それきり
         page = self.season_page(7, 30)
         self.assertEqual(page.text_content("#season-candidate"), "8/13〜8/16")
@@ -5979,6 +5981,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate("Routine.typeOf(parseDay('2026-11-04'))"), "holiday")
         self.assertEqual(page.evaluate("Routine.typeOf(parseDay('2026-11-11'))"), "weekday")
         page.click("#routine-open")
+        page.click("#routine-tabs [data-tab=common]")
         self.assertEqual(page.locator("#routine-breaks li").count(), 0)  # 過ぎた期間は出さない
         self.assertTrue(page.is_hidden("#routine-break-form"))
         page.click("#routine-break-add")
@@ -6179,6 +6182,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate("Routine.typeOf(parseDay('2026-11-24'))"), "weekday")
         page.evaluate("location.hash = '#schedule'")
         page.click("#routine-open")
+        page.click("#routine-tabs [data-tab=common]")
         self.assertEqual(page.get_attribute("#routine-public", "aria-checked"), "true")
         page.click("#routine-public")
         self.assertEqual(page.get_attribute("#routine-public", "aria-checked"), "false")
@@ -9513,6 +9517,27 @@ class PwaTest(unittest.TestCase):
             drag(12 * 60 + 15, 13 * 60 + 15)
             page.clock.run_for(300)
             self.assertEqual([self.guide(page)[1], page.evaluate(clear)], ["閉じる", True], size)
+
+    def test_routine_tabs_split_times_and_common(self):
+        """テンプレートの時刻設定のタブ（D-263）：「時刻」と、どの区分にも共通の「休み・過ごし方」。開くたびに「時刻」から。375幅にも収まる"""
+        page = self.clock_page(10, 0, "#schedule", size=(375, 667))
+        page.click("#routine-open")
+        seen = lambda: [page.is_visible(x) for x in ("#routine-modes", "#routine-holidays", "#routine-list", "#routine-public", "#routine-break-add", "#routine-daytime")]
+        self.assertEqual(page.eval_on_selector_all("#routine-tabs button", "els => els.map((e) => [e.textContent, e.getAttribute('aria-pressed')])"), [["時刻", "true"], ["休み・過ごし方", "false"]])
+        self.assertEqual(seen(), [True] * 3 + [False] * 3)
+        page.click("#routine-mode-holiday")
+        page.click("#routine-tabs [data-tab=common]")
+        self.assertEqual(seen(), [False] * 3 + [True] * 3)
+        self.assertTrue(page.eval_on_selector("#routine-panel", "e => e.scrollWidth <= e.clientWidth"))
+        self.assertTrue(page.eval_on_selector_all("#routine-tabs button", "els => els.every((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().height >= 44)"))
+        page.click("#routine-public")
+        self.assertIn("保存しました", page.text_content("#routine-status"))
+        page.click("#routine-tabs [data-tab=times]")
+        self.assertEqual((seen(), page.text_content("#routine-status"), page.get_attribute("#routine-mode-holiday", "aria-pressed")), ([True] * 3 + [False] * 3, "", "true"))  # 開いていた区分のまま
+        page.click("#routine-tabs [data-tab=common]")
+        page.click("#routine-open")
+        page.click("#routine-open")
+        self.assertEqual(seen(), [True] * 3 + [False] * 3)
 
     def test_routine_strip_keeps_sleep_and_work_full(self):
         """1日の帯：睡眠と仕事は、時刻が重なっても細くしない。細くするのは、その上に乗る食事と入浴だけ"""
