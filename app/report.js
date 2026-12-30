@@ -1,5 +1,5 @@
-// 日報画面（D-026 ②, D-027）。1日1件、「調子（3段階）・記録・明日へのメモ」（欄は D-149・D-244。どれも任意）。
-// 同じ画面の「今週の話題」は日報ではなく、週に1つ（topic.js）。
+// 日報画面（D-026 ②, D-027）。1日1件、「調子（3段階）・気分（1行）・できごと・明日へのメモ」（欄は D-149・D-259。どれも任意）。
+// 「できごと」は前の「記録」。データの名前は log のまま（D-259）。
 // 完了して「日報に入れる」にしたタスクの名前は、本人が書いた文と分けて tasks に持つ（D-149。今までは「できたこと」に「・名前」を足していた）。
 // 前の版の「やり残したこと」（left）・「気になったこと」（concern）・「知っておいてほしいこと」（know）は古い名前のまま残し、これまでの日報に出す（W-7・D-240・D-244）。
 // 日付の区切りは朝4時（4時より前に書いた日報は前日の分。D-027, D-034）。
@@ -8,8 +8,8 @@
 
 const Report = (() => {
   const KEY = DB.reports;
-  const DRAFT_KEY = DB.reportDraft; // { date, mood, log, memo } … 保存前の書きかけ（1件だけ）
-  const FIELDS = [['log', 'report-log'], ['memo', 'report-memo']]; // 自由に書く欄
+  const DRAFT_KEY = DB.reportDraft; // { date, mood, feel, log, memo } … 保存前の書きかけ（1件だけ）
+  const FIELDS = [['feel', 'report-feel'], ['log', 'report-log'], ['memo', 'report-memo']]; // 自由に書く欄
   const OLD = ['left', 'concern', 'know']; // 前の版の欄。書きかけに残っていたら、消さずに日報へ移す
   const HISTORY_STEP = 7; // 「これまでの日報」は7日分ずつ出す（D-031）。データは消さない
   const MOODS = { good: '元気', normal: 'ふつう', tired: '疲れた' };
@@ -23,7 +23,55 @@ const Report = (() => {
   const reportDate = todayKey; // 日報の日付（4時より前は前日）
   function dateLabel(key) { return labelLong(parseDay(key)); }
   const tasksOf = (e) => (e && Array.isArray(e.tasks) ? e.tasks.filter((x) => typeof x === 'string' && x) : []);
-  function hasContent(e) { return Boolean(e && (e.mood || e.log || e.know || e.concern || e.memo || e.left || tasksOf(e).length)); }
+  function hasContent(e) { return Boolean(e && (e.mood || e.feel || e.log || e.know || e.concern || e.memo || e.left || tasksOf(e).length)); }
+
+  // ---------- つらい言葉（D-260） ----------
+  // 日報を保存したとき、次の6つの言葉があれば、いつもの返事の代わりにキィニチが聞く。端末の中だけで調べ、このために外へは送らない。
+  // 聞いた日は日報に heavy を付ける：{ words: [聞いたときにあった言葉], answer: 'yes'（そういう気持ちがある）／'no'（言葉のあや）／null（答えていない）, at }
+  const HEAVY = /死にたい|消えたい|いなくなりたい|自殺|死のう|生きていたくない/g;
+  const TEXTS = ['feel', 'log', 'know', 'concern', 'memo', 'left', 'done', 'tomorrow'];
+  const heavyIn = (text) => [...new Set(String(text || '').match(HEAVY) || [])];
+  // その日の扱い。書いていなければ null。answer の 'none' は「答えていない」（「言葉のあや」のあとに、別のつらい言葉を書き足した日も）
+  function heavyOf(e) {
+    const words = heavyIn(TEXTS.map((k) => (e && e[k]) || '').join('\n'));
+    if (!words.length) return null;
+    const h = e.heavy || {};
+    const same = words.every((w) => (h.words || []).includes(w));
+    return { words, answer: h.answer === 'yes' ? 'yes' : h.answer === 'no' && same ? 'no' : 'none' };
+  }
+  // 聞いた日か（その日は、ホームでアハウの合いの手を出さない。app.js）
+  const askedOn = (day) => Boolean((load()[day] || {}).heavy);
+  let asking = false; // 聞いているところ。画面を離れたら終わりにして、重ねて聞かない
+  function sayHeavy(id, word = '') {
+    const picked = pickLine('report_heavy.' + id);
+    if (picked) putLine($('report-reply-line'), kinichOnly(fillLine(picked.text, { word })));
+    $('report-reply').hidden = !picked;
+  }
+  // 「相談できる所」：つらい言葉があった日は残す。「言葉のあや」と答えたら出さない。「そういう気持ちがある」のあとは、はっきり見せる
+  function renderHelp() {
+    const h = heavyOf(load()[shownDate]);
+    $('report-help').hidden = !h || h.answer === 'no';
+    $('report-help').classList.toggle('clear', Boolean(h) && h.answer === 'yes');
+    $('report-ask').hidden = !asking;
+  }
+  function answerHeavy(answer) {
+    const all = load();
+    const r = all[shownDate];
+    if (!r || !r.heavy) return;
+    all[shownDate] = { ...r, heavy: { ...r.heavy, answer } };
+    if (!save(all)) { $('report-status').textContent = SAVE_FAILED; $('report-status').className = 'status ng'; return; }
+    asking = false;
+    sayHeavy(answer === 'yes' ? 'felt' : 'figure');
+    renderHelp();
+  }
+  $('report-ask-yes').addEventListener('click', () => answerHeavy('yes'));
+  $('report-ask-no').addEventListener('click', () => answerHeavy('no'));
+  window.addEventListener('hashchange', () => {
+    if (!asking || location.hash === '#report') return;
+    asking = false;
+    $('report-reply').hidden = true;
+    renderHelp();
+  });
 
   // ---------- 書きかけ（D-033） ----------
   function loadDraft() {
@@ -63,7 +111,7 @@ const Report = (() => {
     mood = value;
     for (const b of document.querySelectorAll('#report-form .mood')) b.setAttribute('aria-pressed', String(b.dataset.mood === value));
   }
-  // 記入完了（D-228）：この画面で、調子・記録・明日へのメモのどれかを入れて「保存する」「更新する」を押した日。
+  // 記入完了（D-228）：この画面で、調子・気分・できごと・明日へのメモのどれかを入れて「保存する」「更新する」を押した日。
   // 仕事終わりに答えた調子や、完了したタスクが入っただけの日は、日報があっても（savedAt があっても）まだ記入完了ではない
   const isFiled = (r) => Boolean(r && r.formAt);
   // 画面を開いたときの一言（Q-A）：今日の分がまだ／記入完了。保存した直後は、返事（report_saved.*）だけを出す（C10-02）
@@ -91,9 +139,10 @@ const Report = (() => {
     $('report-status').className = 'status';
     $('report-save').textContent = saved.savedAt ? '更新する' : '保存する';
     $('report-reply').hidden = true;
+    asking = false;
   }
 
-  // その日に完了して日報に入れたタスク（D-149）。フォームの「記録」の下に小さく出す
+  // その日に完了して日報に入れたタスク（D-149）。フォームの「できごと」の下に小さく出す
   function renderTasks(r) {
     const list = tasksOf(r);
     $('report-tasks').hidden = !list.length;
@@ -118,7 +167,7 @@ const Report = (() => {
     }
     det.append(sum);
     const dl = document.createElement('dl');
-    const rows = [['記録', r.log], ['完了したタスク', tasksOf(r).join('、')], ['知っておいてほしいこと', r.know], ['明日へのメモ', r.memo], ['気になったこと', r.concern], ['やり残したこと', r.left]];
+    const rows = [['気分', r.feel], ['できごと', r.log], ['完了したタスク', tasksOf(r).join('、')], ['知っておいてほしいこと', r.know], ['明日へのメモ', r.memo], ['気になったこと', r.concern], ['やり残したこと', r.left]];
     for (const [label, value] of rows) {
       if (!value) continue;
       const dt = document.createElement('dt'); dt.textContent = label;
@@ -179,12 +228,6 @@ const Report = (() => {
     const now = new Date();
     const entry = formEntry();
     if (!hasContent(entry)) {
-      if (Topic.of(shownDate) && !isFiled(load()[shownDate])) { // 今週の話題だけを書いて押した：話題は書いたときに保存してある。その日の日報は作らない
-        Sound.play('decide');
-        $('report-status').textContent = `今週の話題を保存しました（${hm(now)}）`;
-        $('report-status').className = 'status ok';
-        return;
-      }
       $('report-status').textContent = '調子を選ぶか、どれか1つの欄に書いてください';
       $('report-status').className = 'status ng';
       return;
@@ -195,6 +238,9 @@ const Report = (() => {
     if (draft && draft.date === key) for (const k of OLD) if (draft[k] && !(all[key] && all[key][k])) entry[k] = String(draft[k]).trim(); // 前の版の書きかけ
     // 完了したタスク・前の版の「やり残したこと」は残す。formAt：画面から保存した時点（日曜はこれで週報をその週の分にする。W-1）
     all[key] = { ...(all[key] || {}), ...entry, savedAt: now.getTime(), formAt: now.getTime() };
+    const heavy = heavyOf(all[key]);
+    const ask = Boolean(heavy) && !all[key].heavy; // 聞くのは1日1回まで（D-260）
+    if (ask) all[key].heavy = { words: heavy.words, answer: null, at: now.getTime() };
     if (!save(all)) {
       $('report-status').textContent = '保存できませんでした。もう一度押してください';
       $('report-status').className = 'status ng';
@@ -208,7 +254,21 @@ const Report = (() => {
     $('report-status').className = 'status ok';
     $('report-save').textContent = '更新する';
     if (parseDay(key).getDay() === 0 && typeof Weekly !== 'undefined') Weekly.render(now); // 日曜の日報を保存したら「今週のふりかえり」の入口を出す。週報は、そこを開いたときに作る（D-244）
+    asking = ask;
+    renderHelp();
     dialogueReady.then(() => {
+      if (ask) {
+        sayHeavy('ask', heavy.words[0]);
+        renderSay();
+        $('report-reply').scrollIntoView({ block: 'center' });
+        return;
+      }
+      // もう聞いた日を保存し直したとき：重ねて聞かず、いつもの返事（「悪くない日だった」など）も出さない
+      if (heavy && heavy.answer !== 'no') {
+        if (heavy.answer === 'yes') sayHeavy('felt'); else $('report-reply').hidden = true;
+        renderSay();
+        return;
+      }
       const picked = pickLine('report_saved.' + (entry.mood === 'good' || entry.mood === 'tired' ? entry.mood : 'normal'));
       if (!picked) return;
       putLine($('report-reply-line'), kinichOnly(picked.text)); // アハウの合いの手はホームだけ（D-085）
@@ -220,6 +280,12 @@ const Report = (() => {
     b.addEventListener('click', () => { setMood(mood === b.dataset.mood ? null : b.dataset.mood); saveDraft(); }); // もう一度押すと解除
   }
   for (const [, id] of FIELDS) $(id).addEventListener('input', saveDraft);
+  // 気分は上の欄なので、キーボードの「次へ」では保存せず、できごとへ移る（漢字の変換を決めたときは動かない）
+  $('report-feel').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    $('report-log').focus();
+  });
 
   $('report-more').addEventListener('click', () => { historyShown += HISTORY_STEP; renderHistory(); });
 
@@ -280,13 +346,13 @@ const Report = (() => {
 
   function render(now = new Date()) {
     fillForm(now);
-    Topic.show(shownDate);
     renderHistory(now);
     renderSay();
+    renderHelp();
     if (typeof Weekly !== 'undefined') Weekly.render(now); // 週報（weekly.js。入口のチップと、まだなら作る）
   }
   onShow('report', () => render());
   render();
 
-  return { load, reportDate, render, addDone, removeDone, setMoodFor };
+  return { load, reportDate, render, addDone, removeDone, setMoodFor, heavyOf, heavyIn, askedOn };
 })();

@@ -311,7 +311,7 @@ const Schedule = (() => {
   // ---------- リスト ----------
   // 毎日の時刻は、いつも「毎日の時刻 ◯件」の1行にまとめ、押すと開く（D-101。選ぶ所は D-169 でなくした）
   const openDays = new Set(); // まとめた行を開いている日（開き直すとたたむ）
-  // まとめた1行：「毎日の時刻 ◯件」と、最初と最後、次の項目、その日だけの変更の有無。押すと開く・たたむ
+  // まとめた1行：「テンプレートの時刻 ◯件」と、最初と最後、次の項目、その日だけの変更の有無。押すと開く・たたむ
   function routineSummaryRow(date, routines, skipped, now, next) {
     const key = dateStr(date);
     const open = openDays.has(key);
@@ -324,12 +324,12 @@ const Schedule = (() => {
     const time = document.createElement('span');
     time.className = 'schedule-time allday';
     time.textContent = '毎日';
-    // 2行：「毎日の時刻 ◯件」と、その下に最初〜最後・次の項目（小さく）
+    // 2行：「テンプレートの時刻 ◯件」と、その下に最初〜最後・次の項目（小さく）
     const title = document.createElement('span');
     title.className = 'schedule-title';
     const main = document.createElement('span');
     main.className = 'routine-summary-main';
-    main.textContent = `毎日の時刻 ${routines.length}件`;
+    main.textContent = `テンプレートの時刻 ${routines.length}件`;
     title.append(main);
     const nx = routines.find((r) => sameEvent(r, next));
     const sub = [routines.length ? `${hm(routines[0].at)}〜${hm(routines[routines.length - 1].at)}` : '', nx ? `次 ${nx.title} ${hm(nx.at)}` : ''].filter(Boolean).join(' ・ ');
@@ -425,14 +425,14 @@ const Schedule = (() => {
     num.className = 'cal-date';
     num.textContent = String(date.getDate());
     b.append(num);
-    // その日だけ区分を変えた日（D-190）：いつもは休日の出勤日に「出」、いつもは平日の休みの日に「休」
+    // その日だけ区分を変えた日（D-190）：いつもは休日の出勤日に「出」、休みの日に「休」。足した型（D-251）は名前の1文字め、型の日を平日にしたら「平」
     const own = Routine.load().days[dateStr(date)];
     if (own) {
       const mark = document.createElement('span');
       mark.className = 'cal-daytype';
-      mark.textContent = own === 'weekday' ? '出' : '休';
+      mark.textContent = own === 'holiday' ? '休' : own !== 'weekday' ? [...Routine.nameOf(own)][0] : Routine.usualTypeOf(date) === 'holiday' ? '出' : '平';
       num.append(mark);
-      b.setAttribute('aria-label', `${b.getAttribute('aria-label')} この日だけ${own === 'weekday' ? '平日' : '休日'}`);
+      b.setAttribute('aria-label', `${b.getAttribute('aria-label')} この日だけ${Routine.nameOf(own)}`);
     }
     for (let lane = 0; lane < CELL_TAGS; lane++) {
       const x = lanes[lane];
@@ -488,22 +488,32 @@ const Schedule = (() => {
     $('cal-day-list').replaceChildren(...(rows.length ? rows : [noneRow()]));
   }
   // ---------- その日だけの区分（D-190） ----------
-  const TYPE_NAMES = { weekday: '平日', holiday: '休日' };
+  // 足した型（D-251）があれば、平日・休日の右に並べる（その分、日付の下の行に移す）。なければ今までどおり
+  const typeBox = $('cal-daytype');
   // 下の1行は、いつもの区分と違う日だけ（D-203）。変えた直後の知らせも兼ねる
   function renderDayType() {
     const type = Routine.typeOf(selected), usual = Routine.usualTypeOf(selected);
-    for (const b of document.querySelectorAll('#cal-daytype [data-daytype]')) b.setAttribute('aria-pressed', String(b.dataset.daytype === type));
-    $('cal-daytype-status').textContent = type === usual ? '' : `この日だけ${TYPE_NAMES[type]}（いつもは${TYPE_NAMES[usual]}）`;
+    const r = Routine.load();
+    typeBox.parentElement.classList.toggle('many', r.types.length > 0);
+    for (const b of [...typeBox.querySelectorAll('[data-daytype^="t"]')]) b.remove();
+    typeBox.append(...r.types.map((t) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cut-btn quiet chip';
+      b.dataset.daytype = t.id;
+      b.textContent = t.name;
+      return b;
+    }));
+    for (const b of typeBox.children) b.setAttribute('aria-pressed', String(b.dataset.daytype === type));
+    $('cal-daytype-status').textContent = type === usual ? '' : `この日だけ${Routine.nameOf(type, r)}（いつもは${Routine.nameOf(usual, r)}）`;
   }
-  for (const b of document.querySelectorAll('#cal-daytype [data-daytype]')) {
-    b.addEventListener('click', () => {
-      const type = b.dataset.daytype;
-      if (type === Routine.typeOf(selected)) return;
-      if (!Routine.setDayType(selected, type)) { $('cal-daytype-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
-      Sound.play('select');
-      window.dispatchEvent(new Event('routinechange')); // ホームの記録ボタン・声掛けの予約・予定の画面を決め直す
-    });
-  }
+  typeBox.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-daytype]');
+    if (!b || b.dataset.daytype === Routine.typeOf(selected)) return;
+    if (!Routine.setDayType(selected, b.dataset.daytype)) { $('cal-daytype-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
+    Sound.play('select');
+    window.dispatchEvent(new Event('routinechange')); // ホームの記録ボタン・声掛けの予約・予定の画面を決め直す
+  });
   // ---------- 1日の輪（D-108） ----------
   // 描く順（あとのものが上）と色（D-111。そのほかは置いたときに選んだ色）
   const order = { sleep: 0, work: 1, meal: 2, bath: 2, task: 3, free: 3, other: 3, event: 4 };
@@ -517,11 +527,11 @@ const Schedule = (() => {
     return e;
   }
   const pt = (min, r) => { const a = (min / 1440) * 2 * Math.PI - Math.PI / 2; return [RING.c + r * Math.cos(a), RING.c + r * Math.sin(a)]; };
-  function arc(m0, m1, r0 = RING.r0, r1 = RING.r1) {
+  function arc(m0, m1, r0 = RING.r0, r1 = RING.r1, at = pt, k = 1) { // at・k：輪の座標を画面の座標に直すとき（D-261）
     const span = Math.min(m1 - m0, 1439.9);
     const large = span > 720 ? 1 : 0;
-    const [x0, y0] = pt(m0, r1), [x1, y1] = pt(m0 + span, r1), [x2, y2] = pt(m0 + span, r0), [x3, y3] = pt(m0, r0);
-    return `M${x0} ${y0}A${r1} ${r1} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${r0} ${r0} 0 ${large} 0 ${x3} ${y3}Z`;
+    const [x0, y0] = at(m0, r1), [x1, y1] = at(m0 + span, r1), [x2, y2] = at(m0 + span, r0), [x3, y3] = at(m0, r0);
+    return `M${x0} ${y0}A${r1 * k} ${r1 * k} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${r0 * k} ${r0 * k} 0 ${large} 0 ${x3} ${y3}Z`;
   }
   // 'HH:MM' → その日（朝4時区切りの日）の時点。深夜0〜4時は次の暦日
   function routineAt(day, hhmm) {
@@ -692,7 +702,9 @@ const Schedule = (() => {
       root.removeEventListener('pointermove', move);
       root.removeEventListener('pointerup', up);
       root.removeEventListener('pointercancel', up);
-      if (sel && (sel.start !== sel.orig.start || sel.end !== sel.orig.end)) saveSel(); // 離したらすぐ保存（D-127）
+      const changed = sel && (sel.start !== sel.orig.start || sel.end !== sel.orig.end);
+      if (changed && practice) { practice.moved = true; practice.on.moved(); render(new Date(), true); } // 練習は保存しない（D-261）
+      else if (changed) saveSel(); // 離したらすぐ保存（D-127）
       else render(new Date(), true);
     };
     root.addEventListener('pointermove', move);
@@ -757,9 +769,47 @@ const Schedule = (() => {
   // 輪の外を押したら選ぶのをやめる（D-131）。動かした時刻は離したときに保存済みなので、つまみを消して確定の見た目にする。
   // 押したもの（ボタンなど）の動きを先に済ませるよう、押した所より後（document の click）で外す
   document.addEventListener('click', (e) => {
-    if (!sel || (e.target instanceof Element && e.target.closest('#day-ring'))) return;
+    if (!sel || practice || (e.target instanceof Element && e.target.closest('#day-ring'))) return;
     if (saving) sel.drop = true; else clearSel();
   });
+
+  // ---------- 初めての人の練習（D-261。案内の表示は guide.js） ----------
+  // 今日の輪で、動かせるものを1つだけ動かしてもらう。動かした時刻はどこにも保存せず、声掛けの予約も変えない
+  let practice = null; // { key, moved, on: { drawn, moved, refused } }
+  const PRACTICE_MIN = 75; // 分。短い項目でも、名前の札が欠けず、指で押せる幅を明るく残す
+  const PRACTICE_FIRST = ['lunch', 'dinner', 'breakfast', 'bath']; // この順に探し、なければほかの動かせるもの
+  function practiceBlock(blocks) {
+    const free = (b) => (b.rt ? !b.cut.start && !b.cut.end && !(b.fixed && (b.fixed.start || b.fixed.end)) : b.kind !== 'event' || Boolean(b.ref && b.ref.editable));
+    const onTop = (b) => blocks.every((o) => o === b || order[o.kind] < order[b.kind] || o.end <= b.start || o.start >= b.end); // 上に何も重なっていない
+    const rank = (b) => { const i = PRACTICE_FIRST.indexOf(b.routine && b.routine.id); return i < 0 ? PRACTICE_FIRST.length : i; };
+    return blocks.filter((b) => free(b) && onTop(b)).sort((a, b) => rank(a) - rank(b))[0] || null;
+  }
+  // 始める。動かせるものがなければ null。「月」を開いていた人にも「1日」を見せる（選んだ見せ方は変えず、次に開いたら「月」に戻す）
+  function startPractice(on) {
+    const b = practiceBlock(dayBlocks(startOfDay(new Date())));
+    if (!b) return null;
+    if (mode !== 'day') { mode = 'day'; backToMonth = true; }
+    dayShown = startOfDay(new Date());
+    sel = null;
+    practice = { key: keyOf(b), moved: false, on };
+    render(new Date(), true);
+    return { title: b.title, area: practiceArea, end: () => { const done = practice.moved; practice = null; clearSel(); if (done) say.react('schedule_practice.done'); } };
+  }
+  let backToMonth = false;
+  function practiceSpan(b, d0) {
+    const m0 = (b.start - d0) / 60000, m1 = (b.end - d0) / 60000, pad = Math.max(SNAP, (PRACTICE_MIN - (m1 - m0)) / 2);
+    return [m0 - pad, m1 + pad];
+  }
+  // 明るく残す所（画面の座標）：選ぶ前はその弧だけ、選んだあとは動かす先が見えるように輪の全体。box は輪の全体
+  function practiceArea() {
+    const box = $('day-ring').firstElementChild.getBoundingClientRect(), k = box.width / 320, d0 = dayShown.getTime();
+    const b = dayBlocks(dayShown).find((x) => keyOf(x) === practice.key);
+    const R = RING.c * k;
+    if (sel || !b) return { box, path: `M${box.left} ${box.top + R}a${R} ${R} 0 1 1 ${R * 2} 0a${R} ${R} 0 1 1 ${-R * 2} 0Z` };
+    const at = (m, r) => { const [x, y] = pt(m, r); return [box.left + x * k, box.top + y * k]; };
+    const [m0, m1] = practiceSpan(b, d0);
+    return { box, at: at((m0 + m1) / 2, RING.r1)[0], path: arc(m0, m1, RING.r0 - 4, RING.r1 + 4, at, k) }; // at：三角が指す所
+  }
 
   function renderDay(now) {
     selSeg = null;
@@ -868,11 +918,12 @@ const Schedule = (() => {
     root.append(center, sub);
     // 選んだ予定（D-124）：両端に大きなつまみ。つまみで伸び縮み、弧を持って時間帯ごと動かす
     if (sel && sel.date === dateStr(date) && selSeg) drawHandles(root, d0);
-    root.classList.toggle('editing', Boolean(sel && sel.movable && sel.date === dateStr(date)));
+    root.classList.toggle('editing', Boolean(practice || (sel && sel.movable && sel.date === dateStr(date))));
     // 押した所（D-129）：予定・輪に置いた時間・毎日の時刻は、押すと直す・入れる画面、長押しで選んで伸び縮み・移動。空いている所は何を入れるかを選ぶ
     const hitAt = (min) => { const at = d0 + min * 60000; return [...blocks].sort((a, c) => order[c.kind] - order[a.kind]).find((b) => b.start <= at && at < b.end); };
     root.addEventListener('click', (e) => {
       if (dragged) { dragged = false; return; } // ドラッグ・長押しのあとの押した扱いは無視
+      if (practice) { practice.on.refused(); return; } // 練習では、押しただけでは何も開かない（D-261）
       const min = minuteAt(root, e);
       if (min === null) { if (sel) clearSel(); return; } // 輪の真ん中など、輪から離れた所を押しても選ぶのをやめる（D-131）
       const hit = hitAt(min);
@@ -884,10 +935,15 @@ const Schedule = (() => {
     root.addEventListener('pointerdown', (e) => {
       dragged = false; // 新しく押したら、前のドラッグの印は消す（離した直後のタイマーより先に次の押す操作が届くことがある）
       endPress();
-      if (startDrag(root, e, d0, blocks)) return;
       const min = minuteAt(root, e);
+      let hit = min === null ? null : hitAt(min);
+      if (practice && !sel && min !== null) { // 練習：明るく残した所なら、その項目を押したことにする
+        const b = blocks.find((x) => keyOf(x) === practice.key), [m0, m1] = b ? practiceSpan(b, d0) : [0, 0];
+        hit = min >= m0 && min <= m1 ? b : null;
+      }
+      if (practice && (practice.moved || !(e.target.closest('[data-drag]') || (hit && keyOf(hit) === practice.key) || (sel && e.target.closest('.ring-seg.selected'))))) { dragged = true; practice.on.refused(); return; }
+      if (startDrag(root, e, d0, blocks)) return;
       if (min === null) return;
-      const hit = hitAt(min);
       if (!hit || (hit.kind === 'event' && !(hit.ref && hit.ref.editable))) return; // 動かせない予定は選ばない
       press = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { press = null; dragged = true; select(hit, date); Sound.play('cursor'); }, LONG_PRESS) }; // 長押しで選んだ（R8）
     });
@@ -918,6 +974,7 @@ const Schedule = (() => {
     ul.append(...dayRows(date, now, nextEvent(now)));
     sec.append(ul);
     $('schedule-days').replaceChildren(sec);
+    if (practice) practice.on.drawn();
   }
   // 空いている所（と睡眠・仕事の時間）：何を入れるかを選ぶ（D-112）。押した時刻（30分単位）から1時間、次に何かある時刻の手前まで
   function openSlotAt(date, min, blocks) {
@@ -957,6 +1014,7 @@ const Schedule = (() => {
   }
   function setMode(next) {
     mode = next;
+    backToMonth = false;
     try { localStorage.setItem(MODE_KEY, mode); } catch (_) {}
     render(new Date(), true);
   }
@@ -1324,11 +1382,12 @@ const Schedule = (() => {
   $('cal-next').addEventListener('click', () => moveMonth(1));
   $('cal-today').addEventListener('click', () => { cursor = null; render(new Date(), true); });
 
-  onShow('schedule', () => render(new Date(), true)); // 開くたびに作り直す（ほかの画面でタスクの期限を変えたときも合うように）
+  onShow('schedule', () => { if (backToMonth && !practice) { backToMonth = false; mode = 'month'; } render(new Date(), true); }); // 開くたびに作り直す（ほかの画面でタスクの期限を変えたときも合うように）
   setInterval(() => { if (location.hash === '#schedule') render(); }, 1000);
   window.addEventListener('routinechange', () => render(new Date(), true)); // 毎日の時刻を変えたら描き直す
+  window.addEventListener('routinetoast', (e) => toast.show(e.detail.message, e.detail.undo)); // 足した型を消した知らせ（取り消せる。D-251）
   window.addEventListener('routineday', (e) => { $('routine-msg').textContent = e.detail; }); // その日だけ変えた知らせ // 「あと何分」と過ぎた予定を、分が変わったら直す
   render();
 
-  return { render, refresh: () => render(new Date(), true), showDay };
+  return { render, refresh: () => render(new Date(), true), showDay, startPractice };
 })();

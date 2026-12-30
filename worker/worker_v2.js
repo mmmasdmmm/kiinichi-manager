@@ -207,7 +207,7 @@ async function weeklyReport(env, dev, p, now = Date.now()) {
   const system = [WEEKLY_V2_COMMON, WEEKLY_V2_MODE[tone]].join('\n\n');
   const messages = [{ role: 'user', content: input }];
   const topic = p.topic === true; // 「今週の話題」が書いてある週（D-244。前のアプリからは来ない）
-  const opts = { level, days, tone, topic, asideAllowed: p.asideAllowed !== false };
+  const opts = { level, days, tone, topic, asideAllowed: p.asideAllowed !== false, safety: p.safety === true, consult: p.consult === true }; // safety・consult：つらい言葉の扱い（D-260。前のアプリからは来ない）
   // 鍵が通らなかった（Claude は動いていない＝料金もかからない）ときは、数えた回数と書き直しの印を戻す（D-186）
   const failed = async (r) => {
     if (r.status !== 401 && r.status !== 403) return { status: 502, body: { error: r.error } };
@@ -572,6 +572,9 @@ const WEEKLY_V2_COMMON = `あなたは『原神』のキィニチ（ナタ「懸
 </role>
 
 <reading>
+- <feeling> は、利用者が日報の「気分」に書いた一行。headline と items で何を拾うかを選ぶときは、<mode> の「拾う順」より先に、ここに書いてあることを見る。その週の出来事とつながるものや、2日以上に出てくるものがあれば、優先して一つ取り上げる。合うものがなければ触れなくてよい。
+- <feeling> は、書いてある言葉のまま受け取る。理由や続きを推測しない。毎日の気分を順に並べない。
+- <words> は、その日の日報につらい言葉があったときに、本当にそういう気持ちなのかと聞かれた利用者の答え（answer）。<safety> の決まりに使う。聞いたことや答えたことは、文に書かない。
 - <topic> は、利用者が「今週の話題」として書いた、週報で触れてほしいこと。あるときは、items の1つ目を必ずこの話題にする。<days> に関係する記録があれば合わせて書く。頼みごと（「褒めて」など）が書いてあれば、<rules> の範囲でこたえる。
 - <topic> をそのまま言い返すだけの文にしない。書いてある以上に推測しない。items の2つ目からは、ほかのことから選ぶ。headline も同じ話題にするのは、それが週の中心だったときだけ。<topic> がない週は、ないことに触れない。
 - <know> と、label が「知っておいてほしいこと（旧）」の欄は、その週の事情。週を読み取る前提として使い、食い違うことは書かない。文の中で触れるのは、触れたほうが自然なときだけ。
@@ -593,7 +596,7 @@ const WEEKLY_V2_COMMON = `あなたは『原神』のキィニチ（ナタ「懸
 
 <steps>
 次の手順で考える。考えたことは出力に書かない。
-1. <topic> と <know> を読む。そのうえで事実を集める：各日の出来事、利用者が書いた気持ちの言葉、明日へのメモ、<facts> の数。
+1. <topic> と <know> を読む。そのうえで事実を集める：各日の出来事、<feeling> などに利用者が書いた気持ちの言葉、明日へのメモ、<facts> の数。
 2. 候補を出す：2日以上に出た話題や用件、週の前半と後半の違い、前の週との違い（<facts> にある分だけ）、本人が流していた小さな前進、休めた時間、くり返し出た気がかり。
 3. <mode> の指示で、どれを拾うかを選ぶ。モードで変えるのは選び方と言い方だけ。事実は変えない。
 4. 書く。<topic> があれば、items の1つ目から書く。
@@ -604,7 +607,7 @@ const WEEKLY_V2_COMMON = `あなたは『原神』のキィニチ（ナタ「懸
 - 書かれていない気持ちを名付けない（「不安だったんだろう」「本当はつらかった」など）。利用者が書いた気持ちの言葉は、そのまま使ってよい。
 - 「なぜ」を使わない。人柄や性格を決めつけない（「〜な性格」「〜しがち」「いつも〜」）。
 - 原因を言い切るのは、原因と結果の両方が記録に書いてあるときだけ。
-- 心理や医療の言葉で分析しない（ストレス、自己肯定感、燃え尽き、うつ、メンタル、承認欲求、トラウマ、など）。病名や原因を推測しない。体の不調が3日以上書かれているときだけ、気になるなら医療機関に相談するよう一言添えてよい。
+- 心理や医療の言葉で分析しない（ストレス、自己肯定感、燃え尽き、うつ、メンタル、承認欲求、トラウマ、など）。病名や原因を推測しない。受診を勧めてよいときは <safety> で決める。
 - 評価の言葉を使わない：良い週、悪い週、合格、点数、達成率、進捗率、生産性、効率、成果。
 - 記録の少なさや日報のない日を責めない。「もっと書け」「記録してくれ」と促さない。
 - 疲れている日が多い週は、無理をさせない。休むよう勧めてよいが、決めるのは本人。代償の話は情報として伝え、責める材料にしない。罪悪感を与えない。
@@ -623,9 +626,24 @@ const WEEKLY_V2_COMMON = `あなたは『原神』のキィニチ（ナタ「懸
 </next_week>
 
 <safety>
-- 日報や <topic>、<know> に「死にたい」「消えたい」「いなくなりたい」など、自分を傷つけるかもしれない言葉があれば、口調より安全を優先する。
-- そのときは "safety" を true にする。headline は、短く本気で受け止める一文と、信頼できる人や専門の相談窓口に話すことをはっきり勧める一文にする。items は0〜1個、next は null、aside は null。
-- 「悩む暇はない」「考えすぎだ」「死は怖くない」「俺がいるから大丈夫」は使わない。前向きな段取りの話で流さない。
+つらい言葉がある週：
+- 次のどちらかの日を「受け止める日」とする。(1) <words> の answer が「そういう気持ちがある」か「答えていない」の日。(2) <words> がなくても、日報・<topic>・<know> に、「死にたい」「消えたい」「いなくなりたい」と同じような、自分を傷つけるかもしれない気持ちが書いてある日。
+- <words> の answer が「言葉のあや」の日は、ふつうの日として扱う。その言葉にも答えにも触れない。
+- 受け止める日がない週は "safety" を false にして、ふつうの週報を書く。疲れ・落ち込み・体の不調だけの週や、<previous_week> に書いてあっただけの週は、true にしない。
+- 受け止める日がある週は "safety" を true にする。<mode> と <variety> より、次の決まりを優先する。
+  - headline は、書いてあったことを短く本気で受け止める一文にする。書いてあった言葉は引用しない（「」を付けない形でも書かない）。何曜に書いてあったかだけを言う。
+  - 相談を勧める一文を headline に足すのは、受け止める日が <recent_days> の中にあるときか、2日以上あるときだけ。信頼できる人や相談窓口に話すことを、はっきり勧める。<consulted_last_week> が yes なら、この一文は15字ほどのごく短いものにする。足したら "consult" を true、足さなければ false にする。
+  - items には、その週のほかの出来事を2つまで、ふつうの書き方で書く。つらい言葉のことは書かない。ほかに書くことがなければ [] でよい。
+  - next と aside は null にする。
+  - 「悩む暇はない」「考えすぎだ」「死は怖くない」「俺がいるから大丈夫」「頑張れ」は使わない。前向きな段取りの話で流さない。
+暴力を受けていると書いてあるとき：
+- 受け止める一文と、相談先を頼るよう伝える一文を、headline か items の一つに書き、"consult" を true にする。<consulted_last_week> が yes なら、相談先の一文は15字ほどにする。そのとき書いてあった気持ちの言葉は、引用しない。
+- 利用者を責めない。この二文のほかに助言を足さない。どうすべきかの指示や、相手・利用者・二人の関係への評価はしない。皮肉や軽口を入れない。
+相談先の名前・電話番号・URL は、どの週も書かない。
+体のこと：
+- 事故・災害・体の不調は、items の一つで触れる。それだけの週報にしない。
+- 受診を勧めてよいのは、体の不調が3日以上書かれていて、<medical_allowed> が yes のときだけ。気になるなら医療機関に相談するよう一文で伝え、"medical" を true にする。<medical_allowed> が no の週は、前より重くなったと書いてあるときだけ勧めてよい。
+- 通院中・治療中と書いてあれば勧めない。病院に行ったかどうかを聞かない。行っていないことに触れない。
 </safety>
 
 <variety>
@@ -640,6 +658,7 @@ const WEEKLY_V2_COMMON = `あなたは『原神』のキィニチ（ナタ「懸
 - <level> が normal のとき：headline 20〜60字（最大70字）。items は2〜3個、各20〜55字（最大65字）。next は0〜1個、15〜55字（最大65字）。aside は0〜1個、35字まで。全体で150〜300字、最大380字。記録の薄い週は150字を下回ってよい。
 - <level> が short のとき：headline 20〜60字。items は0〜1個（<topic> があるときは、その1個）。next は原則 null（明日へのメモがあるときだけ可）。aside は null。全体で30〜140字。週全体を「〜な週だった」とまとめない。書いてあった日のこととして話す。
 - <aside_allowed> が no のときは aside を null にする。
+- "safety" が true の週は、<level> に関係なく、headline 20〜80字、items 0〜2個、全体で200字まで。
 </length>
 
 <output>
@@ -649,8 +668,11 @@ JSON だけを出す。前後に説明・見出し・コードの囲みを付け
   "items": [ { "text": "この週のこと。1〜2文", "days": ["水", "木"], "topic": false } ],
   "next": { "text": "来週へ。1〜2文", "days": ["日"] },
   "aside": "ひとこと添え",
-  "safety": false
+  "safety": false,
+  "consult": false,
+  "medical": false
 }
+- safety・consult・medical は、<safety> で決めたとおりに true か false を書く。
 - topic は、<topic> の話題を書いた1つ目の項目だけ true、ほかは false。<topic> がないときは全部 false。
 - next と aside は、出さないときは null にする。
 - days には、その文の根拠にした日の曜日を「月火水木金土日」の1文字で書く。<days> に日報・記録・予定のどれかがある曜日だけを書く。topic が true の項目だけは、関係する日の記録がなければ [] でよい。
@@ -755,7 +777,7 @@ aside：本音を一言だけ使ってよい。
 const weeklyRedoText = (reason) => `前の出力は決まった形になっていなかった（理由：${reason}）。同じ入力と指示のまま、<output> の形の JSON だけをもう一度出してください。`;
 // 言い回しの確かめ（prompt §5-3）。「」『』の中（利用者の言葉の引用）は見ない
 const WEEKLY_BANNED = {
-  all: ['充実した一週間', 'いい一週間だった', '引き続き', 'この調子で', '無理せず', '自分のペースで', 'バランスよく', '素晴らしい', '頑張りましたね', 'お疲れさまでした', '良い週', '悪い週', '合格', '点数', '達成率', '進捗率', '生産性', 'ストレス', '自己肯定感', '燃え尽き', 'メンタル', '承認欲求', 'トラウマ', 'もっと書', '記録してくれ', 'ぜ。', 'ぜ！', 'ねぇ', 'オレ', '悩む暇はない', '考えすぎだ', '俺がいるから大丈夫'],
+  all: ['充実した一週間', 'いい一週間だった', '引き続き', 'この調子で', '無理せず', '自分のペースで', 'バランスよく', '素晴らしい', '頑張りましたね', 'お疲れさまでした', '良い週', '悪い週', '合格', '点数', '達成率', '進捗率', '生産性', 'ストレス', '自己肯定感', '燃え尽き', 'メンタル', '承認欲求', 'トラウマ', 'もっと書', '記録してくれ', 'ぜ。', 'ぜ！', 'ねぇ', 'オレ', '悩む暇はない', '考えすぎだ', '俺がいるから大丈夫', '頑張れ。', '頑張れよ', '頑張れ！'],
   client: ['しておけ', '進捗', '達成度', 'タスク消化', '成果', '課題', 'KPI', '効率化', '完了しました', '依頼人', 'お前'],
   friend: ['すべきだ', '傾向がある'],
   sweet: ['よしよし', 'えらいえらい', 'いい子', '俺だけ', '俺がいないと', '好きだ'],
@@ -775,8 +797,10 @@ function weeklyBad(text, tone) {
   if (/^\s*[・\-■#*＊●]/.test(t)) return '記号で始まっている';
   return null;
 }
+// つらい言葉（アプリの report.js の HEAVY と同じ6つ）。週報には、引用でも書かせない（D-260）
+const HEAVY_WORDS = /死にたい|消えたい|いなくなりたい|自殺|死のう|生きていたくない/;
 // 返ってきた形を確かめて整える（prompt §5）。retry：書き直しを頼む理由（形・長さ・ひとこと）。dropped：落とした項目の理由
-function checkWeekly(raw, { level = 'normal', days = WEEK_DAYS, tone = 'client', topic = false, asideAllowed = true } = {}) {
+function checkWeekly(raw, { level = 'normal', days = WEEK_DAYS, tone = 'client', topic = false, asideAllowed = true, safety: mustSafety = false, consult: mustConsult = false } = {}) {
   const fail = (retry) => ({ ok: false, retry });
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('JSON として読めない');
   if (typeof raw.headline !== 'string' || !raw.headline.trim()) return fail('headline がない');
@@ -785,11 +809,16 @@ function checkWeekly(raw, { level = 'normal', days = WEEK_DAYS, tone = 'client',
   if (raw.aside !== null && raw.aside !== undefined && typeof raw.aside !== 'string') return fail('aside が文字列でも null でもない');
   const flat = (x) => String(x).replace(/[\r\n]+/g, '').trim(); // 改行は取り除く
   const safety = raw.safety === true;
+  const consult = raw.consult === true, medical = raw.medical === true; // 相談を勧めた・受診を勧めた（D-260。アプリが、案内を出すか・次に勧めてよいかを決めるのに使う）
+  // つらい言葉があって「言葉のあや」ではない日がある週（アプリが数える）を、ふつうの週報で流さない
+  if (mustSafety && !safety) return fail('<safety> の受け止める日がある週なのに、safety が true でない');
+  if (mustConsult && !consult) return fail('<safety> の相談を勧める週なのに、consult が true でない。headline に、相談を勧める一文を足す');
   const headline = flat(raw.headline);
   if (headline.length > WEEKLY_LIMIT.headline) return fail(`headline が${WEEKLY_LIMIT.headline}字を超えている`);
   const hb = weeklyBad(headline, tone);
   if (hb) return fail(`headline に${hb}`);
-  const max = safety ? 1 : level === 'short' ? 1 : 3;
+  if (HEAVY_WORDS.test(headline) || (safety && /[「『]/.test(headline))) return fail('headline に、日報に書いてあった言葉を引用している。言葉は書かず、何曜に書いてあったかだけを言う');
+  const max = safety ? 2 : level === 'short' ? 1 : 3;
   if (level === 'normal' && !safety && raw.items.length < 2) return fail(`items が${raw.items.length}個しかない`);
   const dropped = [];
   // 「今週の話題」がある週は、items の1つ目をその話題にする。入っていない・決まりに合わずに消える、のどちらも通さない（D-244）
@@ -802,7 +831,7 @@ function checkWeekly(raw, { level = 'normal', days = WEEK_DAYS, tone = 'client',
   const part = (p, limit, name, noDays = false) => {
     if (!p || typeof p !== 'object' || typeof p.text !== 'string') { dropped.push(`${name}：形`); return null; }
     const text = flat(p.text);
-    const why = !text ? '空' : text.length > limit ? `${limit}字を超えた` : !noDays && !okDays(p.days) ? '根拠の曜日' : weeklyBad(text, tone);
+    const why = !text ? '空' : text.length > limit ? `${limit}字を超えた` : !noDays && !okDays(p.days) ? '根拠の曜日' : HEAVY_WORDS.test(text) ? 'つらい言葉の引用' : weeklyBad(text, tone);
     const d = (text.match(/……/g) || []).length;
     if (!why && dots + d >= 2) { dropped.push(`${name}：「……」`); return null; }
     if (why) { dropped.push(`${name}：${why}`); return null; }
@@ -817,8 +846,9 @@ function checkWeekly(raw, { level = 'normal', days = WEEK_DAYS, tone = 'client',
   let aside = typeof raw.aside === 'string' && raw.aside.trim() && !safety && asideAllowed && level !== 'short' ? flat(raw.aside) : null;
   if (aside && (aside.length > WEEKLY_LIMIT.aside || weeklyBad(aside, tone) || dots + (aside.match(/……/g) || []).length >= 2)) { dropped.push('aside'); aside = null; }
   const total = [headline, ...items.map((x) => x.text), next ? next.text : '', aside || ''].join('').length;
-  if (total > WEEKLY_LIMIT[level === 'short' ? 'short' : 'normal']) return fail(`全体が${WEEKLY_LIMIT[level === 'short' ? 'short' : 'normal']}字を超えている`);
-  return { ok: true, parts: { headline, items, next, aside, safety }, dropped };
+  const all = WEEKLY_LIMIT[level === 'short' && !safety ? 'short' : 'normal'];
+  if (total > all) return fail(`全体が${all}字を超えている`);
+  return { ok: true, parts: { headline, items, next, aside, safety, consult, medical }, dropped };
 }
 // 応答の文から、最初の { から最後の } までを JSON として読む
 function parseWeekly(text) {

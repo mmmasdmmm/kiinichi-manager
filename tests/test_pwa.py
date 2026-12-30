@@ -28,6 +28,9 @@ VISIBILITY = """
 Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get() { return window.__vis || 'visible'; } });
 Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get() { return (window.__vis || 'visible') === 'hidden'; } });
 """
+# 初回だけの案内（D-261）は、案内のテスト（GUIDE_NEW を渡す）のほかでは出し終えたことにする
+GUIDE_DONE = "try { if (!localStorage.getItem('db.guide')) localStorage.setItem('db.guide', JSON.stringify({ schedule: { done: true }, records: { done: true }, weekly: { done: true } })); } catch (_) {}"
+GUIDE_NEW = "if (!sessionStorage.getItem('guide')) { sessionStorage.setItem('guide', '1'); localStorage.setItem('db.guide', '{}'); }"
 # 設定済み（ready）の状態を作る
 READY = "localStorage.setItem('setup.done','1')"
 # 予定画面のテスト用の予定（db.events の形。D-165）。前に画面に出していた仮の予定と同じ日・時刻
@@ -151,6 +154,7 @@ class PwaTest(unittest.TestCase):
         def guarded_context(*a, **k):
             ctx = new_context(*a, **k)
             ctx.add_init_script(CSP_GUARD)
+            ctx.add_init_script(GUIDE_DONE)
             return ctx
 
         cls.browser.new_context = guarded_context
@@ -400,7 +404,7 @@ class PwaTest(unittest.TestCase):
         self.setup_next(page, "level")
         self.assertEqual(len(registers()), 2)
         self.assertEqual(page.get_attribute("body", "data-state"), "setup")
-        for now in ("sleep", "day", "meal"):
+        for now in ("sleep", "day", "meal", "vary"):
             self.setup_next(page, now)
         page.click("#setup-start")
         page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
@@ -458,6 +462,7 @@ class PwaTest(unittest.TestCase):
         self.setup_next(page, "day")
         self.setup_next(page, "meal")
         self.assertEqual(self.setup_time(page, "breakfast"), "7:15")  # 自分で動かしたので、もうついてこない
+        self.setup_next(page, "vary")
         self.assertIsNone(page.evaluate("localStorage.getItem('db.routine')"))
         page.evaluate("navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))")  # 読み直しのあとも、本物のセリフ集を読ませる
         with page.expect_navigation(timeout=10_000):
@@ -478,7 +483,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate("Setup.flow()"), ["tone", "code", "level"])
 
     def test_setup_line_and_pages_follow_level(self):
-        """量ごとの違い（D-225）：「ひかえめ」は食事を聞かずに5画面。「しっかり」は日中の時刻と入浴も聞く。光る印と説明が選んだ量に合い、一言は選んだ話し方で出る"""
+        """量ごとの違い（D-225）：「ひかえめ」は食事を聞かない。「しっかり」は日中の時刻と入浴も聞く。光る印と説明が選んだ量に合い、一言は選んだ話し方で出る"""
         page, calls = self.setup_page()
         said = lambda key: self.assertEqual(page.text_content("#setup-line"), page.evaluate("(k) => kinichOnly(candidates(k)[0])", key), key)
         lamps = lambda: page.eval_on_selector_all("#setup-lamps li.on", "els => els.map((e) => e.textContent).join('・')")
@@ -493,9 +498,9 @@ class PwaTest(unittest.TestCase):
         page.wait_for_function("document.getElementById('onboard-setup').dataset.page === 'level'", timeout=5_000)
         said("setup.level")
         self.assertEqual(page.text_content("#setup-level [aria-pressed=true]"), "ふつう")
-        want = {"low": ("起床・就寝", "起床と就寝の時刻になったら声をかけます。", ["tone", "code", "level", "sleep", "day"]),
-                "normal": ("起床・朝食・昼食・夕食・就寝", "起床と就寝は、時刻になったら声をかけます。食事は、30分過ぎても記録がなければ声をかけます。", ["tone", "code", "level", "sleep", "day", "meal"]),
-                "high": ("起床・朝食・始業・昼食・終業・夕食・入浴・就寝", "「ふつう」に加えて、始業・終業・入浴も時刻になったら声をかけます。", ["tone", "code", "level", "sleep", "day", "meal"])}
+        want = {"low": ("起床・就寝", "起床と就寝の時刻になったら声をかけます。", ["tone", "code", "level", "sleep", "day", "vary"]),
+                "normal": ("起床・朝食・昼食・夕食・就寝", "起床と就寝は、時刻になったら声をかけます。食事は、30分過ぎても記録がなければ声をかけます。", ["tone", "code", "level", "sleep", "day", "meal", "vary"]),
+                "high": ("起床・朝食・始業・昼食・終業・夕食・入浴・就寝", "「ふつう」に加えて、始業・終業・入浴も時刻になったら声をかけます。", ["tone", "code", "level", "sleep", "day", "meal", "vary"])}
         for level, (on, note, flow) in want.items():
             page.click(f"#setup-level [data-level={level}]")
             self.assertEqual((lamps(), page.text_content("#setup-level-note"), page.evaluate("Setup.flow()")), (on, note, flow))
@@ -515,6 +520,11 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#setup-start"), "次へ")
         self.setup_next(page, "meal"); said("setup.meal")
         self.assertTrue(page.is_hidden("[data-time=bath]"))
+        self.assertEqual(page.text_content("#setup-start"), "次へ")
+        self.setup_next(page, "vary"); said("setup.vary")
+        page.click("#setup-vary [data-vary=yes]")
+        self.setup_next(page, "types"); said("setup.types")
+        self.assertEqual(page.locator("#setup-steps i").count(), 8)
         self.assertEqual((page.text_content("#setup-start"), page.text_content("#setup-status")), ("通知をオンにして始める", "次に出る確認で「許可」を押してください"))
 
     def test_setup_can_start_without_notifications(self):
@@ -526,6 +536,7 @@ class PwaTest(unittest.TestCase):
         page.click("#setup-level [data-level=low]")
         self.setup_next(page, "sleep")
         self.setup_next(page, "day")
+        self.setup_next(page, "vary")
         self.assertEqual(page.text_content("#setup-start"), "通知をオンにして始める")
         page.click("#setup-start")
         page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
@@ -548,7 +559,7 @@ class PwaTest(unittest.TestCase):
         page.reload()
         page.wait_for_function("dialogue !== null")
         self.assertEqual(page.get_attribute("body", "data-state"), "setup")
-        self.assertEqual(page.evaluate("Setup.flow()"), ["tone", "level", "sleep", "day", "meal"])
+        self.assertEqual(page.evaluate("Setup.flow()"), ["tone", "level", "sleep", "day", "meal", "vary"])
         page.wait_for_timeout(300)
         self.assertIsNone(page.evaluate("(JSON.parse(localStorage.getItem('db.scenes')) || {}).first || null"))
         # 通信できないとき
@@ -562,15 +573,16 @@ class PwaTest(unittest.TestCase):
         self.assertEqual((off.is_enabled("#setup-start"), off.input_value("#setup-invite")), (True, "ABCD-EFGH-JKLM"))
 
     def test_setup_pages_fit_and_lines_stay_in_two_rows(self):
-        """初期設定の画面（D-225）：どの量・どの話し方でも、幅 360・375・390 で一言は2行以内、横にはみ出さず、1画面に収まる。押す所は 44px 以上"""
-        for size in ((360, 740), (375, 667), (390, 844)):
+        """初期設定の画面（D-225）：どの量・どの話し方でも、幅 360・375・390 で一言は2行以内、横にはみ出さず、1画面に収まる。押す所は 44px 以上。
+        「パターンを追加」だけは行が多いので、背の低い端末（高さ 812 より下）では縦に送る（D-252）"""
+        for size in ((360, 740), (375, 667), (375, 812), (390, 844)):
             page = self.new_page(permissions=["notifications"])
             page.set_viewport_size({"width": size[0], "height": size[1]})
             for url, handler in self.REAL_LINES.items():
                 page.route(url, handler)
             page.goto(self.base + "index.html?mode=standalone")
             page.wait_for_function("dialogue !== null")
-            bad = page.evaluate("""() => { const out = []; const $ = (id) => document.getElementById(id);
+            bad = page.evaluate("""() => { const out = [], seen = new Set(); const $ = (id) => document.getElementById(id);
               localStorage.setItem('push.device', JSON.stringify({ id: 'a', secret: 'b', role: 'member' })); // 招待コードの画面を通り抜ける
               for (const level of ['normal', 'high']) for (const tone of ['client', 'friend', 'sweet']) {
                 while (!$('setup-back').hidden) $('setup-back').click();
@@ -582,8 +594,15 @@ class PwaTest(unittest.TestCase):
                   if (!line.textContent || rows > 2.05) out.push([name, '一言', rows]);
                   const root = document.documentElement;
                   if (root.scrollWidth > innerWidth) out.push([name, '横', root.scrollWidth]);
-                  if (root.scrollHeight > innerHeight + 1) out.push([name, '縦', root.scrollHeight]);
+                  const long = innerHeight < 812 && name.endsWith('types') && !$('setup-type').hidden;
+                  if (root.scrollHeight > innerHeight + 1 && !long) out.push([name, '縦', root.scrollHeight]);
                   for (const b of $('onboard-setup').querySelectorAll('button, input')) { const r = b.getBoundingClientRect(); if (r.width && (r.height < 44 || r.left < 0 || r.right > innerWidth)) out.push([name, b.id || b.textContent, r.width, r.height]); }
+                  if (name.endsWith('vary')) document.querySelector('[data-vary=yes]').click(); // 変わる日がある（D-251）
+                  if (name.endsWith('types')) {
+                    const other = document.querySelector('#setup-kind [aria-pressed=false]');
+                    if (other && !seen.has(name)) { seen.add(name); other.click(); continue; } // 休日と新しい型の両方を見る
+                    seen.delete(name);
+                  }
                   if ($('setup-start').textContent !== '次へ') break;
                   $('setup-start').click();
                 }
@@ -1927,14 +1946,13 @@ class PwaTest(unittest.TestCase):
         page.click("#report-save")  # 日曜の日報を保存した → 入口だけ出す。まだ作らない
         page.wait_for_function("document.getElementById('weekly-entry').textContent.includes('今週のふりかえり')", timeout=5_000)
         self.assertTrue(page.is_visible("#weekly-entry"))
-        page.fill("#report-topic", "部屋の片付けのこと")  # 保存したあとに書いても間に合う
         page.evaluate("Weekly.render(); Report.render()")
         page.wait_for_timeout(200)
         self.assertEqual(calls, [])
         page.click("#weekly-entry")
         page.wait_for_function("document.getElementById('weekly-line').textContent.startsWith('月曜の資料作り')", timeout=5_000)
         self.assertEqual(len(calls), 1)
-        self.assertIn("<topic>部屋の片付けのこと</topic>", calls[0]["input"])
+        self.assertIn('<log label="できごと">日曜は部屋を片付けた</log>', calls[0]["input"])
         self.assertEqual(calls[0]["week"], "2026-11-09")
         self.assertIn('<unfinished>日（日報まで。夜の記録はまだ）</unfinished>', calls[0]["input"])
         self.assertIn('<week start="2026-11-09" end="2026-11-15" label="今週" />', calls[0]["input"])
@@ -1970,8 +1988,8 @@ class PwaTest(unittest.TestCase):
         self.assertEqual([title(), off()], ["2週前のふりかえり11/2(月)〜11/8(日)", [False, False]])
         self.assertEqual(page.text_content("#weekly-line"), "静かな週だった。")
         self.assertEqual(page.text_content("#weekly-basis"), "日報 1 日分と記録から書いています")
-        self.assertEqual(page.text_content("#weekly-reply-text"), "あなたの返事：ゆっくりした")
-        self.assertTrue(page.is_visible("#weekly-safety"))  # 相談先の案内は、その週の日報で決まる（D-150）
+        self.assertEqual(page.text_content("#weekly-reply-text"), "あなたのひとこと：ゆっくりした")
+        self.assertEqual(page.locator("#view-summary a[href*=mhlw]:visible").count(), 0)  # 日報につらい言葉があった週を見返しても、相談先の案内は出さない（D-260）
         self.assertEqual(page.eval_on_selector_all("#summary-moods .summary-mood-word", "els => els.map((e) => e.textContent)"), ["—", "疲れた", "—", "—", "—", "—", "—"])
         self.assertEqual(page.eval_on_selector_all("#summary-facts dd", "els => els.map((e) => e.textContent)"), ["1日", "2件"])
         for sel in ("#weekly-reply-open", "#weekly-redo", "#weekly-consent", "#routine-review", "#weekly-none", "#weekly-status"):  # 話し方は依頼人（書いたときは友人）でも、書き直しは出さない
@@ -2822,8 +2840,8 @@ class PwaTest(unittest.TestCase):
 
     # ---------- 日報画面（D-026 ②, D-027） ----------
     def report_page(self, hour=21, minute=0, day=9, reports=None, size=(393, 852)):
-        # 週報を使える端末として開く（使えない端末には「今週の話題」を出さない。D-244）
-        init = "localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123', weekly: true, consent: 2 }));"
+        # 週報を使える端末として開く
+        init = "localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123', weekly: true, consent: 3 }));"
         if reports is not None:
             init += "localStorage.setItem('db.reports', %s)" % json.dumps(json.dumps(reports))
         page = self.clock_page(hour, minute, "#report", day=day, init_script=init, size=size)
@@ -2848,6 +2866,79 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.input_value("#report-memo"), "請求書を確認する")
         self.assertEqual(page.get_attribute("#report-form .mood[data-mood=tired]", "aria-pressed"), "true")
 
+    def test_report_asks_about_heavy_words(self):
+        """つらい言葉（D-260）：保存したら、いつもの返事の代わりに聞く。1日1回まで。答えなくても「相談できる所」は残す"""
+        ask = "……『消えたい』と書いてあるな。本当に、そういう気持ちなのか。"
+        stored = lambda p: json.loads(p.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]
+        state = lambda p: [p.is_visible("#report-reply"), p.is_visible("#report-ask"), p.is_visible("#report-help")]
+        def write(feel="恥ずかしくて消えたい", **kw):
+            page = self.report_page(**kw)
+            page.fill("#report-feel", feel)
+            page.click("#report-form .mood[data-mood=good]")
+            page.click("#report-save")
+            page.wait_for_selector("#report-reply", state="visible", timeout=3_000)
+            return page
+        page = write("静かに終わった")  # ない日は、いつもの返事
+        self.assertEqual((page.text_content("#report-reply-line"), state(page)), ("記録した。明日はそこから始めればいい。", [True, False, False]))
+        self.assertNotIn("heavy", stored(page))
+
+        page = write()
+        page.wait_for_function("t => document.getElementById('report-reply-line').textContent === t", arg=ask)
+        self.assertEqual(state(page), [True, True, True])
+        self.assertEqual(page.eval_on_selector_all("#report-ask button", "els => els.map(e => e.textContent)"), ["そういう気持ちがある", "言葉のあや"])
+        self.assertEqual(page.get_attribute("#report-help", "href"), "https://www.mhlw.go.jp/mamorouyokokoro/")
+        self.assertEqual(page.text_content("#report-help"), "相談できる所厚生労働省「まもろうよ こころ」")
+        self.assertEqual((stored(page)["heavy"]["words"], stored(page)["heavy"]["answer"]), (["消えたい"], None))
+        small = page.evaluate("getComputedStyle(document.querySelector('#report-help .help-name')).fontSize")
+        page.click("#report-ask-yes")
+        self.assertEqual(page.text_content("#report-reply-line"), "書いてくれてよかった。軽くは受け取らない。……俺は、そこへは行けない。誰か一人でいい、話せる相手を頼ってくれ。")
+        self.assertEqual((state(page), stored(page)["heavy"]["answer"]), ([True, False, True], "yes"))
+        big = page.evaluate("getComputedStyle(document.querySelector('#report-help .help-name')).fontSize")
+        self.assertGreater(float(big[:-2]), float(small[:-2]))  # はっきり見せる
+        page.click("#report-save")  # 保存し直しても、重ねて聞かない。「悪くない日だった」のような、いつもの返事も出さない
+        self.assertEqual(state(page), [True, False, True])
+        self.assertIn("書いてくれてよかった", page.text_content("#report-reply-line"))
+
+        page = write()
+        page.click("#report-ask-no")
+        self.assertEqual((page.text_content("#report-reply-line"), state(page), stored(page)["heavy"]["answer"]), ("そうか。", [True, False, False], "no"))
+        page.click("#report-save")
+        page.wait_for_function("document.getElementById('report-reply-line').textContent.startsWith('記録した')")  # 「言葉のあや」の日は、ふつうの日
+
+        page = write()  # 答えずに離れた：重ねて聞かない。「相談できる所」は残す
+        page.evaluate("location.hash = '#home'")
+        page.wait_for_selector("#view-home", state="visible")
+        page.evaluate("location.hash = '#report'")
+        page.wait_for_selector("#view-report", state="visible")
+        self.assertEqual(state(page), [False, False, True])
+        page.click("#report-save")
+        self.assertEqual(state(page), [False, False, True])
+        page.reload()
+        page.wait_for_selector("#view-report", state="visible")
+        page.wait_for_function("dialogue !== null")
+        self.assertEqual((state(page), stored(page)["heavy"]["answer"]), ([False, False, True], None))
+        page.fill("#report-feel", "恥ずかしかった")  # 書き直して言葉がなくなったら、案内も消える
+        page.click("#report-save")
+        page.wait_for_selector("#report-reply", state="visible")
+        self.assertEqual(state(page), [True, False, False])
+
+        for word in ("死にたい", "消えたい", "いなくなりたい", "自殺", "死のう", "生きていたくない"):  # 調べる言葉は6つ。どの欄に書いても見る
+            self.assertEqual(page.evaluate("w => ['feel', 'log', 'memo'].map((k) => Report.heavyOf({ [k]: 'もう' + w + '。' }).words[0])", word), [word] * 3)
+        self.assertIsNone(page.evaluate("Report.heavyOf({ feel: 'つらい', log: '電気を消した' })"))
+        page = write(size=(320, 640))  # 細い画面でも、はみ出さない
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
+        for sel in ("#report-ask-yes", "#report-ask-no", "#report-help"):
+            self.assertGreaterEqual(page.locator(sel).bounding_box()["height"], 44, sel)
+
+    def test_no_ahau_on_the_day_asked(self):
+        """つらい言葉について聞いた日は、アハウの合いの手を出さない（D-260）。次の日からは出す"""
+        line = "dialogue.report_saved.conditions[0].lines = ['……。／ アハウ：やれやれ']; showLine('report_saved.good')"
+        asked = {"mood": "tired", "feel": "消えたい", "savedAt": 1, "heavy": {"words": ["消えたい"], "answer": "no", "at": 1}}
+        for key, shown in (("2026-11-09", False), ("2026-11-08", True)):
+            page = self.clock_page(21, 0, "#home", day=9, init_script="localStorage.setItem('db.reports', %s)" % json.dumps(json.dumps({key: asked})))
+            page.evaluate(line)
+            self.assertEqual((page.text_content("#bubble-text"), page.is_visible("#ahau-line")), ("……。", shown), key)
+
     def test_report_keeps_old_fields(self):
         """なくした欄（「気になったこと」D-240・「知っておいてほしいこと」D-244）。前に書いた分・書きかけは消さず、これまでの日報に元の名前で出す"""
         reports = {"2026-11-08": {"mood": "normal", "concern": "案内文の長さ", "know": "今週は当番", "savedAt": 1}, "2026-11-09": {"mood": "normal", "concern": "朝の分", "know": "薬で眠い", "savedAt": 2}}
@@ -2866,64 +2957,46 @@ class PwaTest(unittest.TestCase):
         stored = json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]
         self.assertEqual((stored["log"], stored["concern"], stored["know"]), ("途中", "前の版の書きかけ", "前の欄の書きかけ"))
 
-    def test_topic_is_one_per_week_and_saves_itself(self):
-        """今週の話題（D-244）：日報の欄のいちばん下・「保存する」の上。週に1つで、書くたびに保存する。月曜の朝4時に空になる。100字まで"""
-        topic = lambda p: json.loads(p.evaluate("localStorage.getItem('db.topic')") or "{}")
-        page = self.report_page(day=11)  # 水曜
-        self.assertEqual(page.text_content("label[for=report-topic]"), "今週の話題")
-        self.assertIsNone(page.get_attribute("#report-topic", "placeholder"))
+    def test_report_feel_field(self):
+        """気分（D-259）：調子とできごとの間の1行の欄。どれも任意なので、これだけでも保存できる。書きかけも残る。キーボードの「次へ」では保存せず、できごとへ移る"""
+        page = self.report_page()
         top = lambda sel: page.eval_on_selector(sel, "e => e.getBoundingClientRect().top")
-        self.assertLess(top("#report-memo"), top("#report-topic"))
-        self.assertLess(top("#report-topic"), top("#report-save"))
-        page.fill("#report-topic", "発表がうまくいった")
-        self.assertEqual(topic(page)["2026-11-09"]["text"], "発表がうまくいった")  # 「保存する」は押していない
-        self.assertIsNone(page.evaluate("localStorage.getItem('db.reports')"))  # 日報は書いたことにならない
-        saved = json.dumps(page.evaluate("localStorage.getItem('db.topic')"))
-        for day, hour, want in ((15, 21, "発表がうまくいった"), (16, 3, "発表がうまくいった"), (16, 4, "")):  # 日曜の夜・月曜の3時台・月曜の4時
-            p = self.clock_page(hour, 0, "#report", day=day, init_script="localStorage.setItem('db.topic', %s); localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123', weekly: true, consent: 2 }));" % saved)
-            p.wait_for_selector("#view-report", state="visible", timeout=3_000)
-            self.assertEqual(p.input_value("#report-topic"), want, (day, hour))
-        p.fill("#report-topic", "次の週の話")
-        self.assertEqual({k: v["text"] for k, v in topic(p).items()}, {"2026-11-09": "発表がうまくいった", "2026-11-16": "次の週の話"})  # 前の週の分は残る（週報に使う）
-        page.fill("#report-topic", "")
-        self.assertEqual(topic(page), {})
-        page.focus("#report-topic")
-        page.keyboard.insert_text("あ" * 120)
-        self.assertEqual(len(page.input_value("#report-topic")), 100)
-        self.assertTrue(page.is_visible("#report-topic-full"))
-        page.keyboard.press("Backspace")
-        self.assertTrue(page.is_hidden("#report-topic-full"))
-
-    def test_topic_only_save(self):
-        """今週の話題だけを書いて「保存する」を押しても、書けていないとは言わない。その日の日報は作らない（D-244）"""
-        page = self.report_page()
-        page.fill("#report-topic", "引っ越しの準備")
-        page.click("#report-save")
-        self.assertEqual(page.text_content("#report-status"), "今週の話題を保存しました（21:00）")
-        self.assertIsNone(page.evaluate("localStorage.getItem('db.reports')"))
-        page.fill("#report-log", "記録")
-        page.click("#report-save")
-        self.assertEqual(page.text_content("#report-status"), "保存済み（21:00）")
-        self.assertNotIn("引っ越し", page.evaluate("localStorage.getItem('db.reports')"))
-
-    def test_topic_only_where_weekly_is_used(self):
-        """今週の話題は週報のための欄。「週報の作成」をオフにした端末・週報の権限がない端末には出さない。書いてあれば出す（D-244）"""
-        page = self.report_page()
-        self.assertTrue(page.is_visible("#report-topic"))
-        page.evaluate("Prefs.set('weekly', false); Report.render()")
-        self.assertTrue(page.is_hidden("#report-topic-field"))
-        self.assertTrue(page.is_visible("#report-memo"))
-        page.evaluate("Prefs.set('weekly', true); localStorage.removeItem('push.device'); Report.render()")
-        self.assertTrue(page.is_hidden("#report-topic-field"))
-        page.evaluate("localStorage.setItem('db.topic', JSON.stringify({ '2026-11-09': { text: '書いてある', at: 1 } }))")
+        self.assertEqual(sorted(["#report-form .mood", "#report-feel", "#report-log", "#report-memo", "#report-save"], key=top), ["#report-form .mood", "#report-feel", "#report-log", "#report-memo", "#report-save"])
+        self.assertEqual(page.eval_on_selector("#report-feel", "e => [e.tagName, e.type, e.maxLength, e.placeholder]"), ["INPUT", "text", 200, ""])
+        self.assertEqual(page.locator("#report-topic, #report-topic-field").count(), 0)  # 今週の話題の欄はない
+        page.fill("#report-feel", "少し緊張した")
+        page.press("#report-feel", "Enter")
+        self.assertEqual((page.evaluate("document.activeElement.id"), page.evaluate("localStorage.getItem('db.reports')")), ("report-log", None))
         page.reload()
         page.wait_for_selector("#view-report", state="visible")
-        self.assertEqual(page.input_value("#report-topic"), "書いてある")
+        self.assertEqual(page.input_value("#report-feel"), "少し緊張した")  # 書きかけ
+        page.click("#report-save")
+        self.assertEqual(page.text_content("#report-status"), "保存済み（21:00）")
+        stored = json.loads(page.evaluate("localStorage.getItem('db.reports')"))["2026-11-09"]
+        self.assertEqual((stored["feel"], stored["log"], stored["memo"], stored["mood"]), ("少し緊張した", "", "", None))
+        # これまでの日報：気分 → できごと → 明日へのメモ。前の版の日報（気分なし）はそのまま
+        page = self.report_page(day=10, reports={"2026-11-09": {"mood": "good", "feel": "楽しい", "log": "映画", "memo": "洗濯", "savedAt": 1}, "2026-11-08": {"mood": "good", "log": "前の版", "savedAt": 1}})
+        self.assertEqual(page.eval_on_selector_all("#report-list li", "els => els.map((e) => [...e.querySelectorAll('dt, dd')].map((x) => x.textContent))"),
+                         [["気分", "楽しい", "できごと", "映画", "明日へのメモ", "洗濯"], ["できごと", "前の版"]])
+
+    def test_topic_written_before_is_kept(self):
+        """今週の話題（D-244）の欄はなくした（D-259）。前に書いた分は消さない。送るものの説明には、まだ送るかもしれない間だけ「今週の話題」を残す"""
+        page = self.report_page()
+        shown = lambda p: p.eval_on_selector_all(".topic-written", "els => els.map((e) => !e.hidden)")
+        self.assertEqual(set(shown(page)), {False})
+        put = "localStorage.setItem('db.topic', JSON.stringify({ '2026-11-09': { text: '発表のこと', at: 1 } }));"
+        for day, want in ((15, True), (22, True), (23, False)):  # その週・次の週（週報は「先週」の分）・2週あと
+            p = self.clock_page(21, 0, "#report", day=day, init_script=put)
+            p.wait_for_selector("#view-report", state="visible", timeout=3_000)
+            self.assertEqual(set(shown(p)), {want}, day)
+            p.fill("#report-log", "a")
+            p.click("#report-save")
+            self.assertEqual(json.loads(p.evaluate("localStorage.getItem('db.topic')"))["2026-11-09"]["text"], "発表のこと")
 
     def test_report_says_the_day_only_once(self):
         """どの日の日報かは、見出しの右の日付だけ（D-218）。欄の名前に「今日の」を付けない。小さい画面でも見出しと重ならない"""
         page = self.report_page(size=(320, 568))
-        self.assertEqual(page.eval_on_selector_all("#report-form .form-label, #report-form label", "els => els.map((e) => e.textContent)"), ["調子", "記録", "明日へのメモ", "今週の話題"])
+        self.assertEqual(page.eval_on_selector_all("#report-form .form-label, #report-form label", "els => els.map((e) => e.textContent)"), ["調子", "気分", "できごと", "明日へのメモ"])
         self.assertEqual(page.eval_on_selector("#view-report h1", "e => e.innerText.replace(/\\s+/g, ' ')"), "REPORT 日報 11月9日(月)")
         box = page.evaluate("""() => { const h = document.querySelector('#view-report h1'), d = document.getElementById('report-date').getBoundingClientRect(), r = document.createRange();
           r.selectNode([...h.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim())); const t = r.getBoundingClientRect(), H = h.getBoundingClientRect();
@@ -3957,7 +4030,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(info, "予定1件")  # 空き時間は出さない（D-107）
         page.click("#summary-next .summary-day[data-date='2026-11-16'] .summary-day-btn")
         items = page.eval_on_selector_all("#summary-next .summary-day[data-date='2026-11-16'] .summary-item", "els => els.map((e) => e.textContent)")
-        self.assertEqual(items[0], "毎日の時刻（平日）：起床 07:00 〜 就寝 23:30")
+        self.assertEqual(items[0], "テンプレートの時刻（平日）：起床 07:00 〜 就寝 23:30")
         self.assertIn("10:00〜11:00　会議A", items)
         # 予定がなければ、気になる所はないと言う
         page.evaluate(self.SUMMARY_EVENTS, [])
@@ -4081,7 +4154,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(r, [570, 450, 0])
 
     def test_summary_review_and_entry(self):
-        """ふりかえりの数字（D-102・D-150）と、ホームの入口（日曜の16時から月曜は目立たせる）"""
+        """ふりかえりの数字（D-102・D-150）と、ホームの入口（光る条件は test_summary_mark_only_while_unread）"""
         reports = {"2026-11-08": {"mood": "good", "done": "a", "savedAt": 1}, "2026-11-10": {"mood": "tired", "savedAt": 1}}
         records = {"2026-11-09": {"wake": {"time": "07:00", "at": 1}, "breakfast": {"skipped": True, "at": 1}},
                    "2026-11-10": {"wake": {"time": "07:05", "at": 1}}}
@@ -4099,8 +4172,9 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#weekly-line"), "先週はよく回した。")  # 前の形の週報（1段落）も出す
         page.click("#view-summary .back")
         page.wait_for_selector("#view-home", state="visible")
-        page = self.clock_page(17, 0, day=15)  # 日曜の夕方
-        self.assertTrue(page.evaluate("document.getElementById('summary-entry').classList.contains('attention')"))
+        for day, hour in ((15, 17), (16, 9)):  # 日曜の夕方・月曜というだけでは光らせない（D-258）
+            page = self.clock_page(hour, 0, day=day)
+            self.assertFalse(page.evaluate("document.getElementById('summary-entry').classList.contains('attention')"))
         for size in ((393, 852), (375, 667)):
             page = self.clock_page(10, 0, "#summary", size=size)
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), size[0])
@@ -4474,7 +4548,7 @@ class PwaTest(unittest.TestCase):
         self.show_day(page, "2026-11-09")
         day = "#schedule-days .schedule-day[data-date='2026-11-09']"
         texts = page.eval_on_selector_all(day + " .schedule-row", "els => els.map((e) => e.textContent)")
-        self.assertEqual(texts[0], "毎日毎日の時刻 8件07:00〜23:30 ・ 次 昼食 12:00開く ▾")
+        self.assertEqual(texts[0], "毎日テンプレートの時刻 8件07:00〜23:30 ・ 次 昼食 12:00開く ▾")
         self.assertFalse(any("起床" in t for t in texts))
         btn = day + " .routine-summary-btn"
         page.click(btn)
@@ -5156,7 +5230,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual((page.input_value("#report-log"), page.input_value("#report-memo")), ("書きかけ", "朝いち"))
         page.click("#report-list li:first-child summary")
         dl = page.text_content("#report-list li:first-child dl")
-        for word in ("記録", "やり残したこと", "請求書", "明日へのメモ", "確認"):
+        for word in ("できごと", "やり残したこと", "請求書", "明日へのメモ", "確認"):
             self.assertIn(word, dl)
         page.evaluate("location.hash = '#tasks'")
         page.click("#done-section summary")
@@ -5445,15 +5519,16 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.get_attribute("#routine-daytime [data-daytime=school]", "aria-pressed"), "true")
         # 「なし」にすると、仕事の行も、声掛けの一覧も、輪の色の一覧もその場で消える
         top = "document.querySelector('#routine-daytime').getBoundingClientRect().top"
-        before = page.evaluate("() => { window.__same = true; return %s; }" % top)
+        before = page.evaluate("() => { window.__same = true; document.querySelector('#routine-daytime').scrollIntoView({ block: 'center' }); return %s; }" % top)
         page.click("#routine-daytime [data-daytime=none]")
+        self.assertAlmostEqual(page.evaluate(top), before, delta=1)  # 上の「仕事」の行が消えても、押したボタンは動かない（D-253）
         self.assertEqual(page.locator("#routine-list li[data-band=work]").count(), 0)
         self.assertEqual(page.locator("#ring-colors [data-ring=work]").count(), 0)
         self.assertEqual(page.locator("#call-list li[data-id^=work_]").count(), 0)
         self.assertNotIn("work_start", self.docked(page))
         page.click("#routine-daytime [data-daytime=work]")
         self.assertTrue(page.evaluate("window.__same === true"), "画面を読み直している")
-        self.assertEqual(page.evaluate(top), before)
+        self.assertAlmostEqual(page.evaluate(top), before, delta=1)
         self.assertEqual(page.get_attribute("#routine-daytime [data-daytime=work]", "aria-pressed"), "true")
         self.assertEqual(page.get_attribute("#routine-daytime [data-daytime=school]", "aria-pressed"), "false")
         self.assertIn("仕事開始", page.text_content("#call-list li[data-id=work_start]"))
@@ -5531,6 +5606,303 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate("[Routine.typeOf(parseDay('2026-11-17')), Routine.typeOf(parseDay('2026-11-18'))]"), ["holiday", "weekday"])
         page.evaluate("RoutineDay.open({ id: 'wake', title: '起床', day: '2026-11-18' })")
         self.assertIn("平日（この日だけ）の時刻", page.text_content("#routine-day-base"))
+
+    TYPED = {"weekday": {"sleep": {"start": "23:00", "min": 480}, "work": {"start": "09:00", "min": 540}, "breakfast": {"start": "07:30", "min": 30}, "lunch": {"start": "12:00", "min": 60}, "dinner": {"start": "19:00", "min": 60}, "bath": {"start": "21:00", "min": 30}},
+             "holiday": {"sleep": {"start": "00:00", "min": 540}, "work": None, "breakfast": {"start": "09:30", "min": 30}, "lunch": {"start": "13:00", "min": 60}, "dinner": {"start": "19:00", "min": 60}, "bath": {"start": "21:00", "min": 30}},
+             "types": [{"id": "t1", "name": "早番の日", "days": [1, 3], "pattern": {"sleep": {"start": "21:30", "min": 450}, "work": {"start": "07:00", "min": 540}, "breakfast": {"start": "05:30", "min": 30}, "lunch": {"start": "11:00", "min": 45}, "dinner": {"start": "18:00", "min": 60}, "bath": None}}],
+             "holidays": [0, 6], "publicHolidays": True, "breaks": [{"start": "2026-11-18", "end": "2026-11-18"}], "days": {"2026-11-12": "t1", "2026-11-14": "t1", "2026-11-16": "weekday", "2026-11-13": "t9"}}
+
+    def typed_init(self, **over):
+        return "localStorage.setItem('db.routine', %s);" % json.dumps(json.dumps({**self.TYPED, **over}, ensure_ascii=False))
+
+    def test_added_type_decides_times_of_its_days(self):
+        """足した型（D-251）：曜日で決まり、祝日と休みの期間は休日が先。その日だけの区分はさらに先。睡眠は起きる日の型で決まる。予定・記録・声掛け・控えも型の時刻"""
+        page = self.clock_page(10, 0, init_script=self.typed_init())
+        kinds = page.evaluate("Object.fromEntries(Array.from({ length: 16 }, (_, i) => `2026-11-${String(9 + i).padStart(2, '0')}`).map((d) => [d.slice(8), Routine.typeOf(parseDay(d))]))")
+        self.assertEqual(kinds, {"09": "t1", "10": "weekday", "11": "t1", "12": "t1", "13": "weekday", "14": "t1", "15": "holiday", "16": "weekday", "17": "weekday", "18": "holiday",
+                                 "19": "weekday", "20": "weekday", "21": "holiday", "22": "holiday", "23": "holiday", "24": "weekday"})  # 13 は無い型なので読まない。23 は祝日の月曜
+        self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-10'))"),
+                         {"wake": "07:00", "breakfast": "07:30", "work_start": "09:00", "lunch": "12:00", "work_end": "18:00", "dinner": "19:00", "bath": "21:00", "sleep": "21:30"})  # 次の日が早番
+        self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-09'))"),
+                         {"wake": "05:00", "breakfast": "05:30", "work_start": "07:00", "lunch": "11:00", "work_end": "16:00", "dinner": "18:00", "bath": None, "sleep": "23:00"})
+        self.assertEqual(page.evaluate("[Routine.lengthFor(parseDay('2026-11-09'), 'lunch'), Routine.lengthFor(parseDay('2026-11-10'), 'lunch')]"), [45, 60])
+        self.assertEqual(page.evaluate("[plannedMinutes(new Date()).lunch, plannedMinutes(new Date()).bath]"), [660, None])  # ホームの記録ボタン
+        self.assertEqual(page.evaluate("Object.entries(Voice.plan(new Date())).filter(([k]) => k.includes('lunch') || k.includes('bath')).map(([k, v]) => [k, hm(new Date(v.at))])"), [["meal:2026-11-09:lunch", "11:30"]])  # 昼食は30分後
+        rows = page.evaluate("Sync.payload().routine")
+        self.assertEqual([r[0] for r in rows[:5]], ["平日", "休日", "早番の日", "早番の日の曜日", "休日の曜日"])
+        self.assertEqual((rows[2], rows[3][1]), (["早番の日", "05:00", "05:30", "07:00", "11:00", "16:00", "18:00", "なし", "21:30"], "月・水"))
+        self.assertEqual(rows[7], ["この日だけの区分", "2026-11-12 早番の日・2026-11-14 早番の日・2026-11-16 平日"])
+        self.assertEqual(page.evaluate("[callTimes('lunch', 0), callTimes('bath', 30), callTimes('dinner', 0), callTimes('sleep', 0)]"),
+                         ["平日 12:00・休日 13:00・早番の日 11:00 ", "平日と休日 21:30 ", "平日と休日 19:00・早番の日 18:00 ", "翌朝が平日 23:00・休日 00:00・早番の日 21:30 "])
+        page.evaluate("RoutineDay.open({ id: 'wake', title: '起床', day: '2026-11-09' })")
+        self.assertEqual(page.text_content("#routine-day-base"), "早番の日の時刻：05:00")
+
+    def test_broken_types_are_not_read(self):
+        """形の違う型・4つめからは読まない。同じ曜日は先の型が取る。型のない保存（前の版）はそのまま読める"""
+        bad = [{"id": "x", "name": "だめ"}, {"id": "t2", "name": "  "}, {"id": "t1", "name": "一", "days": [1, 1, 9, "2"]}, {"id": "t1", "name": "同じ番号"},
+               {"id": "t2", "name": "とても長い名前の型です", "days": [1, 2]}, {"id": "t3", "name": "三"}, {"id": "t4", "name": "四"}]
+        page = self.clock_page(10, 0, init_script=self.typed_init(types=bad))
+        self.assertEqual(page.evaluate("Routine.load().types.map((t) => [t.id, t.name, t.days, Object.keys(t.pattern).length])"), [["t1", "一", [1], 6], ["t2", "とても長い名前の", [2], 6], ["t3", "三", [], 6]])
+        old = {k: v for k, v in self.TYPED.items() if k not in ("types", "days")}
+        page = self.clock_page(10, 0, init_script="localStorage.setItem('db.routine', %s);" % json.dumps(json.dumps(old)))
+        self.assertEqual(page.evaluate("[Routine.load().types, Routine.typeOf(parseDay('2026-11-09')), callTimes('lunch', 0)]"), [[], "weekday", "平日 12:00・休日 13:00 "])
+
+    def test_type_is_added_edited_and_deleted_in_times_panel(self):
+        """型を足すと平日の時刻を写して開き、曜日はほかの区分から移る。名前の変更・削除（取り消せる）"""
+        page = self.clock_page(10, 0, "#schedule", init_script=self.typed_init(types=[], days={}))
+        page.click("#routine-open")
+        tabs = lambda: page.eval_on_selector_all("#routine-modes [aria-pressed]", "els => els.map((e) => [e.textContent, e.getAttribute('aria-pressed')])")
+        days = lambda: page.eval_on_selector_all("#routine-holidays button[aria-pressed=true]", "els => els.map((e) => e.textContent).join('')")
+        saved = lambda: json.loads(page.evaluate("localStorage.getItem('db.routine')"))
+        self.assertEqual((tabs(), page.text_content("#routine-holidays-label"), days()), ([["平日", "true"], ["休日", "false"]], "平日にする曜日", "月火水木金"))
+        self.assertTrue(page.is_hidden("#routine-type-edit"))
+        last = lambda: page.eval_on_selector("#routine-modes", "e => [e.lastElementChild.id, e.lastElementChild.textContent, e.lastElementChild.hasAttribute('aria-pressed')]")
+        self.assertEqual((last(), page.text_content("#routine-panel-title")), (["routine-type-add", "＋ パターンを追加", False], "テンプレートの時刻設定"))  # 区分のいちばん右（D-254）
+        page.click("#routine-type-add")
+        self.assertEqual(page.text_content("#routine-type-title"), "パターンを追加")
+        page.click("#routine-type-save")
+        self.assertEqual(page.text_content("#routine-type-status"), "名前を入力してください")
+        page.fill("#routine-type-name", "休日")
+        page.click("#routine-type-save")
+        self.assertEqual(page.text_content("#routine-type-status"), "「休日」はもうあります。別の名前にしてください")
+        page.fill("#routine-type-name", "早番の日")
+        for w in ("月曜日", "土曜日"):
+            page.click(f"#routine-type-days [aria-label={w}]")
+        page.click("#routine-type-save")
+        self.assertTrue(page.is_hidden("#routine-type"))
+        self.assertEqual((tabs(), page.text_content("#routine-holidays-label"), days()), ([["平日", "false"], ["休日", "false"], ["早番の日", "true"]], "早番の日にする曜日", "月土"))
+        self.assertEqual(page.text_content("#routine-status"), "「早番の日」を追加しました")
+        self.assertEqual(last()[0], "routine-type-add")
+        r = saved()
+        self.assertEqual((r["types"][0]["days"], r["holidays"], r["types"][0]["pattern"]), ([1, 6], [0], r["weekday"]))
+        # 違う時刻だけ直す。平日は変わらない
+        page.click("#routine-list [data-band=work] button")
+        page.fill("#routine-band-start", "07:00")
+        self.assertEqual(page.text_content("#routine-band-name"), "仕事（早番の日）")
+        page.click("#routine-band-close")
+        self.assertEqual([saved()["types"][0]["pattern"]["work"]["start"], saved()["weekday"]["work"]["start"]], ["07:00", "09:00"])
+        page.click("#routine-holidays [aria-label=日曜日を早番の日にする]")
+        self.assertEqual((saved()["holidays"], saved()["types"][0]["days"], page.text_content("#routine-status")), ([], [0, 1, 6], "日曜日を「早番の日」にしました"))
+        page.click("#routine-mode-holiday")
+        page.click("#routine-holidays [aria-label=土曜日を休日にする]")
+        self.assertEqual((saved()["holidays"], saved()["types"][0]["days"]), ([6], [0, 1]))
+        # 名前の変更と削除。その日だけこの型にした日も、いつもの区分に戻る
+        page.evaluate("Routine.setDayType(parseDay('2026-11-12'), 't1')")
+        page.click("#routine-modes [data-type=t1]")
+        page.click("#routine-type-edit")
+        self.assertEqual((page.text_content("#routine-type-title"), page.input_value("#routine-type-name"), page.is_hidden("#routine-type-new")), ("名前の変更・削除", "早番の日", True))
+        page.fill("#routine-type-name", "朝番の日")
+        page.click("#routine-type-save")
+        self.assertEqual(tabs()[2], ["朝番の日", "true"])
+        page.click("#routine-type-edit")
+        page.click("#routine-type-delete")
+        self.assertEqual((tabs(), saved()["types"], saved()["days"]), ([["平日", "true"], ["休日", "false"]], [], {}))
+        self.assertIn("「朝番の日」を削除しました", page.text_content("#schedule-toast"))
+        page.click("#schedule-toast .undo")
+        self.assertEqual((tabs()[2], saved()["types"][0]["days"], saved()["days"]), (["朝番の日", "true"], [0, 1], {"2026-11-12": "t1"}))
+
+    def test_at_most_three_types_and_long_names_fit(self):
+        """型は3つまで。長い名前が並んでも、横にはみ出さず、どれも 44px 以上で押せる（毎日の時刻と「月」）"""
+        types = [{**self.TYPED["types"][0], "id": f"t{i}", "name": n, "days": []} for i, n in ((1, "早番と夜勤の日日"), (2, "在宅勤務のある日"), (3, "アルバイトの日だ"))]
+        for size in ((320, 568), (393, 852)):
+            page = self.clock_page(10, 0, "#schedule", size=size, init_script=self.typed_init(types=types, days={}))
+            page.click("#routine-open")
+            self.assertTrue(page.is_hidden("#routine-type-add"))
+            page.click("#routine-modes [data-type=t3]")
+            page.click("#schedule-mode-month")
+            for sel, n in (("#routine-modes [aria-pressed]", 5), ("#cal-daytype button", 5)):
+                got = page.eval_on_selector_all(sel, "els => els.map((e) => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth && e.scrollWidth <= e.clientWidth; })")
+                self.assertEqual(got, [True] * n, (size, sel))
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), size[0])
+            page.close()
+
+    def test_day_type_can_be_added_type_in_month_view(self):
+        """「月」の「この日の区分」で、足した型を選べる（D-251）。印は名前の1文字め、型の日を平日にしたら「平」"""
+        page = self.clock_page(10, 0, "#schedule", init_script=self.typed_init(days={}))
+        page.click("#schedule-mode-month")
+        page.click(".cal-cell[data-date='2026-11-12']")
+        self.assertEqual(page.eval_on_selector_all("#cal-daytype button", "els => els.map((e) => e.textContent)"), ["平日", "休日", "早番の日"])
+        page.click("#cal-daytype [data-daytype=t1]")
+        self.assertEqual((page.text_content("#cal-daytype-status"), page.text_content(".cal-cell[data-date='2026-11-12'] .cal-daytype")), ("この日だけ早番の日（いつもは平日）", "早"))
+        self.assertEqual(page.evaluate("Routine.timesFor(parseDay('2026-11-12')).work_start"), "07:00")
+        page.click(".cal-cell[data-date='2026-11-11']")
+        self.assertEqual((page.get_attribute("#cal-daytype [data-daytype=t1]", "aria-pressed"), page.text_content("#cal-daytype-status")), ("true", ""))
+        page.click("#cal-daytype [data-daytype=weekday]")
+        self.assertEqual((page.text_content("#cal-daytype-status"), page.text_content(".cal-cell[data-date='2026-11-11'] .cal-daytype")), ("この日だけ平日（いつもは早番の日）", "平"))
+        page.click(".cal-cell[data-date='2026-11-23']")
+        self.assertEqual(page.get_attribute("#cal-daytype [data-daytype=holiday]", "aria-pressed"), "true")
+
+    def test_review_suggestion_uses_added_type(self):
+        """毎日の時刻の見直し（D-159）は、足した型の日なら、その型の時刻を直す"""
+        rec = {f"2026-11-{d:02d}": {"lunch": {"time": "12:30", "at": 1}} for d in (4, 6, 9)}
+        page = self.clock_page(14, 0, "#summary", init_script=self.typed_init(types=[{**self.TYPED["types"][0], "days": [1, 3, 5]}], days={}) + "localStorage.setItem('db.records', %s);" % json.dumps(json.dumps(rec)))
+        page.wait_for_selector("#routine-review-list li", timeout=3_000)
+        self.assertIn("早番の日・昼食 11:00 → 12:30", page.text_content("#routine-review-list"))
+        page.click(".routine-review-change")
+        r = json.loads(page.evaluate("localStorage.getItem('db.routine')"))
+        self.assertEqual([r["types"][0]["pattern"]["lunch"], r["weekday"]["lunch"]["start"]], [{"start": "12:30", "min": 45}, "12:00"])
+
+    LUNCH = """(o) => localStorage.setItem('db.records', JSON.stringify(Object.fromEntries(Object.entries(o).map(([d, t]) => [d, { lunch: { time: t, at: 1 } }]))))"""
+
+    def test_review_counts_last_five_days_of_each_type(self):
+        """見直しの提案は、区分ごとに直近の5日のうち3日以上ずれたら出す（D-255）。週に1日の型なら3週目に出る"""
+        page = self.clock_page(14, 0, "#summary", day=10, init_script=self.typed_init(types=[{**self.TYPED["types"][0], "days": [2]}], breaks=[], days={}, publicHolidays=False))  # 火曜だけ早番（昼食 11:00）
+        got = lambda **over: (page.evaluate(self.LUNCH, {**{d: "11:00" for d in ("2026-10-13", "2026-10-20", "2026-10-27")}, **{k.replace("_", "-")[1:]: v for k, v in over.items()}}),
+                              [(x["type"], x["id"], x["value"], x["count"]) for x in page.evaluate("Summary.suggestions()")])[1]
+        late = "12:30"
+        self.assertEqual(got(_2026_11_03=late, _2026_11_10=late), [])  # 2日だけ
+        self.assertEqual(got(_2026_10_27=late, _2026_11_03=late, _2026_11_10=late), [("t1", "lunch", "12:30", 3)])
+        self.assertEqual(got(_2026_10_06=late, _2026_10_13=late, _2026_10_20=late, _2026_11_03="11:00", _2026_11_10="11:00"), [])  # 直近の5日には2日しかない
+        # 今日は、記録するまで数えない（記録したら、いちばん古い日が外れる）
+        self.assertEqual(got(_2026_10_06=late, _2026_10_20=late, _2026_11_03=late), [("t1", "lunch", "12:30", 3)])
+        self.assertEqual(got(_2026_10_06=late, _2026_10_20=late, _2026_11_03=late, _2026_11_10="11:00"), [])
+        # ほかの区分の日は混ぜない。平日は平日の時刻（12:00）と比べる。向きが違うずれも足さない
+        self.assertEqual(got(_2026_11_03=late, _2026_11_10=late, _2026_11_09="13:30", _2026_11_06="13:30"), [])
+        self.assertEqual(got(_2026_10_27="09:30", _2026_11_03=late, _2026_11_10=late), [])
+        # 8週間より前は見ない（曜日を決めていない型で、使った日が離れているとき）
+        page.evaluate("() => { const r = Routine.load(); r.types[0].days = []; r.days = Object.fromEntries(['2026-09-15', '2026-09-16', '2026-11-10'].map((d) => [d, 't1'])); r.since = {}; Routine.save(r, true); }")
+        self.assertEqual(got(_2026_09_15=late, _2026_09_16=late, _2026_11_10=late), [])
+        page.evaluate("() => { const r = Routine.load(); r.days['2026-09-17'] = 't1'; r.days['2026-09-18'] = 't1'; Routine.save(r, true); }")
+        self.assertEqual(got(_2026_09_16=late, _2026_09_17=late, _2026_11_10=late), [("t1", "lunch", "12:30", 3)])
+
+    def test_review_counts_only_after_times_or_days_changed(self):
+        """時刻・曜日を変えた、型を足したときは、そのあとの記録だけを数える（D-255。過ぎた日の区分は今の設定から出すため）。取り消したら前のとおりに数える"""
+        page = self.clock_page(14, 0, "#summary", day=10, init_script=self.typed_init(types=[{**self.TYPED["types"][0], "days": [2]}], breaks=[], days={}, publicHolidays=False))
+        page.evaluate(self.LUNCH, {**{d: "12:30" for d in ("2026-10-27", "2026-11-03", "2026-11-10")}, **{d: "12:00" for d in ("2026-10-28", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09")}})
+        got = lambda: [(x["type"], x["id"]) for x in page.evaluate("Summary.suggestions()")]
+        edit = lambda js: page.evaluate("(js) => { window.before = Routine.load(); const r = Routine.load(); new Function('r', js)(r); Routine.save(r); }", js)
+        undo = lambda: page.evaluate("Routine.save(window.before, true)")
+        self.assertEqual(got(), [("t1", "lunch")])
+        edit("r.types[0].pattern.lunch.start = '10:30'")  # 時刻を変えた項目だけ数え直す
+        self.assertEqual((got(), page.evaluate("Object.keys(Routine.load().since)")), ([], ["t1|lunch"]))
+        undo()
+        self.assertEqual(got(), [("t1", "lunch")])
+        for js in ("r.types[0].pattern.dinner.start = '17:00'", "r.weekday.lunch.start = '12:15'", "r.days['2026-11-20'] = 't1'"):  # ほかの項目・ほかの区分・これからの日は関係ない
+            edit(js)
+            self.assertEqual(got(), [("t1", "lunch")], js)
+            undo()
+        edit("Routine.putWeekday(r, 3, 't1')")  # 水曜も早番に
+        self.assertEqual(got(), [])
+        undo()
+        edit("Routine.addType(r, '遅番の日', [1, 4, 5], r.types[0].pattern)")  # 月・木・金は 12:00 に食べていた。昼食 11:00 の型を足しても、前の記録とは比べない
+        self.assertEqual(got(), [("t1", "lunch")])
+        undo()
+        # 前の版の控え（since がない）は、最後に保存した時から数える。1つ直しても、ほかの項目はその時のまま
+        page.evaluate("() => { const r = Routine.load(); r.since = null; r.updatedAt = new Date(2026, 9, 27, 12, 0).getTime(); Routine.save(r, true); }")
+        self.assertEqual(got(), [("t1", "lunch")])
+        edit("r.weekday.bath.start = '22:00'")
+        self.assertEqual((got(), page.evaluate("[Routine.countFrom('t1', 'lunch'), Routine.countFrom('weekday', 'bath')].map((t) => new Date(t).getDate())")), ([("t1", "lunch")], [27, 10]))
+        page.evaluate("() => { const r = Routine.load(); r.since = null; r.updatedAt = new Date(2026, 9, 27, 13, 0).getTime(); Routine.save(r, true); }")
+        self.assertEqual(got(), [])
+
+    def test_setup_asks_days_that_differ(self):
+        """初期設定の最後（D-251）：だいたい同じならそのまま始まる。変わる日があれば、もう1画面で休日の時刻と新しい型を直せる。先の時刻を写しておき、違う所だけ変わる"""
+        page, calls = self.setup_page()
+        self.setup_to_level(page)
+        for now in ("sleep", "day", "meal"):
+            self.setup_next(page, now)
+        self.setup_next(page, "vary")
+        self.assertEqual((page.text_content("#setup-vary [aria-pressed=true]"), page.text_content("#setup-start"), page.text_content("#setup-status")), ("だいたい同じ", "通知をオンにして始める", "次に出る確認で「許可」を押してください"))
+        page.click("#setup-vary [data-vary=yes]")
+        self.assertEqual((page.text_content("#setup-start"), page.evaluate("Setup.flow().at(-1)")), ("次へ", "types"))
+        self.setup_next(page, "types")
+        shown = lambda: page.eval_on_selector_all("#onboard-setup [data-diff]", "els => els.filter((e) => !e.hidden).map((e) => [e.dataset.diff, e.querySelector('.diff-time').textContent, e.classList.contains('same')])")
+        self.assertEqual(shown(), [["wake", "6:30", True], ["breakfast", "7:00", True], ["lunch", "12:00", True], ["dinner", "19:00", True], ["sleep", "23:00", True]])  # 朝から夜の順（D-252）。休日は仕事なし。ふつうは入浴を聞かない
+        opened = lambda: page.eval_on_selector_all("#onboard-setup [data-diff]", "els => els.filter((e) => e.querySelector('.diff-edit').checkVisibility()).map((e) => e.dataset.diff)")
+
+        def fill(id, value):  # 押した行だけ − 時刻 ＋ になる（D-252）
+            if opened() != [id]:
+                page.click(f"[data-diff={id}] .diff-row")
+            self.assertEqual(opened(), [id])
+            page.fill(f"[data-diff={id}] input", value)
+
+        self.assertEqual(opened(), ["wake"])
+        fill("wake", "09:00")
+        self.assertEqual([x for x in shown() if not x[2]], [["wake", "9:00", False], ["breakfast", "9:30", False]])  # 朝食は起床の30分後についてくる
+        self.assertEqual(page.text_content("[data-diff=breakfast] small"), "平日 7:00")  # 直した行には平日の時刻を添える
+        self.assertEqual(page.get_attribute("[data-diff=breakfast] .diff-row", "aria-label"), "朝食 9:30（平日は7:00）。直す")
+        page.click("[data-diff=wake] [aria-label='起床を1時間遅く']")
+        page.click("[data-diff=wake] [aria-label='起床を1時間早く']")
+        self.assertEqual(shown()[0], ["wake", "9:00", False])
+        fill("sleep", "08:45")
+        page.click("#setup-start")
+        self.assertIn("1〜16時間にしてください", page.text_content("#setup-status"))
+        fill("sleep", "00:30")
+        page.click("#setup-kind [data-kind=type]")
+        self.assertEqual([x[0] for x in shown()], ["wake", "breakfast", "work_start", "lunch", "work_end", "dinner", "sleep"])
+        self.assertTrue(all(x[2] for x in shown()))  # 休日で直した分は写らない
+        page.click("#setup-start")
+        self.assertEqual(page.text_content("#setup-status"), "名前を入力してください")
+        page.fill("#setup-type-name", "早番の日")
+        page.click("#setup-type-days [data-day='1']")
+        page.click("#setup-type-days [data-day='6']")
+        fill("wake", "05:00")
+        fill("work_start", "07:00")
+        fill("work_end", "16:00")
+        # 開いていない方の時刻がおかしいときは、そちらを開いて理由を出す
+        fill("sleep", "04:30")
+        page.click("#setup-kind [data-kind=holiday]")
+        page.click("#setup-start")
+        self.assertEqual(page.get_attribute("#setup-kind [data-kind=type]", "aria-pressed"), "true")
+        self.assertIn("1〜16時間にしてください", page.text_content("#setup-status"))
+        fill("sleep", "23:00")
+        self.assertIsNone(page.evaluate("localStorage.getItem('db.routine')"))
+        page.click("#setup-start")
+        page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
+        r = json.loads(page.evaluate("localStorage.getItem('db.routine')"))
+        self.assertEqual((r["weekday"]["sleep"], r["weekday"]["work"]), ({"start": "23:00", "min": 450}, {"start": "09:00", "min": 540}))
+        self.assertEqual((r["holiday"]["sleep"], r["holiday"]["work"], r["holiday"]["breakfast"]["start"], r["holidays"]), ({"start": "00:30", "min": 510}, None, "09:30", [0]))
+        t = r["types"][0]
+        self.assertEqual((t["name"], t["days"], t["pattern"]["sleep"], t["pattern"]["work"], t["pattern"]["lunch"]), ("早番の日", [1, 6], {"start": "23:00", "min": 360}, {"start": "07:00", "min": 540}, r["weekday"]["lunch"]))
+
+    def test_setup_type_without_weekday(self):
+        """初期設定で足す型は、曜日を決めなくてもよい（D-252）。曜日なしの型は、月の画面で選んだ日だけに使う"""
+        page, calls = self.setup_page()
+        self.setup_to_level(page)
+        for now in ("sleep", "day", "meal"):
+            self.setup_next(page, now)
+        self.setup_next(page, "vary")
+        page.click("#setup-vary [data-vary=yes]")
+        self.setup_next(page, "types")
+        page.click("#setup-kind [data-kind=type]")
+        page.fill("#setup-type-name", "早番の日")
+        page.click("[data-diff=work_start] .diff-row")
+        page.fill("[data-diff=work_start] input", "07:00")
+        page.click("#setup-start")
+        page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
+        self.assertEqual(page.evaluate("Routine.load().types.map((t) => [t.name, t.days, t.pattern.work.start])"), [["早番の日", [], "07:00"]])
+        self.assertEqual(page.evaluate("[0, 1, 2, 3, 4, 5, 6].map((n) => Routine.typeOf(addDays(parseDay('2026-11-08'), n)))"), ["holiday", *["weekday"] * 5, "holiday"])
+        page.evaluate("Routine.setDayType(parseDay('2026-11-12'), 't1')")
+        self.assertEqual(page.evaluate("['2026-11-12', '2026-11-19'].map((d) => Routine.timesFor(parseDay(d)).work_start)"), ["07:00", "09:00"])
+
+    def test_routine_panel_order_is_same_with_or_without_added_type(self):
+        """毎日の時刻の並び（D-253）：区分 → 曜日 → 時刻 → 共通の設定。型を足しても足さなくても同じ。曜日は、開いている区分にする曜日を出す"""
+        page = self.clock_page(10, 0, "#schedule")
+        page.click("#routine-open")
+        order = lambda: page.evaluate("[...document.getElementById('routine-panel').children].map((e) => e.id || e.className)")
+        want = ["routine-modes", "routine-holidays", "routine-strip", "routine-list", "routine-break-add", "routine-daytime", "routine-status"]
+        before = order()
+        self.assertEqual([x for x in before if x in want], want)
+        head = lambda: (page.text_content("#routine-holidays-label"), page.eval_on_selector_all("#routine-holidays [aria-pressed=true]", "els => els.map((e) => e.textContent).join('')"), page.evaluate("document.getElementById('routine-holidays').offsetTop"))
+        top = head()[2]
+        self.assertEqual(head()[:2], ("平日にする曜日", "月火水木金"))
+        page.click("#routine-holidays [aria-label=月曜日を平日にする]")  # 平日から外した曜日は休日に
+        self.assertEqual((head()[1], page.text_content("#routine-status")), ("火水木金", "月曜日を「休日」にしました"))
+        page.click("#routine-mode-holiday")
+        self.assertEqual(head(), ("休日にする曜日", "日月土", top))
+        page.click("#routine-holidays [aria-label=月曜日を休日にする]")
+        self.assertEqual((head()[1], page.text_content("#routine-status")), ("日土", "月曜日を「平日」にしました"))
+        page.click("#routine-type-add")
+        page.fill("#routine-type-name", "早番の日")
+        page.click("#routine-type-save")
+        self.assertEqual((order(), head()[:2]), (before, ("早番の日にする曜日", "")))
+        top = head()[2]  # 足すと区分が2行になることがある。切り替えでは動かない
+        self.assertTrue(page.is_visible("#routine-type-note"))
+        page.click("#routine-holidays [aria-label=水曜日を早番の日にする]")
+        page.click("#routine-mode-weekday")
+        self.assertEqual((head()[1:], page.is_hidden("#routine-type-note")), (("月火木金", top), True))
+        page.click("#routine-holidays [aria-label=水曜日を平日にする]")
+        self.assertEqual((head()[1], page.evaluate("Routine.load().types[0].days")), ("月火水木金", []))
 
     def real_lines(self, key, cond):
         """本物のセリフ（app/data/dialogue.json）の、その条件の文（3つの関係性すべて）"""
@@ -5872,7 +6244,7 @@ class PwaTest(unittest.TestCase):
         self.addCleanup(ctx.close)
         ctx.add_init_script(READY)
         ctx.add_init_script(VISIBILITY)
-        ctx.add_init_script("localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123', weekly: true, consent: 2 })); if (!localStorage.getItem('db.prefs')) localStorage.setItem('db.prefs', JSON.stringify({ voice: false }));" + init)
+        ctx.add_init_script("localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123', weekly: true, consent: 3 })); if (!localStorage.getItem('db.prefs')) localStorage.setItem('db.prefs', JSON.stringify({ voice: false }));" + init)
         ctx.route(self.WORKER + "/**", handler)
         page = ctx.new_page()
         errors = []
@@ -5902,7 +6274,7 @@ class PwaTest(unittest.TestCase):
                      '日報を書いた日：3日（月・水・金）', '中身のある日：3日', '調子：元気0・ふつう1・疲れた2・未記入4',
                      '調子の並び：月 疲れた／火 未記入／水 ふつう／木 未記入／金 疲れた／土 未記入／日 未記入', '「疲れた」の最長の連続：1日（月）',
                      '就寝の記録：1日分。1時を過ぎた日：1日（月）', '完了したタスク：0件',
-                     '<day w="月" date="11/9">\n<mood>疲れた</mood>\n<log label="今日の記録">資料作り</log>\n<life>起床 07:40、休憩1回、夕食なし（本人が選んだ）、就寝 01:30</life>\n</day>',
+                     '<day w="月" date="11/9">\n<mood>疲れた</mood>\n<log label="できごと">資料作り</log>\n<life>起床 07:40、休憩1回、夕食なし（本人が選んだ）、就寝 01:30</life>\n</day>',
                      '<day w="火" date="11/10">\n<report>なし</report>\n</day>', '<left label="やり残したこと（旧）">見積もり</left>', '<memo label="明日へのメモ">買い物</memo>',
                      '<day w="土" date="11/14">\n<report>なし</report>\n<life>起床 09:30</life>\n</day>'):
             self.assertIn(part, x)
@@ -5932,6 +6304,54 @@ class PwaTest(unittest.TestCase):
         page.evaluate("location.hash = '#summary'")
         self.assertTrue(page.is_hidden("#weekly"))
 
+    def test_summary_mark_only_while_unread(self):
+        """ホームの右上の印（D-258）：読んでいない週報を読める間だけ光らせ、読んだら消す。曜日と時刻では決めない"""
+        lit = lambda p: p.evaluate("document.getElementById('summary-entry').classList.contains('attention')")
+        unread = lambda p: [k for k, w in json.loads(p.evaluate("localStorage.getItem('db.weekly') || '{}'")).items() if w.get("unread")]
+        put = lambda **ls: "".join("localStorage.setItem('%s', %s);" % (k.replace("__", "."), json.dumps(json.dumps(v))) for k, v in ls.items())
+        reports = self.WEEK_REPORTS
+        page, calls = self.weekly_page(reports, day=17, hour=10, view="home")  # 火曜に開いた：作り終えたら光る
+        page.wait_for_function("document.getElementById('summary-entry').classList.contains('attention')", timeout=5_000)
+        self.assertEqual((len(calls), unread(page)), (1, ["2026-11-09"]))
+        page.evaluate("location.hash = '#report'")  # 日報の画面を開いただけでは消えない
+        self.assertEqual((lit(page), unread(page)), (True, ["2026-11-09"]))
+        page.evaluate("location.hash = '#home'")
+        page.click("#summary-entry")
+        page.wait_for_selector("#weekly", state="visible")
+        self.assertEqual((lit(page), unread(page), len(calls)), (False, [], 1))  # 読んだら消す
+        page.evaluate("location.hash = '#home'")
+        self.assertFalse(lit(page))
+        # 週次サマリーを開いたまま作り終えた分は、読んだことにする。裏にいる間に作り終えた分は、戻って見えたとき
+        page, _ = self.weekly_page(reports)
+        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+        self.assertEqual((lit(page), unread(page)), (False, []))
+        # 印のない前からの週報は、読んだものとして扱う（更新したときに光らせない）
+        page, _ = self.weekly_page(reports, view="home", extra_init=put(db__weekly={"2026-11-09": {"text": "x", "at": 1}}))
+        self.assertFalse(lit(page))
+        # 日曜の日報を保存したあと：開けば読めるので、作る前から光らせる。日報を保存するまでは光らせない
+        page, calls = self.weekly_page(reports, day=15, hour=21, view="report", extra_init=put(db__weekly={"2026-11-02": {"text": "x", "at": 1}}))
+        self.assertFalse(lit(page))
+        page.fill("#report-log", "日曜は部屋を片付けた")
+        page.click("#report-save")
+        page.wait_for_function("document.getElementById('summary-entry').classList.contains('attention')", timeout=3_000)
+        self.assertEqual(calls, [])
+        page.evaluate("location.hash = '#home'")
+        page.click("#summary-entry")
+        page.wait_for_function("document.getElementById('weekly-line').textContent.startsWith('月曜の資料作り')", timeout=5_000)
+        self.assertEqual((lit(page), unread(page), len(calls)), (False, [], 1))
+        # 作れなかったとき・週報を使わないとき・同意がまだのとき・日報のない週は光らせない
+        page, calls = self.weekly_page(reports, view="home", fail=True)
+        page.wait_for_function("document.getElementById('weekly-status').textContent.includes('作成できませんでした')", timeout=5_000)
+        self.assertEqual((len(calls), lit(page)), (1, False))
+        sunday = dict(reports, **{"2026-11-15": {"mood": "good", "log": "a", "savedAt": 4, "formAt": 4}})
+        for name, extra, weeks in (("オフ", put(db__prefs={"voice": False, "weekly": False}), sunday),
+                                   ("同意がまだ", "localStorage.setItem('push.device', JSON.stringify({ id: 'tok', secret: '123', weekly: true }));", sunday),
+                                   ("日報なし", "", {"2026-11-15": {"mood": "good", "savedAt": 4, "formAt": 4}})):
+            page, calls = self.weekly_page(weeks, day=15, hour=22, view="home", extra_init=extra)
+            self.assertEqual((name, lit(page), calls), (name, False, []))
+        page, _ = self.weekly_page(sunday, day=15, hour=22, view="home")  # 比べるための同じ日。使う人には光る
+        self.assertTrue(lit(page))
+
     def test_weekly_on_invite_server_needs_permission_and_consent(self):
         """招待制の送信サーバー（D-171 ⑤・D-173）：週報の権限がない端末は作らない。権限があっても、送るものに同意するまでは作らない。
         同意したら作り、前の送信サーバー向けの形（summary・previous）は送らない"""
@@ -5958,7 +6378,7 @@ class PwaTest(unittest.TestCase):
         self.assertNotIn("previous", calls[0])
         self.assertEqual(calls[0]["v"], "weekly-v2")
         self.assertTrue(page.is_hidden("#weekly-consent"))
-        self.assertTrue(json.loads(page.evaluate("localStorage.getItem('push.device')"))["consent"] == 2)
+        self.assertTrue(json.loads(page.evaluate("localStorage.getItem('push.device')"))["consent"] == 3)
 
     def test_weekly_asks_again_when_more_is_sent(self):
         """送るものを増やしたら、前の内容に同意した端末にもう一度確認する（D-240）。増えたものを書く。初めての端末には出さない"""
@@ -5972,6 +6392,10 @@ class PwaTest(unittest.TestCase):
         page.click("#weekly-consent-yes")
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
         self.assertEqual(len(calls), 1)
+        page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev({"consent": 2}))  # D-240 のあとに同意した端末には、そのあと増えた分だけを書く（D-260）
+        page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
+        self.assertEqual(calls, [])
+        self.assertIn("増えたのは、日報の気分と、日報につらい言葉があったときに選んだ答えです。", page.inner_text("#weekly-consent-more"))
         page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev({}))
         page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
         self.assertTrue(page.is_hidden("#weekly-consent-more"))
@@ -5980,6 +6404,19 @@ class PwaTest(unittest.TestCase):
                 self.assertIn(text, page.text_content(where))
 
     TOPIC = "localStorage.setItem('db.topic', JSON.stringify({ '2026-11-09': { text: '発表のこと\\nA<B&C', at: 1 }, '2026-11-16': { text: '今の週の話', at: 2 } }));"
+
+    def test_weekly_sends_the_feeling(self):
+        """気分（D-259）：調子の次に渡す。気分だけを書いた日も、中身のある日に数える"""
+        reports = {k: dict(v) for k, v in self.WEEK_REPORTS.items()}
+        reports["2026-11-09"]["feel"] = "緊張した<A&B>"
+        reports["2026-11-12"] = {"mood": None, "feel": "ほっとした", "log": "", "memo": "", "savedAt": 4}
+        page, calls = self.weekly_page(reports)
+        page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+        x = calls[0]["input"]
+        self.assertIn('<mood>疲れた</mood>\n<feeling label="気分">緊張した＜A&B＞</feeling>\n<log label="できごと">資料作り</log>', x)
+        self.assertIn('<mood>未記入</mood>\n<feeling label="気分">ほっとした</feeling>\n</day>', x)
+        self.assertIn("中身のある日：4日", x)
+        self.assertEqual((x.count("<feeling"), calls[0]["topic"]), (2, False))
 
     def test_weekly_starts_with_the_topic(self):
         """今週の話題（D-244）：その週の分を入力のいちばん上に入れ、書いてあることも伝える。「この週のこと」の1つとして出す。日ごとに書いた前の欄も渡す"""
@@ -6019,13 +6456,13 @@ class PwaTest(unittest.TestCase):
     def test_weekly_sends_full_text(self):
         """書いた文は途中で切らずに送る（D-240。前は1つの欄を400字で切っていて、続きが抜け落ちていた）。全部の欄を上限まで書いた週でも、送信サーバーの上限に収まる"""
         end = lambda c, n: c * (n - 4) + "【末尾】"
-        reports = {f"2026-11-{d:02d}": {"mood": "tired", "log": end("あ", 1000), "know": end("い", 1000), "memo": end("う", 200), "tasks": ["仕" * 40 + str(i) for i in range(30)], "savedAt": d} for d in range(9, 16)}
+        reports = {f"2026-11-{d:02d}": {"mood": "tired", "feel": end("え", 200), "log": end("あ", 1000), "know": end("い", 1000), "memo": end("う", 200), "tasks": ["仕" * 40 + str(i) for i in range(30)], "savedAt": d} for d in range(9, 16)}
         events = [{"id": f"e{i}", "title": "予" * 100, "allDay": True, "date": "2026-11-09", "endDate": "2026-11-15"} for i in range(30)]
         old = {"2026-11-02": {"parts": {**self.WEEK_PARTS, "headline": "前" * 70}, "tone": "client", "v": "weekly-v2", "level": "normal", "at": 1, "reply": {"text": "返" * 300, "at": 1, "edits": 0}}}
         page, calls = self.weekly_page(reports, extra_init="localStorage.setItem('db.events', %s); localStorage.setItem('db.weekly', %s);" % (json.dumps(json.dumps(events)), json.dumps(json.dumps(old))))
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
         x = calls[0]["input"]
-        self.assertEqual(x.count("【末尾】"), 21)
+        self.assertEqual(x.count("【末尾】"), 28)
         limit = int(re.search(r"WEEKLY_V2_MAX_INPUT = (\d+)", (APP_DIR.parent / "worker" / "worker_v2.js").read_text(encoding="utf-8")).group(1))
         self.assertLess(len(x), limit)
         self.assertIn("、ほか20件</events>", x)
@@ -6180,19 +6617,64 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#weekly-next-text"), "う" * 90 + "（月）")
         self.assertEqual(page.text_content("#weekly-aside"), "え" * 50)
 
-    def test_weekly_safety_note_from_reports(self):
-        """D-150（spec §9）：その週の日報に重い言葉があれば、週報の結果に関係なく、キャラクターの口調ではない相談先の案内を出す"""
-        reports = dict(self.WEEK_REPORTS, **{"2026-11-12": {"mood": "tired", "log": "もう消えたい", "savedAt": 4}})
-        page, calls = self.weekly_page(reports, fail=True)
+    HEAVY_WEEK = {"2026-11-09": {"mood": "tired", "log": "会議", "savedAt": 1}, "2026-11-11": {"mood": "normal", "log": "資料", "savedAt": 2}}
+
+    def test_weekly_help_only_after_advice(self):
+        """つらい言葉（D-260）：週報の画面では、日報の言葉だけでは案内を出さない。相談を勧めた週報の下にだけ、小さく「相談できる所」を出す"""
+        reports = dict(self.HEAVY_WEEK, **{"2026-11-12": {"mood": "tired", "feel": "もう消えたい", "savedAt": 4}})
+        help_shown = lambda p: p.is_visible("#weekly-help")
+        page, calls = self.weekly_page(reports, fail=True)  # 週報が作れなかった週
         page.wait_for_function("document.getElementById('weekly-status').textContent.includes('作成できませんでした')", timeout=5_000)
-        self.assertTrue(page.is_visible("#weekly-safety"))
-        self.assertIn("相談窓口", page.text_content("#weekly-safety"))
-        self.assertEqual(page.get_attribute("#weekly-safety a", "href"), "https://www.mhlw.go.jp/mamorouyokokoro/")
-        self.assertTrue(page.eval_on_selector("#weekly-safety", "e => !e.closest('.dialogue')"))  # キィニチの面の外
-        for key, hidden in (("2026-11-09", False), ("2026-11-02", True)):  # 今週の話題に書いた分も見る（その週のものだけ。D-244）
-            page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init="localStorage.setItem('db.topic', JSON.stringify({ '%s': { text: '消えたい', at: 1 } }));" % key)
+        self.assertEqual(page.locator("#view-summary a[href*=mhlw]:visible").count(), 0)
+        base = {"headline": "受け止める。", "items": [{"text": "月曜のこと。", "days": ["月"]}], "next": None, "aside": None}
+        for flags, want in (({"safety": True, "consult": False, "medical": False}, False), ({"safety": True, "consult": True, "medical": False}, True),
+                            ({"safety": False, "consult": True, "medical": False}, True), ({"safety": False, "consult": False, "medical": True}, False),
+                            ({"safety": True}, True), ({"safety": False}, False)):  # 後ろの2つは、貼り替える前の送信サーバー（safety なら、いつも勧めていた）
+            page, calls = self.weekly_page(reports, reply={"ok": True, "week": "2026-11-09", "v": "weekly-v2", "tone": "client", "parts": dict(base, **flags), "cached": False})
             page.wait_for_selector("#weekly", state="visible", timeout=5_000)
-            self.assertEqual(page.is_hidden("#weekly-safety"), hidden, key)
+            self.assertEqual(help_shown(page), want, flags)
+        page, calls = self.weekly_page(reports, reply={"ok": True, "week": "2026-11-09", "v": "weekly-v2", "tone": "client", "parts": dict(base, safety=True, consult=True, medical=False), "cached": False})
+        page.wait_for_selector("#weekly-help", state="visible", timeout=5_000)
+        self.assertEqual(page.get_attribute("#weekly-help", "href"), "https://www.mhlw.go.jp/mamorouyokokoro/")
+        self.assertEqual([page.text_content("#weekly-help .help-name"), page.text_content("#weekly-help .help-from")], ["相談できる所", "厚生労働省「まもろうよ こころ」"])
+        self.assertTrue(page.evaluate("document.getElementById('weekly').getBoundingClientRect().bottom <= document.getElementById('weekly-help').getBoundingClientRect().top"))  # 週報の下
+        self.assertTrue(page.eval_on_selector("#weekly-help", "e => !e.closest('.dialogue') && e.getBoundingClientRect().height >= 44"))
+
+    def test_weekly_sends_answer_to_heavy_words(self):
+        """つらい言葉（D-260）：本人の答えを渡す。「言葉のあや」の日は数えない。相談を勧めるのは、作る日かその前の日に書いてあるか、2日以上あるとき"""
+        heavy = lambda w, a: {"words": [w], "answer": a, "at": 1}
+        tag = lambda c, t: re.search(r"<%s>(.*?)</%s>" % (t, t), c["input"]).group(1)
+        thu = lambda **x: dict({"mood": "tired", "feel": "消えたい", "savedAt": 4}, **x)
+        def sent(extra, **kw):
+            page, calls = self.weekly_page(dict(self.HEAVY_WEEK, **extra), **kw)
+            page.wait_for_selector("#weekly", state="visible", timeout=5_000)
+            return calls[0]
+        c = sent({"2026-11-12": thu(heavy=heavy("消えたい", "yes"))})  # 木曜だけ。月曜に作る
+        self.assertIn('<words answer="そういう気持ちがある">消えたい</words>', c["input"])
+        self.assertEqual((c["safety"], c["consult"], tag(c, "recent_days"), tag(c, "consulted_last_week"), tag(c, "medical_allowed")), (True, False, "日", "no", "yes"))
+        c = sent({"2026-11-12": thu()})  # 聞く前の版で保存した日は「答えていない」
+        self.assertIn('<words answer="答えていない">消えたい</words>', c["input"])
+        self.assertEqual((c["safety"], c["consult"]), (True, False))
+        c = sent({"2026-11-12": thu(heavy=heavy("消えたい", "no"))})
+        self.assertIn('<words answer="言葉のあや">消えたい</words>', c["input"])
+        self.assertEqual((c["safety"], c["consult"]), (False, False))
+        c = sent({"2026-11-12": thu(heavy=heavy("消えたい", "no"), log="死にたい")})  # 「言葉のあや」のあとに、別の言葉を書き足した
+        self.assertEqual((c["safety"], c["consult"]), (True, False))
+        c = sent({"2026-11-12": thu(), "2026-11-13": {"mood": "tired", "log": "死にたい", "savedAt": 5}})  # 2日
+        self.assertEqual((c["safety"], c["consult"]), (True, True))
+        c = sent({"2026-11-15": thu()})  # 作る日の前の日（日曜）
+        self.assertEqual((c["safety"], c["consult"]), (True, True))
+        c = sent({"2026-11-15": thu()}, day=17)  # 火曜に作ると、日曜は前の日ではない
+        self.assertEqual((c["safety"], c["consult"], tag(c, "recent_days")), (True, False, "なし"))
+        c = sent({"2026-11-04": thu()})  # 前の週に書いてあっただけ
+        self.assertEqual((c["safety"], c["consult"]), (False, False))
+        # 前の週に相談を勧めたか・3週前までに受診を勧めたか（この週と合わせて4週間に1回）
+        week = lambda key, **parts: "localStorage.setItem('db.weekly', %s);" % json.dumps(json.dumps({key: {"parts": dict({"headline": "前の週。", "items": [], "next": None, "aside": None, "safety": False}, **parts), "tone": "client", "v": "weekly-v2", "at": 1}}))
+        for key, parts, want in (("2026-11-02", {"consult": True, "medical": False}, ("yes", "yes")), ("2026-11-02", {"safety": True}, ("yes", "yes")),
+                                 ("2026-11-02", {"consult": False, "medical": True}, ("no", "no")), ("2026-10-19", {"consult": False, "medical": True}, ("no", "no")),
+                                 ("2026-10-12", {"consult": False, "medical": True}, ("no", "yes")), ("2026-11-02", {"headline": "頭痛が続いた。医療機関に相談してくれ。"}, ("no", "no"))):
+            c = sent({}, extra_init=week(key, **parts))
+            self.assertEqual((tag(c, "consulted_last_week"), tag(c, "medical_allowed")), want, (key, parts))
 
     def test_weekly_levels_and_errors(self):
         """W-2（D-148。spec §5）：書いた日が0日 → AI を呼ばず決まった一言。3日以上かつ80字以上 → 通常版。
@@ -6559,6 +7041,8 @@ class PwaTest(unittest.TestCase):
         self.choose_photo(page, make_png(400, 400, (40, 120, 90, 255)))
         page.click("#portrait-save")
         page.wait_for_selector("#portrait-editor", state="hidden")
+        # 保存した画像を出し終えてから壊す（保存のあとの描き直しが、壊した画像を元に戻すことがある）
+        page.wait_for_function("(() => { const s = document.getElementById('portrait-photo').src, same = s === window.lastSrc; window.lastSrc = s; return same && s.startsWith('blob:'); })()", polling=200)
         page.evaluate("document.getElementById('portrait-photo').src = 'blob:broken'")
         page.wait_for_function("!document.body.classList.contains('has-photo')", timeout=3_000)
         self.assertTrue(page.is_hidden("#portrait-layer"))
@@ -6813,12 +7297,13 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
         self.assertEqual(calls, [])
         self.assertTrue(page.is_hidden("#weekly-reply-form"))
-        self.assertEqual(page.text_content("#weekly-reply-open"), "返事をする")
+        self.assertEqual(page.text_content("#weekly-reply-open"), "キィニチにひとこと書く")
         page.click("#weekly-reply-open")
         self.assertTrue(page.is_visible("#weekly-reply-form"))
         self.assertEqual(page.get_attribute("#weekly-reply-input", "maxlength"), "300")
+        self.assertEqual(page.text_content("label[for=weekly-reply-input]"), "感想や、書き方の希望などを自由に書いてください。次の週報を書くときの参考にします。")  # D-258
         page.click("#weekly-reply-send")  # 空では送らない
-        self.assertIn("返事を書いてください", page.text_content("#weekly-reply-status"))
+        self.assertIn("ひとことを書いてください", page.text_content("#weekly-reply-status"))
         page.fill("#weekly-reply-input", "もう少し短く書いてほしい")
         page.click("#weekly-reply-send")
         page.wait_for_selector("#weekly-reply-ack", state="visible")
@@ -6829,7 +7314,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(stored["reply"]["edits"], 0)
         self.assertEqual(stored["text"], "疲れた日が多い週だったな。")  # 作り直さない
         # 1回だけ書き直せる
-        self.assertEqual(page.text_content("#weekly-reply-open"), "返事を書き直す")
+        self.assertEqual(page.text_content("#weekly-reply-open"), "ひとことを書き直す")
         page.click("#weekly-reply-open")
         self.assertEqual(page.input_value("#weekly-reply-input"), "もう少し短く書いてほしい")
         page.fill("#weekly-reply-input", "短めで、具体的に")
@@ -6852,7 +7337,7 @@ class PwaTest(unittest.TestCase):
         self.assertNotIn("previous", calls2[0])
         self.assertIn("<previous_week>\n<headline>疲れた日が多い週だったな。</headline>\n<next>なし</next>\n<aside>なし</aside>\n<reply>短めで、具体的に</reply>\n</previous_week>", calls2[0]["input"])
         self.assertIn("前の週との違い：日報を書いた日 3日→3日、疲れた 2日→0日", calls2[0]["input"])
-        self.assertEqual(page2.text_content("#weekly-reply-open"), "返事をする")  # 新しい週は新しく書ける
+        self.assertEqual(page2.text_content("#weekly-reply-open"), "キィニチにひとこと書く")  # 新しい週は新しく書ける
         self.assertTrue(page2.is_hidden("#weekly-reply-text"))
 
     def at_ms(self, day, h, m):
@@ -6885,15 +7370,17 @@ class PwaTest(unittest.TestCase):
         local = {k: self.notice(page, k) for k in sched}  # 本文・題名・開く先は端末の控えに
         self.assertEqual(sched["meal:2026-11-09:lunch"]["at"], self.at_ms(9, 12, 30))
         self.assertEqual(local["meal:2026-11-09:lunch"]["at"], self.at_ms(9, 12, 30))
-        self.assertEqual(local["meal:2026-11-09:lunch"]["body"], "そろそろ飯の時間、過ぎてるぞ。食べたら開いて押しておけ。\n押すと昼食を記録")
+        self.assertEqual(local["meal:2026-11-09:lunch"]["body"], "そろそろ飯の時間、過ぎてるぞ。食べたら開いて押しておけ。")  # 押すと記録するのは起床だけ（D-256）
         self.assertIn("trigger=midday_check.meal_overdue&line=0", local["meal:2026-11-09:lunch"]["url"])
         self.assertEqual(sched["meal:2026-11-09:dinner"]["at"], self.at_ms(9, 20, 0))
         self.assertEqual(sched["night:2026-11-09"]["at"], self.at_ms(9, 22, 30))
         self.assertEqual(local["night:2026-11-09"]["body"], "結構残ってるな。今日はここまでにするかどうかは、自分で決めろ。")  # 夕食・入浴・歯磨きの3つ
         self.assertEqual(sched["sleep:2026-11-09"]["at"], self.at_ms(9, 23, 30))
         self.assertEqual(local["sleep:2026-11-09"]["title"], "いちにちキィニチ")
-        self.assertTrue(local["sleep:2026-11-09"]["body"].endswith("\n押すと就寝を記録"))  # D-099・D-245
-        self.assertIn("&record=sleep&day=2026-11-09", local["sleep:2026-11-09"]["url"])
+        for k, id in (("meal:2026-11-09:lunch", "lunch"), ("sleep:2026-11-09", "sleep")):  # 開くだけの項目（D-256）
+            self.assertNotIn("押すと", local[k]["body"])
+            self.assertIn(f"&act={id}&day=2026-11-09", local[k]["url"])
+            self.assertNotIn("record=", local[k]["url"])
         self.assertEqual(local["night:2026-11-09"]["title"], "いちにちキィニチ")  # 夜の残りの声掛けは開くだけ
         page.reload()  # 変わっていなければ送り直さない
         page.wait_for_function("dialogue !== null")
@@ -7203,8 +7690,9 @@ class PwaTest(unittest.TestCase):
                           "call:2026-11-09:bath": "23:00", "sleep:2026-11-09": "00:00"})
         lines = page.evaluate("[candidates('call_on_time.wake'), candidates('call_on_time.breakfast'), candidates('call_late.bath'), candidates('call_late.sleep')]")
         for key, own in zip(("call:2026-11-09:wake", "meal:2026-11-09:breakfast", "call:2026-11-09:bath", "sleep:2026-11-09"), lines):
-            self.assertIn(got[key][1].split("\n押すと")[0], own)  # 本文の下の行に「押すと◯◯を記録」（D-245）
-            self.assertIn("\n押すと", got[key][1])
+            self.assertIn(got[key][1].split("\n押すと")[0], own)
+            self.assertEqual(got[key][1].endswith("\n押すと起床を記録"), key == "call:2026-11-09:wake")  # 本文の下の行は、起床の通知だけ（D-245・D-256）
+            self.assertEqual("押すと" in got[key][1].split("\n")[-1], key == "call:2026-11-09:wake")
         sizes = page.eval_on_selector_all("#call-options button", "els => els.map((b) => b.getBoundingClientRect().height)")
         self.assertTrue(all(h >= 44 for h in sizes), sizes)
         # 起床を記録したら送らない
@@ -7260,7 +7748,7 @@ class PwaTest(unittest.TestCase):
         new.goto(self.base + "index.html?mode=standalone")
         self.assertIsNone(new.evaluate("(JSON.parse(localStorage.getItem('db.prefs')) || {}).callModes || null"))
         new.evaluate("localStorage.setItem('push.device', JSON.stringify({ id: 'a', secret: 'b', role: 'member' }))")  # 招待コードの画面を通り抜ける
-        for _ in range(6):
+        for _ in range(7):  # 最後に「曜日で時刻が変わる日」（D-251）
             new.click("#setup-start")
         new.wait_for_function("document.body.dataset.state === 'ready'", timeout=15_000)
         self.assertEqual(self.call_modes(new), self.CALLS_NORMAL)
@@ -7293,7 +7781,7 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(len(rows) == 11 and all(rows), rows)
 
     def test_tap_notification_records_now(self):
-        """通知を押して開くと、その項目を押した時刻で記録する（D-099）。取り消せる。開き直しても記録し直さない。別の日の通知では記録しない"""
+        """URL に record が付いた通知（起床。前の版が出したほかの項目も）を押して開くと、その項目を押した時刻で記録する（D-099・D-256）。取り消せる。開き直しても記録し直さない。別の日の通知では記録しない"""
         q = "index.html?mode=standalone&source=webpush&trigger=midday_check.meal_overdue&line=0&record=lunch&day=%s"
         page = self.clock_page(12, 40)
         page.goto(self.base + q % "2026-11-09")
@@ -7324,6 +7812,60 @@ class PwaTest(unittest.TestCase):
         page.goto(self.base + "index.html?mode=standalone&source=webpush&trigger=midday_check.break_overdue&line=0&record=break&day=2026-11-09")
         page.wait_for_function("dialogue !== null")
         page.wait_for_function("JSON.parse(localStorage.getItem('db.records') || '{}')['2026-11-09']?.break", timeout=3_000)
+
+    def open_act(self, page, id, day="2026-11-09", trigger="midday_check.meal_overdue"):
+        page.goto(self.base + f"index.html?mode=standalone&source=webpush&trigger={trigger}&line=0&act={id}&day={day}")
+        page.wait_for_function("dialogue !== null")
+        page.wait_for_function("document.getElementById('bubble-text').textContent !== '…'", timeout=3_000)
+
+    def test_tap_notification_only_opens_and_marks_button(self):
+        """起床のほかの通知（D-256）：記録せずに開き、通知と同じセリフを出して、その項目の記録ボタンを主ボタンにする。記録したら、いつもの主ボタンに戻る"""
+        page = self.clock_page(12, 40)
+        recs = lambda: (json.loads(page.evaluate("localStorage.getItem('db.records')") or "{}")).get("2026-11-09", {})
+        dock = lambda: page.eval_on_selector_all(".act", "els => els.map((e) => e.dataset.record)")
+        self.assertEqual(self.primaries(page), ["work_start"])  # いつもは、その時間帯でいちばん早い未記録のもの
+        self.open_act(page, "lunch")
+        self.assertEqual((recs(), self.primaries(page), page.is_visible("#toast")), ({}, ["lunch"], False))
+        self.assertIn(self.bubble(page), self.lines_of("midday_check", "meal_overdue"))
+        self.assertTrue(page.evaluate("document.body.classList.contains('from-notification')"))
+        self.assertNotIn("act=", page.url)
+        r = page.evaluate(self.ACCENT_SCAN, [".nameplate"])
+        self.assertEqual((len(r["bg"]), r["borderBad"]), (1, []))  # 金の塗りは1つのまま（CR-C02）
+        page.click(".act.primary")
+        self.assertEqual((recs()["lunch"]["time"], self.primaries(page)), ("12:40", ["work_start"]))
+        self.assertIn(self.bubble(page), self.lines_of("record_done", "lunch"))
+        # もう記録した項目の通知：促すセリフは出さず、いつもの一言
+        self.open_act(page, "lunch")
+        self.assertNotIn(self.bubble(page), self.lines_of("midday_check", "meal_overdue"))
+        self.assertEqual((recs()["lunch"]["time"], self.primaries(page), page.is_visible("#toast")), ("12:40", ["work_start"], False))
+        page.evaluate("Records.unset('lunch'); Records.skip('lunch', true)")  # 「今日はなし」も同じ
+        self.open_act(page, "lunch")
+        self.assertNotIn(self.bubble(page), self.lines_of("midday_check", "meal_overdue"))
+        self.assertNotIn("lunch", dock())
+        page.evaluate("Records.skip('lunch', false)")
+        # 前の日の通知：セリフは出すが、今日の記録ボタンは目立たせない
+        self.open_act(page, "lunch", day="2026-11-08")
+        self.assertIn(self.bubble(page), self.lines_of("midday_check", "meal_overdue"))
+        self.assertEqual(self.primaries(page), ["work_start"])
+        # 記録ボタンの時間帯を過ぎてから押しても、そのボタンを出す（3つまでのまま）
+        page = self.clock_page(21, 30)
+        self.assertNotIn("lunch", dock())
+        self.open_act(page, "lunch")
+        self.assertEqual((self.primaries(page), "lunch" in dock(), len(dock()) <= 3), (["lunch"], True, True))
+        self.hide_and_return(page, 11 * 60 * 1000)  # 10分以上裏に置いたら、いつものボタンに戻る
+        self.assertNotIn("lunch", dock())
+        self.assertEqual(len(self.primaries(page)), 1)
+
+    def test_act_notification_moves_open_app_to_home(self):
+        """別の画面を開いたままのアプリに通知の URL が渡ったとき（sw.js の open-url）も、ホームに移ってボタンを目立たせる（D-256）"""
+        page = self.clock_page(12, 40, "#tasks")
+        page.wait_for_function("dialogue !== null")
+        page.evaluate("""navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: {
+          type: 'open-url', url: location.origin + '/index.html?source=webpush&trigger=midday_check.meal_overdue&line=0&act=lunch&day=2026-11-09' } }))""")
+        page.wait_for_function("document.body.classList.contains('from-notification')", timeout=3_000)
+        self.assertEqual((page.evaluate("location.hash"), self.primaries(page)), ("#home", ["lunch"]))
+        page.wait_for_timeout(200)
+        self.assertIn(self.bubble(page), self.lines_of("midday_check", "meal_overdue"))
 
     def test_voice_updates_when_recording(self):
         page, calls = self.voice_page(10, 0)
@@ -8315,10 +8857,10 @@ class PwaTest(unittest.TestCase):
         card = lambda sel: page.evaluate("s => document.querySelector(s).closest('section.card').textContent", sel)
         for sel in ("#tone-note", "#sound-volume", "#pref-follow", "#ring-colors", "#pref-weekly", "#pref-voice", "#portrait-state"):  # 保存先
             self.assertIn("端末内に保存し", card(sel), sel)
-        sends = ["その週の日報・今週の話題・記録・予定の名前・タスク名・タイマーの使用回数・話し方", "過去3週間の調子と、起床・就寝の時刻", "前の週の週報と返事"]  # 箇条書き（D-241）
+        sends = ["その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方", "過去3週間の調子と、起床・就寝の時刻", "前の週の週報とひとこと", "日報につらい言葉があったときに選んだ答え"]  # 箇条書き（D-241・D-260）
         for sel in ("#view-settings", "#weekly-consent", "#view-system [data-privacy]"):
             text = page.text_content(sel)
-            self.assertEqual(page.eval_on_selector_all(sel + " .send-list li", "els => els.map(e => e.textContent)"), sends, sel)
+            self.assertEqual(page.eval_on_selector_all(sel + " .send-list li", "els => els.map(e => { const c = e.cloneNode(true); for (const x of c.querySelectorAll('[hidden]')) x.remove(); return c.textContent; })"), sends, sel)
             for part in ("するときに、送信サーバーを通して、次の内容を外部のAIサービスへ送信します。", "送信した内容は、AIの学習には使われません。", "送信サーバーには保存しません。", "原則30日ほど残ります。", "それより長く残ることがあります。",
                          "日報や予定に書いた人の名前などは、そのまま送信します。", "オフにすると、"):  # 学習と、内容の守られ方（D-237）
                 self.assertIn(part, text, sel)
@@ -8398,7 +8940,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate(kept), before)
 
     def test_routine_review_suggestion(self):
-        """毎日の時刻の見直しの提案（D-159）：直近7日で同じ向きに1時間以上ずれた記録が3回以上 → ふりかえりに案。
+        """毎日の時刻の見直しの提案（D-159・D-255）：区分ごとに直近の5日のうち3日以上、同じ向きに1時間以上ずれた → ふりかえりに案。
         新しい時刻は真ん中を30分単位に。起床は睡眠の長さを変える。「変える」は取り消せる。「このまま」はその週はもう出さない"""
         at = lambda d, h, m: int(datetime(2026, 11, d, h, m).timestamp() * 1000)
         rec = lambda d, h, m: {"time": "%02d:%02d" % (h, m), "at": at(d, h, m)}
@@ -8417,7 +8959,7 @@ class PwaTest(unittest.TestCase):
         items = page.query_selector_all("#routine-review-list .routine-review-item")
         self.assertEqual(len(items), 2)
         self.assertIn(page.text_content("[data-review='weekday|bath'] .line"),  # 候補の2つのどちらか
-                      ["入浴、最近21時台が多い。ルーティンを21:30に変えるか？", "入浴は21時台の日が続いている。毎日の時刻を21:30にしておくか？"])
+                      ["入浴、最近21時台が多い。ルーティンを21:30に変えるか？", "入浴は21時台の日が続いている。21:30にしておくか？"])
         self.assertEqual(page.text_content("[data-review='weekday|bath'] .routine-review-what"), "平日・入浴 22:30 → 21:30")
         self.assertEqual(page.text_content("[data-review='weekday|wake'] .routine-review-what"), "平日・起床 07:00 → 08:30（睡眠の長さを変えます）")
         # 変える：起床は睡眠の始まりはそのまま、長さで合わせる
@@ -8432,11 +8974,14 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(len(page.query_selector_all("#routine-review-list .routine-review-item")), 2)
         # このまま：その週は出さない（覚える）。毎日の時刻は変えない
         page.click("[data-review='weekday|bath'] .routine-review-keep")
-        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routineReview')")), {"week": "2026-11-09", "kept": ["weekday|bath"]})
+        self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routineReview')")), {"week": "2026-11-09", "kept": ["weekday|bath"], "seen": {"weekday|bath": at(13, 20, 50)}})
         self.assertEqual(page.evaluate("Routine.load().weekday.bath.start"), "22:30")
         self.assertEqual([x["id"] for x in page.evaluate("Summary.suggestions()")], ["wake"])
-        # 次の週になれば「このまま」は忘れる（直近7日（10〜16日）に3回あれば、また出る。起床は2回になるので出ない）
-        self.assertEqual([x["id"] for x in page.evaluate("Summary.suggestions(new Date(2026, 10, 16, 21, 0))")], ["bath"])
+        # 次の週は、新しくずれた記録が増えたらまた出す。増えていなければ、同じ記録でもう一度は聞かない（D-255）。起床は「このまま」を押していないので出る
+        monday = lambda: [x["id"] for x in page.evaluate("Summary.suggestions(new Date(2026, 10, 16, 22, 0))")]
+        self.assertEqual(monday(), ["wake"])
+        page.evaluate("(t) => { const all = JSON.parse(localStorage.getItem('db.records')); all['2026-11-16'] = { bath: t }; localStorage.setItem('db.records', JSON.stringify(all)); }", rec(16, 21, 0))
+        self.assertEqual(monday(), ["wake", "bath"])
         # 就寝・仕事・食事の当て方：記録した側の端だけ動かす
         r = page.evaluate("""() => { const r = Routine.load();
           Summary.applyTo(r, { type: 'weekday', id: 'sleep', value: '00:30' });
@@ -8923,6 +9468,168 @@ class PwaTest(unittest.TestCase):
             ("#view-settings summary", ["open"]), ("#ring-colors .swatch-btn", ["open"]), ("#ring-color-pick .swatch-btn", []),
             ("#view-settings a.sub-link", []), ("#view-system a.back", []),
         ])
+
+    # ---------- 初回だけの案内（D-261） ----------
+    def guide(self, page):
+        return page.evaluate("""() => { const g = document.getElementById('guide'); return g.open ? [document.getElementById('guide-text').textContent, document.getElementById('guide-later').textContent] : null; }""")
+
+    def watch_nudge(self, page):
+        """文が揺れた回数を window.__nudged に数える（揺れは 300ms で終わるので、あとから見ても分かるように）"""
+        page.evaluate("() => { window.__nudged = 0; new MutationObserver((l) => { if (l.some((m) => m.target.classList.contains('nudge') || (m.oldValue || '').includes('nudge'))) window.__nudged += 1; }).observe(document.getElementById('guide-text'), { attributes: true, attributeFilter: ['class'], attributeOldValue: true }); }")
+
+    def guide_ring(self, page):
+        """輪の上の時刻の位置・長押し・動かす操作"""
+        def at(m, rr=114):
+            return page.evaluate("""([m, rr]) => { const r = document.querySelector('#day-ring svg').getBoundingClientRect();
+              const a = m / 1440 * 2 * Math.PI - Math.PI / 2, k = rr / 320 * r.width;
+              return [r.left + r.width / 2 + k * Math.cos(a), r.top + r.height / 2 + k * Math.sin(a)]; }""", [m, rr])
+        def hold(m, ms=500):
+            page.mouse.move(*at(m)); page.mouse.down(); page.clock.run_for(ms); page.mouse.up(); page.clock.run_for(50)
+        def drag(a, b):
+            page.mouse.move(*at(a)); page.mouse.down(); page.mouse.move(*at(b), steps=4); page.mouse.up(); page.clock.run_for(50)
+        return hold, drag
+
+    def test_guide_schedule_is_a_practice_that_saves_nothing(self):
+        """予定の案内：「月」を開いていた人にも「1日」で始め、昼食だけを動かせる。動かした分は保存せず、閉じると元の時刻に戻る。もう出さない"""
+        for size in ((393, 852), (375, 667)):
+            page = self.clock_page(9, 0, "#home", day=30, size=size, init_script=GUIDE_NEW + "localStorage.setItem('schedule.view', 'month');")
+            page.evaluate("location.hash = '#schedule'")
+            page.clock.run_for(600)
+            hold, drag = self.guide_ring(page)
+            first = ["昼食を長押しで選んでから、動かしてみてください", "あとで"]
+            self.assertEqual(self.guide(page), first)
+            self.assertTrue(page.is_visible("#schedule-day-view"))
+            keep = "JSON.stringify(Object.entries(localStorage).filter(([k]) => k !== 'db.guide' && k !== 'db.lastSeen').sort())"
+            before = page.evaluate(keep)
+            page.evaluate("() => { window.__events = 0; for (const t of ['routinechange', 'calendarchange']) window.addEventListener(t, () => { window.__events += 1; }); }")
+            center = lambda: page.text_content("#day-ring .ring-center")
+            # 文は画面の中に収まり、明るい所に重ならない
+            box = page.eval_on_selector("#guide-text", "e => { const r = e.getBoundingClientRect(), g = document.querySelector('#day-ring svg').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.top >= g.bottom; }")
+            self.assertTrue(box, size)
+            # 暗い所・ほかの項目・短く押すだけでは何も起きず、文が揺れる
+            self.watch_nudge(page)
+            for act in (lambda: page.mouse.click(20, 20), lambda: hold(3 * 60, 60), lambda: hold(12 * 60 + 15, 60)):
+                page.evaluate("window.__nudged = 0")
+                act()
+                self.assertGreater(page.evaluate("window.__nudged"), 0)
+                page.clock.run_for(400)
+                self.assertFalse(page.eval_on_selector("#guide-text", "e => e.classList.contains('nudge')"))
+                self.assertEqual([self.guide(page), page.locator("#day-ring .ring-handle").count(), page.locator("dialog[open]").count()], [first, 0, 1])
+            hold(12 * 60 + 15)
+            self.assertEqual([self.guide(page), center()], [first, "12:00〜12:30"])
+            drag(12 * 60 + 15, 13 * 60 + 15)
+            self.assertEqual([self.guide(page), center()], [["この日の時刻だけを動かせます。練習なので、元の時刻に戻します", "閉じる"], "13:00〜13:30"])
+            drag(13 * 60 + 15, 15 * 60)  # 動かしたあとは、もう動かせない
+            self.assertEqual(center(), "13:00〜13:30")
+            page.click("#guide-later")
+            self.assertEqual([self.guide(page), page.evaluate(keep) == before, page.evaluate("window.__events")], [None, True, 0])
+            # 終わったら画面を上に戻し、彼が一言言う
+            self.assertEqual([page.text_content("#schedule-say-line"), page.evaluate("scrollY"), page.is_visible("#day-legend")], [page.evaluate("candidates('schedule_practice.done')[0]"), 0, True])
+            self.assertIn("昼食 12:00〜12:30", page.get_attribute("#day-ring svg", "aria-label"))
+            self.assertEqual(page.locator("#day-ring .ring-handle").count(), 0)
+            # もう出さない。次に開いたときは、選んでいた「月」に戻る
+            page.evaluate("location.hash = '#home'")
+            page.clock.run_for(11 * 60 * 1000)
+            page.evaluate("location.hash = '#schedule'")
+            page.clock.run_for(600)
+            self.assertEqual([self.guide(page), page.is_visible("#schedule-month-view")], [None, True])
+            # 案内が終われば、いつもどおり動かして保存できる
+            page.click("#schedule-mode-day")
+            page.evaluate("document.getElementById('day-ring').scrollIntoView({ block: 'center' })")
+            hold(12 * 60 + 15)
+            drag(12 * 60 + 15, 12 * 60 + 45)
+            self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routineOverrides')")), {"2026-11-30": {"lunch": "12:30"}})
+
+    def test_guide_later_shows_once_more_at_the_next_chance(self):
+        """「あとで」：何も変えずに閉じ、次の機会（10分以上あと）にもう一度だけ出す。昼食を動かせない日はほかの項目、何も動かせなければ出さない"""
+        page = self.clock_page(13, 0, "#schedule", day=30, init_script=GUIDE_NEW)
+        def again(ms):
+            page.evaluate("location.hash = '#home'")
+            page.clock.run_for(ms)
+            page.evaluate("location.hash = '#schedule'")
+            page.clock.run_for(600)
+            return self.guide(page)
+        page.clock.run_for(600)
+        self.assertIn("昼食を長押し", self.guide(page)[0])
+        hold, drag = self.guide_ring(page)
+        hold(12 * 60 + 15)
+        page.click("#guide-later")
+        self.assertEqual([self.guide(page), page.locator("#day-ring .ring-handle").count()], [None, 0])
+        self.assertNotEqual(page.text_content("#schedule-say-line"), page.evaluate("candidates('schedule_practice.done')[0]"))  # 「あとで」では何も言わない
+        self.assertIsNone(again(60 * 1000))
+        page.evaluate("() => { const d = new Date(); Routine.setOverride(d, 'lunch', null); }")  # 昼食がない日
+        self.assertIn("夕食を長押し", again(11 * 60 * 1000)[0])
+        page.keyboard.press("Escape")
+        self.assertIsNone(again(11 * 60 * 1000))  # 2回まで
+        # 動かせるものがなければ出さず、出した回数にも数えない
+        page.evaluate("() => { localStorage.setItem('db.guide', '{}'); const d = new Date(); for (const k of ['breakfast', 'dinner', 'bath', 'work_start', 'work_end']) Routine.setOverride(d, k, null); }")
+        self.assertIsNone(again(1000))
+        self.assertEqual(page.evaluate("localStorage.getItem('db.guide')"), "{}")
+
+    def test_guide_records_after_the_reply(self):
+        """手動の記録の案内：記録ボタンを押し、返事と取り消しの表示が終わってから「…」、開いた一覧の鉛筆。どちらも、押すと本来の動きをする"""
+        page = self.clock_page(8, 0, "#home", day=30, init_script=GUIDE_NEW)
+        page.click("#record-acts button >> nth=0")
+        page.clock.run_for(3000)
+        self.assertEqual([self.guide(page), page.is_visible("#toast")], [None, True])
+        page.clock.run_for(9000)
+        self.assertEqual(self.guide(page), ["押すと、その日の記録をまとめて見られます", "あとで"])
+        over = "([a, b]) => { const p = document.querySelector(a).getBoundingClientRect(), q = document.querySelector(b).getBoundingClientRect(); return p.left <= q.left && p.top <= q.top && p.right >= q.right && p.bottom >= q.bottom; }"
+        self.assertTrue(page.evaluate(over, ["#guide-hit", "#records-more"]))
+        self.assertEqual(page.get_attribute("#guide-hit", "aria-label"), "ほかの記録")
+        self.watch_nudge(page)
+        page.mouse.click(30, 200)  # 暗い所
+        self.assertGreater(page.evaluate("window.__nudged"), 0)
+        page.click("#guide-hit")
+        self.assertTrue(page.eval_on_selector("#records-sheet", "e => e.open"))
+        page.clock.run_for(600)
+        self.assertEqual(self.guide(page), ["押し忘れたときは、時刻を選んで記録できます", "あとで"])
+        page.wait_for_function(over, arg=["#guide-hit", "#records-sheet-edit"], polling=50, timeout=3_000)  # 一覧がせり上がる動きに合わせて付いていく
+        page.click("#guide-hit")
+        self.assertEqual([self.guide(page), page.get_attribute("#records-sheet-edit", "aria-pressed")], [None, "true"])
+        page.click("#records-sheet-close")
+        page.click("#record-acts button >> nth=0")
+        page.clock.run_for(12000)
+        self.assertIsNone(self.guide(page))  # 一度だけ
+
+    def test_guide_records_waits_for_answers_and_undo(self):
+        """仕事終わりの記録では、調子とタスクを聞かれている間は出さない。取り消した・ほかの画面へ移ったときは、次に記録したときに出す"""
+        page = self.clock_page(18, 0, "#home", day=30, init_script=GUIDE_NEW)
+        page.click("#record-acts button >> nth=0")
+        page.click("#toast .undo")
+        page.clock.run_for(12000)
+        self.assertIsNone(self.guide(page))
+        page.evaluate("pressRecord('dinner')")
+        page.evaluate("location.hash = '#tasks'")
+        page.clock.run_for(12000)
+        page.evaluate("location.hash = '#home'")
+        page.clock.run_for(12000)
+        self.assertIsNone(self.guide(page))
+        page.evaluate("pressRecord('work_end')")
+        page.clock.run_for(12000)
+        self.assertEqual([self.guide(page), page.is_visible("#bubble-mood")], [None, True])
+        page.click("#bubble-mood [data-mood=good]")
+        page.clock.run_for(12000)
+        self.assertEqual(self.guide(page), ["押すと、その日の記録をまとめて見られます", "あとで"])
+        page.click("#guide-later")
+        self.assertEqual([self.guide(page), json.loads(page.evaluate("localStorage.getItem('db.guide')"))["records"]["shown"]], [None, 1])
+
+    def test_guide_weekly_mark_only_when_readable(self):
+        """週報の案内：ホームで、まだ読んでいない週報を読めるときだけ。印を押すと週次サマリーへ移る。週報を使わない人・聞かれている間は出さない"""
+        parts = {"headline": "いい週だった。", "items": [{"text": "資料を書いた。", "days": ["木"]}], "next": None, "aside": None}
+        week = {"2026-11-23": {"parts": parts, "tone": "client", "v": "weekly-v2", "level": "normal", "at": 1, "unread": True}}
+        put = GUIDE_NEW + "if (!localStorage.getItem('db.weekly')) localStorage.setItem('db.weekly', %s);" % json.dumps(json.dumps(week))
+        off = self.clock_page(9, 0, "#home", day=30, init_script=put + "localStorage.setItem('db.prefs', JSON.stringify({ weekly: false }));")
+        off.clock.run_for(1000)
+        self.assertIsNone(self.guide(off))
+        page = self.clock_page(9, 0, "#home", day=30, init_script=put)
+        page.clock.run_for(1000)
+        self.assertEqual(self.guide(page), ["キィニチの週報は、ここから読めます", "あとで"])
+        self.assertEqual(page.get_attribute("#guide-hit", "aria-label"), "週次サマリー")
+        page.click("#guide-hit")
+        page.clock.run_for(500)
+        self.assertEqual([self.guide(page), page.evaluate("location.hash"), page.is_visible("#view-summary")], [None, "#summary", True])
+        self.assertTrue(json.loads(page.evaluate("localStorage.getItem('db.guide')"))["weekly"]["done"])
 
     def test_sw_assets_all_exist_and_cover_app_files(self):
         sw = (APP_DIR / "sw.js").read_text(encoding="utf-8")

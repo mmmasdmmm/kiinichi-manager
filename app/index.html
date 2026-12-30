@@ -81,6 +81,26 @@
     <div data-setup="meal" class="setup-body" hidden>
       <ul class="setup-times"><li data-time="breakfast" data-label="朝食"></li><li data-time="lunch" data-label="昼食"></li><li data-time="dinner" data-label="夕食"></li><li data-time="bath" data-label="入浴" hidden></li></ul>
     </div>
+    <!-- 曜日で時刻が変わる日（D-251）。「変わる日がある」のときだけ、次の画面で休日の時刻か新しい型を直す -->
+    <div data-setup="vary" class="setup-body" hidden>
+      <div id="setup-vary" class="schedule-modes setup-seg" role="group" aria-label="曜日で時刻が変わる日">
+        <button type="button" class="cut-btn quiet chip" data-vary="no">だいたい同じ</button>
+        <button type="button" class="cut-btn quiet chip" data-vary="yes">変わる日がある</button>
+      </div>
+    </div>
+    <div data-setup="types" class="setup-body" hidden>
+      <div id="setup-kind" class="schedule-modes setup-seg" role="group" aria-label="直すもの">
+        <button type="button" class="cut-btn quiet chip" data-kind="holiday">休日の時刻を直す</button>
+        <button type="button" class="cut-btn quiet chip" data-kind="type">パターンを追加</button>
+      </div>
+      <div id="setup-type" class="setup-type">
+        <div class="setup-field"><label class="form-label" for="setup-type-name">名前</label><input id="setup-type-name" type="text" maxlength="8" autocomplete="off" enterkeyhint="done" placeholder="例：早番の日"></div>
+        <div class="setup-field"><span class="form-label" id="setup-type-days-label">曜日</span><div id="setup-type-days" class="due-chips routine-days" role="group" aria-labelledby="setup-type-days-label"></div></div>
+        <p class="setup-type-note">曜日を決めなくても、月のカレンダーで選べます。</p>
+      </div>
+      <!-- 先に聞いた時刻を写しておき、違う所だけ直す（D-252）。朝から夜の順に1列。押した行だけ − と ＋ が出る。直した行には平日の時刻を添える -->
+      <ul class="setup-diff"><li data-diff="wake">起床</li><li data-diff="breakfast">朝食</li><li data-diff="work_start">始業</li><li data-diff="lunch">昼食</li><li data-diff="work_end">終業</li><li data-diff="dinner">夕食</li><li data-diff="bath">入浴</li><li data-diff="sleep">就寝</li></ul>
+    </div>
     <div class="setup-foot">
       <button id="setup-start" type="button" class="cut-btn primary">次へ</button>
       <p id="setup-status" class="status" aria-live="polite"></p>
@@ -93,9 +113,10 @@
     <p><b>端末内に保存する情報：</b>予定、日報、記録、タスク、タイマーの使用回数、週報、通知の文面、立ち絵の画像、設定。機種変更や復元には、設定の「引っ越し」で書き出したファイルを使います。</p>
     <p><b>週報：</b>作成するときに、送信サーバーを通して、次の内容を外部のAIサービスへ送信します。</p>
     <ul class="send-list">
-      <li>その週の日報・今週の話題・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
+      <li>その週の日報・<span class="topic-written" hidden>今週の話題・</span>記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
       <li>過去3週間の調子と、起床・就寝の時刻</li>
-      <li>前の週の週報と返事</li>
+      <li>前の週の週報とひとこと</li>
+      <li>日報につらい言葉があったときに選んだ答え</li>
     </ul>
     <ul class="note note-list">
       <li>送信した内容は、AIの学習には使われません。AIサービスの規約で決まっています。</li>
@@ -117,7 +138,7 @@
         </div>
         <!-- 設定は日常的に開かないので右上（D-019 Q1）。歯車は簡略化すると太陽に見えるためスライダー型 -->
         <div class="home-header-acts">
-          <!-- 週次サマリーの入口（D-102）。日曜の夕方〜月曜は金の点で目立たせる -->
+          <!-- 週次サマリーの入口（D-102）。まだ読んでいない週報を読める間は、金の点で目立たせる（D-258） -->
           <a id="summary-entry" class="icon-btn summary-entry" href="#summary" data-view="summary" aria-label="週次サマリー">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="1"/><path d="M4 10h16M9 3v4M15 3v4M8 15l2.5 2.5L16 13"/></svg>
           </a>
@@ -251,7 +272,7 @@
           <button id="schedule-mode-month" type="button" class="cut-btn quiet chip" aria-pressed="false">月</button>
         </div>
         <!-- 「毎日の時刻」と「予定を足す」は、切り替えと同じ行の小さなアイコン（D-121） -->
-        <button id="routine-open" type="button" class="icon-chip routine-open" aria-expanded="false" aria-controls="routine-panel" aria-label="毎日の時刻">
+        <button id="routine-open" type="button" class="icon-chip routine-open" aria-expanded="false" aria-controls="routine-panel" aria-label="テンプレートの時刻設定">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>
         </button>
         <button id="event-add-open" type="button" class="icon-chip" aria-label="予定を追加">
@@ -260,27 +281,26 @@
       </div>
       <p id="routine-msg" class="status ok" role="status"></p>
       <section id="routine-panel" class="card routine-panel" aria-labelledby="routine-panel-title" hidden>
-        <h2 id="routine-panel-title">毎日の時刻</h2>
-        <p class="note">ホームに記録ボタンが出る時間帯、予定の一覧、声掛けの時刻は、この時刻をもとに決まります。変えると自動で保存します。</p>
-        <!-- 日中の過ごし方（D-187）。仕事・学校・なし。変えると画面を読み直す -->
-        <span class="form-label" id="routine-daytime-label">日中の過ごし方</span>
-        <div id="routine-daytime" class="schedule-modes" role="group" aria-labelledby="routine-daytime-label">
-          <button type="button" class="cut-btn quiet chip" data-daytime="work" aria-pressed="true">仕事</button>
-          <button type="button" class="cut-btn quiet chip" data-daytime="school" aria-pressed="false">学校</button>
-          <button type="button" class="cut-btn quiet chip" data-daytime="none" aria-pressed="false">なし</button>
-        </div>
-        <div class="schedule-modes" role="group" aria-label="平日と休日">
+        <h2 id="routine-panel-title">テンプレートの時刻設定</h2>
+        <!-- 並び（D-253）：区分 → 曜日 → 1日の帯と時刻 → どの区分にも共通の設定 -->
+        <!-- 足した型（D-251）は休日の右に並び、そのいちばん右に「＋ パターンを追加」（D-254。routine.js） -->
+        <div id="routine-modes" class="schedule-modes routine-modes many" role="group" aria-label="時刻の区分">
           <button id="routine-mode-weekday" type="button" class="cut-btn quiet chip" aria-pressed="true">平日</button>
           <button id="routine-mode-holiday" type="button" class="cut-btn quiet chip" aria-pressed="false">休日</button>
+          <button id="routine-type-add" type="button" class="cut-btn quiet chip routine-type-add">＋ パターンを追加</button>
         </div>
+        <div class="routine-days-head">
+          <span class="form-label" id="routine-holidays-label">休日にする曜日</span>
+          <button id="routine-type-edit" type="button" class="text-btn" hidden>名前の変更・削除</button>
+        </div>
+        <div id="routine-holidays" class="due-chips routine-days" role="group" aria-labelledby="routine-holidays-label"></div>
+        <p id="routine-type-note" class="note" hidden>曜日を決めなくても、月のカレンダーで選べます。</p>
         <div id="routine-strip" class="routine-strip" aria-hidden="true">
           <div class="strip-cap"><span id="routine-strip-title">平日の1日</span></div>
           <div id="routine-strip-bar" class="strip-bar"></div>
           <div class="strip-ticks"><span data-at="0">0</span><span data-at="6">6</span><span data-at="12">12</span><span data-at="18">18</span><span data-at="24">24</span></div>
         </div>
         <ul id="routine-list" class="routine-list band-list"></ul>
-        <span class="form-label" id="routine-holidays-label">休日にする曜日</span>
-        <div id="routine-holidays" class="due-chips routine-days" role="group" aria-labelledby="routine-holidays-label"></div>
         <div class="pref-row task-report-row">
           <span id="routine-public-label">祝日も休日にする</span>
           <button id="routine-public" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="routine-public-label">オン</button>
@@ -314,6 +334,14 @@
             <button id="routine-break-save" type="button" class="cut-btn">追加</button>
           </div>
         </div>
+        <!-- 日中の過ごし方（D-187）。仕事・学校・なし -->
+        <span class="form-label" id="routine-daytime-label">日中の過ごし方</span>
+        <div id="routine-daytime" class="schedule-modes" role="group" aria-labelledby="routine-daytime-label">
+          <button type="button" class="cut-btn quiet chip" data-daytime="work" aria-pressed="true">仕事</button>
+          <button type="button" class="cut-btn quiet chip" data-daytime="school" aria-pressed="false">学校</button>
+          <button type="button" class="cut-btn quiet chip" data-daytime="none" aria-pressed="false">なし</button>
+        </div>
+        <p class="note">ホームに記録ボタンが出る時間帯、予定の一覧、声掛けの時刻は、この時刻をもとに決まります。変えると自動で保存します。</p>
         <p id="routine-status" class="status" role="status"></p>
       </section>
 
@@ -519,7 +547,7 @@
 
       <div id="timer-toast" class="toast" role="status" hidden></div>
     </section>
-    <!-- 日報（D-026 ②, D-027。欄は D-149・D-218・D-244）：調子・記録・明日へのメモ → 線で区切って今週の話題（どれも任意）→ 保存 → これまでの日報。主ボタンは「保存する」1つ -->
+    <!-- 日報（D-026 ②, D-027。欄は D-149・D-218・D-259）：調子・気分・できごと・明日へのメモ（どれも任意）→ 保存 → これまでの日報。主ボタンは「保存する」1つ -->
     <section id="view-report" class="view report">
       <!-- どの日の日報かは、見出しの右の日付だけで示す（D-218。0時〜4時は前の日）。欄の名前に「今日の」は付けない -->
       <h1><span class="label-en" aria-hidden="true">REPORT</span>日報 <span id="report-date" class="report-date">-</span></h1>
@@ -537,18 +565,14 @@
           <button type="button" class="cut-btn quiet chip mood" data-mood="normal" aria-pressed="false"><span class="mood-check" aria-hidden="true">✓</span>ふつう</button>
           <button type="button" class="cut-btn quiet chip mood" data-mood="tired" aria-pressed="false"><span class="mood-check" aria-hidden="true">✓</span>疲れた</button>
         </div>
-        <label for="report-log">記録</label>
+        <label for="report-feel">気分</label>
+        <input id="report-feel" type="text" maxlength="200" autocomplete="off" enterkeyhint="next">
+        <label for="report-log">できごと</label>
         <textarea id="report-log" rows="3" maxlength="1000"></textarea>
         <!-- 完了して「日報に入れる」にしたタスク（D-149。本人が書いた文とは分けて持つ） -->
         <p id="report-tasks" class="report-tasks" hidden></p>
         <label for="report-memo">明日へのメモ</label>
         <input id="report-memo" type="text" maxlength="200" autocomplete="off" enterkeyhint="done">
-        <!-- 週報で必ず触れる欄（D-244）。日報と違って週に1つで、書いたものは月曜（朝4時）まで残る。書くたびに保存する。週報を使わない端末には出さない（topic.js） -->
-        <div id="report-topic-field" class="report-topic">
-          <label for="report-topic">今週の話題</label>
-          <textarea id="report-topic" rows="2" maxlength="100"></textarea>
-          <p id="report-topic-full" class="form-hint" role="status" hidden>100字まで書けます</p>
-        </div>
         <button id="report-save" type="submit" class="cut-btn primary">保存する</button>
         <p id="report-status" class="status" role="status"></p>
       </form>
@@ -556,7 +580,13 @@
       <section id="report-reply" class="dialogue dialogue-mini" aria-label="キィニチのセリフ" hidden>
         <div class="nameplate" aria-hidden="true">キィニチ</div>
         <p id="report-reply-line" class="line">…</p>
+        <!-- つらい言葉があった日だけ、いつもの返事の代わりに聞く（D-260）。答えなくてもよい -->
+        <div id="report-ask" class="bubble-choices" hidden>
+          <button id="report-ask-yes" type="button" class="cut-btn quiet chip">そういう気持ちがある</button>
+          <button id="report-ask-no" type="button" class="cut-btn quiet chip">言葉のあや</button>
+        </div>
       </section>
+      <a id="report-help" class="help-link" href="https://www.mhlw.go.jp/mamorouyokokoro/" target="_blank" rel="noopener" hidden><span class="help-name">相談できる所</span><span class="help-from">厚生労働省「まもろうよ こころ」</span></a>
 
       <!-- 週報（AI）は週次サマリーに出す（D-114・D-148）。日報の画面は入口だけ -->
       <div class="weekly-entry-row"><a id="weekly-entry" href="#summary" class="cut-btn quiet chip weekly-entry" data-view="summary" aria-label="先週のふりかえりを週次サマリーで見る" hidden>先週のふりかえり<span aria-hidden="true"> ›</span></a></div>
@@ -610,7 +640,8 @@
         </div>
         <details class="more"><summary>詳しく</summary><ul class="note note-list">
           <li>時刻のある予定は、どの量でも10分前に通知します。「ひかえめ」以外では、就寝の1時間前にも通知します。夕食・入浴・歯磨きのどれかが未記録のときだけです。</li>
-          <li>起床や食事などの通知を押すと、アプリが開き、その時刻で記録します（取り消せます）。</li>
+          <li>起床の通知を押すと、アプリが開き、その時刻で記録します（取り消せます）。</li>
+          <li>ほかの通知は、押すとアプリが開くだけです。記録するときは、開いたあとにホームの記録ボタンを押してください。</li>
           <li>休憩の声掛けは通知しません。仕事・学校の時間にしばらくぶりに開いたとき、ホームに出します。</li>
           <li>タイマーとポモドーロの通知は、この設定をオフにしても届きます。</li>
           <li>通知の種類と送信時刻は送信サーバーに、文面は端末内に保存します。</li>
@@ -644,8 +675,8 @@
         <p class="note">オンにすると、予定と1時間以上ずれた記録は、記録した時刻で表示します。</p>
         <details class="more"><summary>詳しく</summary><ul class="note note-list">
           <li>オンのとき、ずれた記録と、まだ記録していない食事・入浴が重なると、食事・入浴を後ろにずらして表示します。</li>
-          <li>変わるのは表示だけです。毎日の時刻と声掛けの時刻、記録の内容は変わりません。</li>
-          <li>週次サマリーの「毎日の時刻の見直し」は、オフのときも出ます。</li>
+          <li>変わるのは表示だけです。テンプレートの時刻と声掛けの時刻、記録の内容は変わりません。</li>
+          <li>週次サマリーの「テンプレートの時刻の見直し」は、オフのときも出ます。</li>
           <li>設定は端末内に保存します。</li>
         </ul></details>
       </section>
@@ -665,9 +696,10 @@
           <li>日曜の日報を保存したあと、「今週のふりかえり」を開いたときに作成します。開かなかった週は、月曜以降にアプリを開いたときに作成します。</li>
           <li>作成するときに、送信サーバーを通して、次の内容を外部のAIサービスへ送信します。
             <ul class="send-list">
-              <li>その週の日報・今週の話題・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
+              <li>その週の日報・<span class="topic-written" hidden>今週の話題・</span>記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
               <li>過去3週間の調子と、起床・就寝の時刻</li>
-              <li>前の週の週報と返事</li>
+              <li>前の週の週報とひとこと</li>
+              <li>日報につらい言葉があったときに選んだ答え</li>
             </ul></li>
           <li>タイマーの使用回数は、最後まで進んだ回数と曜日だけです。自分で付けた名前は送信しません。</li>
           <li>送信した内容は、AIの学習には使われません。AIサービスの規約で決まっています。</li>
@@ -707,7 +739,7 @@
     <section id="view-summary" class="view summary">
       <header class="sub-header"><a href="#home" class="back">‹ ホーム</a><h1><span class="label-en" aria-hidden="true">WEEKLY</span>週次サマリー</h1></header>
       <!-- ふりかえり（D-148。docs/research/2026-12-05_weekly_report/weekly_report_spec.md §4-2）：日曜の日報を保存したあとはその週、
-           それまでは先週。見出し → 相談先の案内（重い言葉があった週だけ）→ 調子の7日 → キィニチの週報 → 記録の数（たためる） -->
+           それまでは先週。見出し → 調子の7日 → キィニチの週報 → 記録の数（たためる） -->
       <section class="card" aria-labelledby="summary-review-title">
         <!-- ‹ › で前後の週へ移る（D-234）。過ぎた週は見るだけで、週報を新しく作らない。前の週の日報も週報もなければ ‹ › は出さない -->
         <div class="review-head">
@@ -717,8 +749,6 @@
             <button id="review-next" type="button" class="cal-nav" aria-label="次の週">›</button>
           </div>
         </div>
-        <!-- 相談先の案内（D-150。キャラクターの口調ではない普通の言葉。週報の結果に関係なく、日報に重い言葉があった週に出す） -->
-        <p id="weekly-safety" class="weekly-safety" hidden>つらい気持ちが続くときは、一人で抱えずに話してください。電話や SNS の相談窓口があります（<a href="https://www.mhlw.go.jp/mamorouyokokoro/" target="_blank" rel="noopener">厚生労働省「まもろうよ こころ」</a>）。</p>
         <span class="form-label" id="summary-moods-label">調子</span>
         <ul id="summary-moods" class="summary-moods" aria-labelledby="summary-moods-label"></ul>
         <!-- 週報（D-058・D-148）。日報と記録から Claude に書いてもらう（送信サーバー経由）。記録の少ない週・作れなかった週は決まった一言 -->
@@ -737,13 +767,13 @@
           <!-- 話し方を変えた週・作ったあとに今週の話題を書いた週は、1回だけ書き直せる（W-6・D-244） -->
           <button id="weekly-redo" type="button" class="cut-btn quiet chip" hidden>今の話し方で書き直す</button>
           <p id="weekly-basis" class="weekly-basis"></p>
-          <!-- 返事をする（D-060 ⑪）。返事は次の週の週報を作るときに使う。1回だけ書き直せる -->
+          <!-- キィニチにひとこと書く（D-060 ⑪・D-258）。次の週の週報を作るときに使う。1回だけ書き直せる -->
           <div id="weekly-reply" class="weekly-reply">
             <p id="weekly-reply-text" class="weekly-reply-text" hidden></p>
             <p id="weekly-reply-ack" class="line weekly-reply-ack" hidden></p>
-            <button id="weekly-reply-open" type="button" class="cut-btn quiet chip" hidden>返事をする</button>
+            <button id="weekly-reply-open" type="button" class="cut-btn quiet chip" hidden>キィニチにひとこと書く</button>
             <form id="weekly-reply-form" class="task-form" hidden>
-              <label for="weekly-reply-input">キィニチへの返事（次の週報を書くときに読みます）</label>
+              <label for="weekly-reply-input">感想や、書き方の希望などを自由に書いてください。次の週報を書くときの参考にします。</label>
               <textarea id="weekly-reply-input" rows="3" maxlength="300"></textarea>
               <div class="form-actions">
                 <button id="weekly-reply-cancel" type="button" class="cut-btn quiet">やめる</button>
@@ -753,16 +783,19 @@
             </form>
           </div>
         </section>
+        <!-- 相談を勧めた週報の下にだけ出す（D-260） -->
+        <a id="weekly-help" class="help-link" href="https://www.mhlw.go.jp/mamorouyokokoro/" target="_blank" rel="noopener" hidden><span class="help-name">相談できる所</span><span class="help-from">厚生労働省「まもろうよ こころ」</span></a>
         <p id="weekly-none" class="note" hidden>この週の週報はありません</p>
         <p id="weekly-status" class="status" role="status"></p>
         <!-- 週報を使う前の同意（D-171 ⑤）。招待で登録した端末で、週報の権限があり、まだ同意していないときだけ。送るものを増やしたら、もう一度確認する（D-240） -->
         <div id="weekly-consent" class="weekly-consent" hidden>
-          <p id="weekly-consent-more" class="note" hidden>送信する内容が増えたので、もう一度確認をお願いします。増えたのは、予定の名前、食事と入浴の時刻、過去3週間の調子と起床・就寝の時刻です。</p>
+          <p id="weekly-consent-more" class="note" hidden>送信する内容が増えたので、もう一度確認をお願いします。増えたのは、<span id="weekly-consent-old">予定の名前、食事と入浴の時刻、過去3週間の調子と起床・就寝の時刻、</span>日報の気分と、日報につらい言葉があったときに選んだ答えです。</p>
           <p class="note">週報を作成するときに、送信サーバーを通して、次の内容を外部のAIサービスへ送信します。</p>
           <ul class="note send-list">
-            <li>その週の日報・今週の話題・記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
+            <li>その週の日報・<span class="topic-written" hidden>今週の話題・</span>記録・予定の名前・タスク名・タイマーの使用回数・話し方</li>
             <li>過去3週間の調子と、起床・就寝の時刻</li>
-            <li>前の週の週報と返事</li>
+            <li>前の週の週報とひとこと</li>
+            <li>日報につらい言葉があったときに選んだ答え</li>
           </ul>
           <ul class="note note-list">
             <li>送信した内容は、AIの学習には使われません。AIサービスの規約で決まっています。</li>
@@ -775,8 +808,8 @@
             <button id="weekly-consent-yes" type="button" class="cut-btn quiet">送信して作成</button>
           </div>
         </div>
-        <!-- 毎日の時刻の見直しの提案（D-159。2026-12-14 の依頼 2・Q7 A）：直近7日で同じ向きに1時間以上ずれた記録が3回以上ある項目だけ。「変える」「このまま」 -->
-        <section id="routine-review" class="dialogue dialogue-mini has-face routine-review" aria-label="毎日の時刻の見直し" hidden>
+        <!-- 毎日の時刻の見直しの提案（D-159。2026-12-14 の依頼 2・Q7 A）：数え方は D-255。区分ごとに直近の5日のうち3日以上、同じ向きに1時間以上ずれた項目だけ。「変える」「このまま」 -->
+        <section id="routine-review" class="dialogue dialogue-mini has-face routine-review" aria-label="テンプレートの時刻の見直し" hidden>
           <div class="nameplate" aria-hidden="true">キィニチ</div>
           <ul id="routine-review-list" class="routine-review-list"></ul>
         </section>
@@ -796,7 +829,7 @@
         </section>
         <button id="summary-apply" type="button" class="cut-btn primary summary-apply" hidden disabled>案を選ぶと反映できます</button>
         <div id="summary-toast" class="toast" role="status" hidden></div>
-        <details class="more"><summary>詳しく</summary><p class="note">来週の予定・毎日の時刻・タスクの見込み時間から、予定の重なりや、無理のありそうな日を探します。見つけても、自動で予定を変えることはありません。端末内で調べ、送信はしません。</p></details>
+        <details class="more"><summary>詳しく</summary><p class="note">来週の予定・テンプレートの時刻・タスクの見込み時間から、予定の重なりや、無理のありそうな日を探します。見つけても、自動で予定を変えることはありません。端末内で調べ、送信はしません。</p></details>
       </section>
       <!-- 見直しの提案を変えたときの知らせ（取り消せる）。カードの外に置く（カードの中だと次のカードの下に隠れる） -->
       <div id="routine-review-toast" class="toast" role="status" hidden></div>
@@ -885,7 +918,7 @@
         <input id="move-file" type="file" accept="application/json,.json" hidden>
         <p id="move-status" class="status" role="status"></p>
         <details class="more"><summary>詳しく</summary><ul class="note note-list">
-          <li>移すもの：日報・タスク・予定・記録・毎日の時刻・設定・週報・立ち絵の画像</li>
+          <li>移すもの：日報・タスク・予定・記録・テンプレートの時刻・設定・週報・立ち絵の画像</li>
           <li>移さないもの：通知の登録、スプレッドシートの送信先と合言葉。新しいアプリで、招待コードを入力して通知を登録し、送信先と合言葉も入れ直してください。</li>
           <li>読み込むと、新しいアプリにあったデータは置き換わります。</li>
           <li>ファイルは端末内で作成し、送信はしません。</li>
@@ -1255,6 +1288,25 @@
     <p class="note">変えるとすぐ保存されます。オフにすると、ホームの記録ボタンと声掛けから外れます。</p>
     <p id="routine-band-status" class="status" role="status"></p>
   </dialog>
+  <!-- 時刻の型を足す・名前を変える・消す（D-251）。足すときは名前と曜日だけ聞き、時刻は平日のものを写す -->
+  <dialog id="routine-type" class="sheet band-sheet" aria-labelledby="routine-type-title">
+    <div class="sheet-head">
+      <h2 id="routine-type-title" tabindex="-1">パターンを追加</h2>
+      <button id="routine-type-close" type="button" class="cut-btn quiet chip">やめる</button>
+    </div>
+    <label for="routine-type-name" class="field-label">名前</label>
+    <input id="routine-type-name" type="text" maxlength="8" autocomplete="off" enterkeyhint="done" placeholder="例：早番の日">
+    <div id="routine-type-new">
+      <span class="field-label" id="routine-type-days-label">曜日</span>
+      <div id="routine-type-days" class="due-chips routine-days" role="group" aria-labelledby="routine-type-days-label"></div>
+      <p class="note">曜日を決めなくても、月のカレンダーで選べます。時刻は平日と同じものが入り、追加したあとで直せます。</p>
+    </div>
+    <div class="form-actions">
+      <button id="routine-type-delete" type="button" class="cut-btn quiet">削除</button>
+      <button id="routine-type-save" type="button" class="cut-btn primary">追加</button>
+    </div>
+    <p id="routine-type-status" class="status ng" role="status"></p>
+  </dialog>
   <dialog id="routine-day" class="sheet" aria-labelledby="routine-day-title">
     <div class="sheet-head">
       <h2 id="routine-day-title">-</h2>
@@ -1286,6 +1338,15 @@
     <p id="records-sheet-status" class="status ng" role="status"></p>
   </dialog>
 
+  <!-- 初回だけの案内（D-261。guide.js）：まわりを暗くし、押す所だけを明るく残す。押す所の上には、同じ大きさの透明のボタンを重ねる -->
+  <dialog id="guide" class="guide" aria-labelledby="guide-text">
+    <div id="guide-dim" class="guide-dim"></div>
+    <svg class="guide-edge" aria-hidden="true"><path id="guide-edge"/></svg>
+    <button id="guide-hit" type="button" class="guide-hit"></button>
+    <p id="guide-text" class="guide-text" role="status" tabindex="-1"></p>
+    <button id="guide-later" type="button" class="guide-later">あとで</button>
+  </dialog>
+
   <script src="util.js"></script>
   <script src="sound.js"></script>
   <script src="dialogue.js"></script>
@@ -1315,5 +1376,6 @@
   <script src="touch.js"></script>
   <script src="summary.js"></script>
   <script src="move.js"></script>
+  <script src="guide.js"></script>
 </body>
 </html>

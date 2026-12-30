@@ -34,15 +34,20 @@ const Voice = (() => {
     const index = h % lines.length;
     return { text: lines[index], index, trigger };
   }
-  // record：押すと記録する項目（D-099）。本文の下の行に「押すと◯◯を記録」と書き（題名はどの通知も同じ。D-245）、URL に項目と日付を付ける（別の日に押したら記録しない）
-  function item(key, at, trigger, vars = null, record = null) {
+  // about：その通知の項目 { id, label }。URL に項目と日付を付け、押したときの動きを分ける（D-099・D-256）。
+  //   RECORD_ON_TAP の項目（起床）は record：押すとその場で記録する。本文の下の行に「押すと◯◯を記録」と書く（題名はどの通知も同じ。D-245）
+  //   ほかは act：アプリを開くだけ。通知と同じセリフを出し、その項目の記録ボタンを主ボタンにする（app.js）。どちらも、別の日に押したら何もしない
+  // D-256 は試しなので、戻すときは RECORD_ON_TAP に項目を足す
+  const RECORD_ON_TAP = ['wake'];
+  function item(key, at, trigger, vars = null, about = null) {
     const line = lineFor(trigger, key);
     if (!line) return null;
     let extra = vars && vars.title ? `&title=${encodeURIComponent(vars.title)}` : '';
     if (vars && vars.ids) extra += `&items=${vars.ids.join(',')}`;
-    if (record) extra += `&record=${record.id}&day=${todayKey(new Date(at))}`;
+    const record = Boolean(about) && RECORD_ON_TAP.includes(about.id);
+    if (about) extra += `&${record ? 'record' : 'act'}=${about.id}&day=${todayKey(new Date(at))}`;
     const url = new URL(`index.html?source=webpush&trigger=${trigger}&line=${line.index}&h=${lineHash(line.text)}${extra}`, location.href).href;
-    const note = record ? `\n押すと${record.label}を記録` : '';
+    const note = record ? `\n押すと${about.label}を記録` : '';
     return [key, { at, title: Notice.TITLE, body: kinichOnly(fillLine(line.text, vars || {})) + note, url }]; // 通知にはアハウを入れない（D-085）
   }
   // 就寝1時間前の声掛け：まだ記録のないもの（ids）から、場面と差し込む名前を決める。1つもなければ null

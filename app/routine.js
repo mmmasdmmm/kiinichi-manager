@@ -1,4 +1,4 @@
-// 毎日の時刻（D-048）。起床・食事・仕事・入浴・就寝の予定時刻を、平日と休日の2つ持つ。
+// 毎日の時刻（D-048）。起床・食事・仕事・入浴・就寝の予定時刻を、平日と休日の2つ持つ。名前を付けた型（例：早番の日）を3つまで足せる（D-251）。
 // ホームの記録ボタンの時間帯（app.js）、予定の一覧の生活の時刻（sample-data.js）、起床の早い／遅い、声掛けの時刻の基準になる。
 // 保存は db.routine（同期の対象）。その日だけの変更は db.routineOverrides（D-060 ⑭）で、平日・休日の時刻より先に見る。
 // 設定の画面は予定の画面に移した（「毎日の時刻」のボタンで開く。D-060 ⑭）。util.js の後、sample-data.js・app.js の前に読み込む。
@@ -19,6 +19,8 @@ function setDaytime(kind) {
 }
 const ROUTINE_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const WEEK_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
+const TYPE_MAX = 3;      // 足せる型の数（D-251）
+const TYPE_NAME_MAX = 8; // 型の名前の長さ
 
 // 'HH:MM' → 朝4時を区切りにした分（深夜1時 → 25 * 60）。なしは null
 function routineMinutes(hhmm) {
@@ -90,12 +92,12 @@ const Routine = {
   defaults(wake = '06:30', sleep = '23:00', daytime = DAYTIME.kind, rest = {}) {
     const [ws, we] = daytime === 'school' ? ['08:30', '15:30'] : ['09:00', '18:00'];
     const weekday = routineBandsFromPoints({ wake, breakfast: clockHm(clockMin(wake) + 30), work_start: ws, lunch: '12:00', work_end: we, dinner: '19:00', bath: '21:00', sleep, ...rest }, BAND_DEFAULT_MIN.lunch);
-    return { weekday, holiday: { ...weekday, work: null }, holidays: [0, 6], publicHolidays: true, breaks: [], days: {} }; // publicHolidays：祝日も休日にする（D-094）。breaks：休みの期間（D-189）。days：その日だけの区分（D-190）
+    return { weekday, holiday: { ...weekday, work: null }, types: [], holidays: [0, 6], publicHolidays: true, breaks: [], days: {} }; // types：足した型（D-251）。publicHolidays：祝日も休日にする（D-094）。breaks：休みの期間（D-189）。days：その日だけの区分（D-190）
   },
   // D-187 より前のはじめの値（D-155。作者の時刻）。設定を終えていて毎日の時刻を保存していない端末は、これを保存して時刻を変えない（D-187 ⑥）
   oldDefaults() {
     const weekday = routineBandsFromPoints({ wake: '07:00', breakfast: '07:30', work_start: '09:00', lunch: '12:00', work_end: '18:30', dinner: '19:30', bath: '22:30', sleep: '23:30' });
-    return { weekday, holiday: { ...weekday, work: null }, holidays: [0, 6], publicHolidays: true, breaks: [], days: {} };
+    return { weekday, holiday: { ...weekday, work: null }, types: [], holidays: [0, 6], publicHolidays: true, breaks: [], days: {} };
   },
   // 休みの期間（D-189）：[{ start: 'YYYY-MM-DD', end: 'YYYY-MM-DD' }]。終わりの日を含み、その間は休日の時刻にする。
   // 1つの期間は BREAK_MAX_DAYS 日まで。形の違うものは読まない。始めの日の順に並べる
@@ -106,11 +108,57 @@ const Routine = {
       .map((b) => ({ start: b.start, end: b.end }))
       .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : a.end < b.end ? -1 : 1));
   },
-  // その日だけの区分（D-190）：{ 'YYYY-MM-DD': 'weekday' か 'holiday' }。休日の出勤・シフトの出勤日と休みの日
-  dayTypesOf(v) {
+  // 足した型（D-251）：[{ id: 't1', name: '早番の日', days: [1, 3], pattern: { sleep: { start, min }, … } }]。days はその型にする曜日。
+  // 1つの曜日は1つの型だけ（先にある型が取る）。形の違うもの・4つめからは読まない
+  typesOf(v, base, old) {
+    const taken = new Set(), ids = new Set();
+    return (Array.isArray(v) ? v : []).filter((t) => {
+      const ok = t && /^t[1-9]$/.test(t.id) && !ids.has(t.id) && typeof t.name === 'string' && t.name.trim();
+      if (ok) ids.add(t.id);
+      return ok;
+    }).slice(0, TYPE_MAX).map((t) => ({
+      id: t.id, name: t.name.trim().slice(0, TYPE_NAME_MAX),
+      days: (Array.isArray(t.days) ? t.days : []).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6 && !taken.has(n) && taken.add(n)).sort(),
+      pattern: this.pattern(t.pattern, base, old),
+    }));
+  },
+  // 区分の一覧 [[id, 名前], …]。平日・休日・足した型の順
+  kinds(r = this.load()) { return [['weekday', '平日'], ['holiday', '休日'], ...r.types.map((t) => [t.id, t.name])]; },
+  nameOf(type, r = this.load()) { return (this.kinds(r).find(([id]) => id === type) || ['', '平日'])[1]; },
+  // その区分の帯（r の中のもの。書き換えると r が変わる）
+  patternOf(type, r = this.load()) { const t = r.types.find((x) => x.id === type); return t ? t.pattern : r[type] || r.weekday; },
+  // 曜日を区分に入れる・外す（外すと平日）。1つの曜日は1つの区分だけなので、ほかの区分からは外す（r を変える）
+  putWeekday(r, n, type) {
+    r.holidays = r.holidays.filter((k) => k !== n);
+    for (const t of r.types) t.days = t.days.filter((k) => k !== n);
+    const list = type === 'holiday' ? r.holidays : (r.types.find((t) => t.id === type) || {}).days;
+    if (list) { list.push(n); list.sort(); }
+  },
+  // 型を足す（r を変える）。時刻は pattern を写す。足した型を返す
+  addType(r, name, days, pattern) {
+    const id = ['t1', 't2', 't3'].find((k) => !r.types.some((t) => t.id === k));
+    if (!id || r.types.length >= TYPE_MAX) return null;
+    const t = { id, name: name.trim().slice(0, TYPE_NAME_MAX), days: [], pattern: { ...pattern } };
+    r.types.push(t);
+    days.forEach((n) => this.putWeekday(r, n, id));
+    return t;
+  },
+  // 型を消す（r を変える）。その型の曜日は平日に戻り、その日だけこの型にしていた日も、いつもの区分に戻る
+  removeType(r, id) {
+    r.types = r.types.filter((t) => t.id !== id);
+    for (const k of Object.keys(r.days)) if (r.days[k] === id) delete r.days[k];
+  },
+  // 型の名前がだめなら、その理由（id は直している型）
+  badTypeName(r, name, id = null) {
+    const v = name.trim();
+    if (!v) return '名前を入力してください';
+    return this.kinds(r).some(([k, n]) => k !== id && n === v) ? `「${v}」はもうあります。別の名前にしてください` : '';
+  },
+  // その日だけの区分（D-190）：{ 'YYYY-MM-DD': 'weekday' か 'holiday' か足した型の id }。休日の出勤・シフトの出勤日と休みの日
+  dayTypesOf(v, types = []) {
     const out = {};
     if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-    for (const [k, t] of Object.entries(v)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && (t === 'weekday' || t === 'holiday')) out[k] = t;
+    for (const [k, t] of Object.entries(v)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && (t === 'weekday' || t === 'holiday' || types.some((x) => x.id === t))) out[k] = t;
     return out;
   },
   // その日（0時の Date）を含む休みの期間。なければ null
@@ -136,16 +184,41 @@ const Routine = {
     const r = Store.read(DB.routine);
     if (!r || typeof r !== 'object') return d;
     const old = { wake: '07:00', breakfast: '07:30', work_start: '09:00', lunch: '12:00', work_end: '18:30', dinner: '19:30', bath: '22:30', sleep: '23:30' };
+    const types = this.typesOf(r.types, d.weekday, old);
     return {
       weekday: this.pattern(r.weekday, d.weekday, old),
       holiday: this.pattern(r.holiday, d.holiday, { ...old, work_start: null, work_end: null }),
+      types,
       holidays: Array.isArray(r.holidays) ? [...new Set(r.holidays.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort() : d.holidays,
       publicHolidays: typeof r.publicHolidays === 'boolean' ? r.publicHolidays : d.publicHolidays,
       breaks: this.breaksOf(r.breaks),
-      days: this.dayTypesOf(r.days),
+      days: this.dayTypesOf(r.days, types),
+      since: r.since && typeof r.since === 'object' && !Array.isArray(r.since) ? r.since : null,
+      updatedAt: Number.isFinite(r.updatedAt) ? r.updatedAt : 0,
     };
   },
-  save(r) { return Store.write(DB.routine, { ...r, updatedAt: Date.now() }); },
+  // asIs：渡したものをそのまま書く（取り消し。since も前のものに戻す）
+  save(r, asIs = false) { return Store.write(DB.routine, asIs ? r : { ...r, since: this.sinceAfter(this.load(), r), updatedAt: Date.now() }); },
+  // 時刻の見直しの提案（summary.js）が記録を数え始める時点 since：{ '区分|項目': ミリ秒 }（D-255）。
+  // 過ぎた日の区分と予定の時刻は、今の設定から出している。変える前の記録まで数えると、直したばかりの時刻を元に戻す提案や、
+  // 足したばかりの型への提案が出てしまうため、時刻を変えた項目・足した型・曜日を入れた区分は、そこから数え直す
+  sinceAfter(prev, next) {
+    const now = Date.now(), out = {};
+    const kindOf = (r, n) => { const t = r.types.find((x) => x.days.includes(n)); return t ? t.id : r.holidays.includes(n) ? 'holiday' : 'weekday'; };
+    const gained = new Set([0, 1, 2, 3, 4, 5, 6].filter((n) => kindOf(next, n) !== kindOf(prev, n)).map((n) => kindOf(next, n)));
+    const had = this.kinds(prev).map(([id]) => id);
+    for (const [type] of this.kinds(next)) {
+      const fresh = !had.includes(type) || gained.has(type);
+      const a = this.pointsOf(this.patternOf(type, prev)), b = this.pointsOf(this.patternOf(type, next));
+      for (const [id] of ROUTINE_ITEMS) {
+        const at = fresh || a[id] !== b[id] ? now : this.countFrom(type, id, prev);
+        if (at) out[`${type}|${id}`] = at;
+      }
+    }
+    return out;
+  },
+  // since のない控え（前の版）は、いつ変えたか分からないので、最後に保存した時から数える
+  countFrom(type, id, r = this.load()) { return (r.since ? r.since[`${type}|${id}`] : r.updatedAt) || 0; },
   // 1つの区分の帯を、8つの時刻で（その区分の中だけで見る：就寝＝睡眠の始まり、起床＝睡眠の終わり）。スプレッドシートへの控え・設定の表示に使う
   pointsOf(p) {
     return {
@@ -155,17 +228,19 @@ const Routine = {
       bath: p.bath ? p.bath.start : null, sleep: p.sleep ? p.sleep.start : null,
     };
   },
-  // その日（0時の Date。1日の区切りは朝4時なので logicalDay() の値を渡す）が平日か休日か
+  // その日（0時の Date。1日の区切りは朝4時なので logicalDay() の値を渡す）の区分：'weekday'・'holiday'・足した型の id（D-251）
   // 「祝日も休日にする」がオンなら、日本の祝日も休日（D-094）。休みの期間の中の日も休日（D-189）
   // その日だけの区分（D-190）があればそれ（休みの期間の中の出勤日も）
   typeOf(day) {
     const r = this.load();
     return r.days[dateStr(day)] || this.usualTypeOf(day, r);
   },
-  // その日だけの区分を入れないときの区分（いつもの区分）
+  // その日だけの区分を入れないときの区分（いつもの区分）。祝日と休みの期間は、曜日の型より先に休日（D-251）
   usualTypeOf(day, r = this.load()) {
-    const k = dateStr(day);
-    return r.holidays.includes(day.getDay()) || (r.publicHolidays && JpHoliday.nameOf(day)) || r.breaks.some((b) => b.start <= k && k <= b.end) ? 'holiday' : 'weekday';
+    const k = dateStr(day), n = day.getDay();
+    if ((r.publicHolidays && JpHoliday.nameOf(day)) || r.breaks.some((b) => b.start <= k && k <= b.end)) return 'holiday';
+    const t = r.types.find((x) => x.days.includes(n));
+    return t ? t.id : r.holidays.includes(n) ? 'holiday' : 'weekday';
   },
   // その日だけの区分を決める（D-190）。いつもの区分と同じか undefined なら、決めたものを消す
   setDayType(day, type) {
@@ -197,12 +272,12 @@ const Routine = {
     const o = this.overrides()[dateStr(day)];
     const v = o ? o[`${id}_min`] : undefined;
     if (Number.isInteger(v) && v >= 5 && v <= 720) return v;
-    const b = this.load()[this.typeOf(day)][id];
+    const b = this.patternOf(this.typeOf(day))[id];
     return b ? b.min : null;
   },
   // その日だけ長さを変える（undefined で元に戻す）。平日・休日の長さと同じなら覚えない（差だけ覚える）
   setLength(day, id, minutes) {
-    const b = this.load()[this.typeOf(day)][id];
+    const b = this.patternOf(this.typeOf(day))[id];
     return this.setOverride(day, `${id}_min`, b && minutes === b.min ? undefined : minutes);
   },
   // 60日より前の上書きと、終わって60日たった休みの期間を消す（週の振り返りで過ぎた日の区分を使うので、すぐには消さない）
@@ -221,8 +296,8 @@ const Routine = {
   // その日の就寝（夜）＝次の日の区分の睡眠の始まり。月曜の朝は必ず平日の睡眠、金曜の夜は休日の睡眠になる
   baseTimesFor(day) {
     const r = this.load();
-    const p = r[this.typeOf(day)];
-    const next = r[this.typeOf(addDays(day, 1))];
+    const p = this.patternOf(this.typeOf(day), r);
+    const next = this.patternOf(this.typeOf(addDays(day, 1)), r);
     const out = { ...this.pointsOf(p), sleep: next.sleep ? next.sleep.start : null };
     if (!DAYTIME.uses) out.work_start = out.work_end = null; // 日中の過ごし方が「なし」（D-187 ③）
     return out;
@@ -255,7 +330,7 @@ const Routine = {
 };
 Routine.prune();
 // 今使っている端末の時刻を変えない（D-187 ⑥）
-if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routine.save(Routine.oldDefaults());
+if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routine.save({ ...Routine.oldDefaults(), since: {}, updatedAt: Date.now() }, true);
 
 // ---------- 設定の「毎日の時刻」 ----------
 (() => {
@@ -278,7 +353,7 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
   // ---------- 1行の帯と、押すと下から出る画面（D-157。docs/research/2026-12-15_routine_panel_ui/ の案A） ----------
   const BAND_KIND = { sleep: 'sleep', work: 'work', breakfast: 'meal', lunch: 'meal', dinner: 'meal', bath: 'bath' }; // 1日の輪と同じ色（D-111）
   const bandColor = (id) => `var(--ring-${RingColors.of(BAND_KIND[id])})`;
-  const modeLabel = () => (mode === 'weekday' ? '平日' : '休日');
+  const modeLabel = () => Routine.nameOf(mode);
   const subOf = (id, band) => (band ? durLabel(band.min) + (id === 'sleep' ? `・翌朝が${modeLabel()}` : '') : id === 'sleep' ? `翌朝が${modeLabel()}` : '');
   // 1つの帯＝1行（名前と長さ／始まり – 終わり／›）。行全体が1つのボタン
   function bandRow(id, label, band) {
@@ -344,10 +419,10 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
   let editing = null; // 開いている帯の id
   const lastOn = {};  // オフにする前の値（同じ画面のうちにオンに戻したら戻す）
   const sheet = $('routine-band');
-  function bandNow() { return Routine.load()[mode][editing]; }
+  function bandNow() { return Routine.patternOf(mode)[editing]; }
   function sheetStatus(text) { $('routine-band-status').textContent = text; }
   function saveBand(value, sound) {
-    const ok = update((x) => { x[mode][editing] = value; });
+    const ok = update((x) => { Routine.patternOf(mode, x)[editing] = value; });
     if (ok) { Sound.play(sound); sheetStatus(''); } else sheetStatus(SAVE_FAILED);
     render();
     renderSheet();
@@ -408,21 +483,31 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
   sheet.addEventListener('close', () => { editing = null; });
   function render() {
     const r = Routine.load();
-    const times = r[mode];
-    $('routine-mode-weekday').setAttribute('aria-pressed', String(mode === 'weekday'));
-    $('routine-mode-holiday').setAttribute('aria-pressed', String(mode === 'holiday'));
+    if (!Routine.kinds(r).some(([id]) => id === mode)) mode = 'weekday'; // 開いていた型を消した
+    const times = Routine.patternOf(mode, r);
+    const type = r.types.find((t) => t.id === mode); // 足した型を開いているとき（D-251）
+    renderModes(r);
     renderStrip(times);
     $('routine-list').replaceChildren(...shownBands().map(([id, label]) => bandRow(id, label, times[id])));
+    // 曜日の帯：開いている区分にする曜日（D-253）。平日は、ほかの区分になっていない曜日
+    const dayName = modeLabel(), taken = [...r.holidays, ...r.types.flatMap((t) => t.days)];
+    const mine = type ? type.days : mode === 'holiday' ? r.holidays : [0, 1, 2, 3, 4, 5, 6].filter((n) => !taken.includes(n));
+    $('routine-holidays-label').textContent = `${dayName}にする曜日`;
+    $('routine-type-edit').hidden = $('routine-type-note').hidden = !type;
+    $('routine-type-add').hidden = r.types.length >= TYPE_MAX;
     $('routine-holidays').replaceChildren(...WEEK_LABELS.map((w, n) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'cut-btn quiet chip';
       b.textContent = w;
-      b.setAttribute('aria-pressed', String(r.holidays.includes(n)));
-      b.setAttribute('aria-label', `${w}曜日を休日にする`);
+      b.setAttribute('aria-pressed', String(mine.includes(n)));
+      b.setAttribute('aria-label', `${w}曜日を${dayName}にする`);
       b.addEventListener('click', () => {
-        if (update((x) => { x.holidays = x.holidays.includes(n) ? x.holidays.filter((k) => k !== n) : [...x.holidays, n].sort(); })) Sound.play('select'); // 休日の曜日（D-145）
+        const to = !mine.includes(n) ? mode : mode === 'weekday' ? 'holiday' : 'weekday'; // 外した曜日は平日へ。平日から外したら休日へ
+        const ok = update((x) => Routine.putWeekday(x, n, to));
+        if (ok) Sound.play('select'); // 休日の曜日（D-145）
         render();
+        if (ok) $('routine-status').textContent = `${w}曜日を「${Routine.nameOf(to)}」にしました`; // どこへ移ったかを書く
       });
       return b;
     }));
@@ -430,6 +515,83 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
     $('routine-public').textContent = r.publicHolidays ? 'オン' : 'オフ';
     renderBreaks(r);
   }
+  // ---------- 足した型（D-251）。平日・休日の右に名前を並べる。いちばん右は「＋ パターンを追加」（D-254） ----------
+  function renderModes(r) {
+    $('routine-modes').replaceChildren($('routine-mode-weekday'), $('routine-mode-holiday'), ...r.types.map((t) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cut-btn quiet chip';
+      b.dataset.type = t.id;
+      b.textContent = t.name;
+      b.addEventListener('click', () => { mode = t.id; render(); });
+      return b;
+    }), $('routine-type-add'));
+    const pressed = { 'routine-mode-weekday': 'weekday', 'routine-mode-holiday': 'holiday' };
+    for (const b of $('routine-modes').querySelectorAll('button:not(.routine-type-add)')) b.setAttribute('aria-pressed', String((pressed[b.id] || b.dataset.type) === mode));
+  }
+  // 型を足す・名前を変える・消す（下から出る画面）。足すときは名前と曜日、時刻は平日のものを写す
+  const typeSheet = $('routine-type');
+  let typeId = null;   // 直している型の id。足すときは null
+  let typeDays = [];   // 足すときに選んだ曜日
+  function renderTypeDays() {
+    $('routine-type-days').replaceChildren(...WEEK_LABELS.map((w, n) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cut-btn quiet chip';
+      b.textContent = w;
+      b.setAttribute('aria-pressed', String(typeDays.includes(n)));
+      b.setAttribute('aria-label', `${w}曜日`);
+      b.addEventListener('click', () => { typeDays = typeDays.includes(n) ? typeDays.filter((k) => k !== n) : [...typeDays, n]; Sound.play('select'); renderTypeDays(); });
+      return b;
+    }));
+  }
+  function openType(id) {
+    Sound.play('open');
+    typeId = id;
+    typeDays = [];
+    $('routine-type-title').textContent = id ? '名前の変更・削除' : 'パターンを追加';
+    $('routine-type-name').value = id ? Routine.nameOf(id) : '';
+    $('routine-type-new').hidden = Boolean(id);
+    $('routine-type-delete').hidden = !id;
+    $('routine-type-save').textContent = id ? '保存' : '追加';
+    $('routine-type-status').textContent = '';
+    renderTypeDays();
+    typeSheet.showModal();
+    $('routine-type-title').focus(); // 開いただけでキーボードを出さない
+  }
+  $('routine-type-add').addEventListener('click', () => openType(null));
+  $('routine-type-edit').addEventListener('click', () => openType(mode));
+  $('routine-type-close').addEventListener('click', () => typeSheet.close());
+  typeSheet.addEventListener('click', (e) => { if (e.target === e.currentTarget) { Sound.play('close'); typeSheet.close(); } });
+  $('routine-type-save').addEventListener('click', () => {
+    const name = $('routine-type-name').value.trim();
+    const say = (m) => { $('routine-type-status').textContent = m; Sound.play('open'); };
+    const bad = Routine.badTypeName(Routine.load(), name, typeId);
+    if (bad) return say(bad);
+    let added = null;
+    const ok = update((r) => {
+      if (typeId) r.types.find((t) => t.id === typeId).name = name;
+      else added = Routine.addType(r, name, typeDays, r.weekday);
+    });
+    if (!ok) return say(SAVE_FAILED);
+    Sound.play('decide');
+    if (added) mode = added.id; // 足した型を開いて、違う時刻を直せるようにする
+    typeSheet.close();
+    render();
+    if (!added) return;
+    $('routine-status').textContent = `「${name}」を追加しました`;
+    window.scrollTo(0, Math.max(0, window.scrollY + $('routine-modes').getBoundingClientRect().top - window.innerHeight / 6));
+  });
+  $('routine-type-delete').addEventListener('click', () => {
+    const prev = Routine.load(), name = Routine.nameOf(typeId, prev), id = typeId;
+    if (!update((r) => Routine.removeType(r, id))) { $('routine-type-status').textContent = SAVE_FAILED; return; }
+    Sound.play('open');
+    typeSheet.close();
+    render();
+    $('routine-status').textContent = '';
+    // 5秒は取り消せる（予定を消したときと同じ帯）
+    window.dispatchEvent(new CustomEvent('routinetoast', { detail: { message: `「${name}」を削除しました`, undo: () => { Routine.save(prev, true); mode = id; changed(''); render(); } } }));
+  });
   // ---------- 休みの期間（D-189）。これから先の期間（終わりの日が今日以降）だけ出す ----------
   const breakLabel = (b) => `${labelShort(parseDay(b.start))}〜${labelShort(parseDay(b.end))}`;
   const upcoming = (r) => { const t = dateStr(logicalDay(new Date())); return r.breaks.filter((b) => b.end >= t); };
@@ -524,7 +686,9 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
       if (!setDaytime(b.dataset.daytime)) { $('routine-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
       Sound.play('select');
       pressDaytime();
+      const top = b.getBoundingClientRect().top;
       render();
+      window.scrollBy(0, b.getBoundingClientRect().top - top); // 上の「仕事」の行が消えても、押したボタンを動かさない（D-243・D-253）
       renderCalls(); // 設定の声掛けと1日の輪の色（app.js）。ほかの画面は routinechange か、開いたときに描き直す
       renderRingColors();
       window.dispatchEvent(new Event('routinechange'));
@@ -574,7 +738,7 @@ const RoutineDay = (() => {
     $('routine-day-title').textContent = `${labelShort(day)}の${ev.title}`;
     const own = Routine.load().days[dateStr(day)];
     const holidayName = own ? 'この日だけ' : (Routine.load().publicHolidays && JpHoliday.nameOf(day)) || (Routine.breakOf(day) ? '休みの期間' : '');
-    $('routine-day-base').textContent = `${Routine.typeOf(day) === 'holiday' ? '休日' : '平日'}${holidayName ? `（${holidayName}）` : ''}の時刻：${base || 'なし'}${over ? `（この日だけ${over.value === null ? 'なし' : over.value}にしています）` : ''}`;
+    $('routine-day-base').textContent = `${Routine.nameOf(Routine.typeOf(day))}${holidayName ? `（${holidayName}）` : ''}の時刻：${base || 'なし'}${over ? `（この日だけ${over.value === null ? 'なし' : over.value}にしています）` : ''}`;
     $('routine-day-time').value = (over ? over.value : base) || base || '';
     $('routine-day-reset').hidden = !over;
     $('routine-day-status').textContent = '';

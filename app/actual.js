@@ -12,8 +12,9 @@ const Actual = (() => {
   const MEALS = ['breakfast', 'lunch', 'dinner', 'bath'];
   const toHm = (m) => clockHm(m);
   // その日（朝4時区切りの日の 0 時）の記録の時刻 { id: 'HH:MM' }。今日はなし・休憩は除く
-  function recorded(day) {
-    const rec = (Records.all()[dateStr(day)]) || {};
+  // all：何日も続けて見るときに、先に1回だけ読んだ記録
+  function recorded(day, all = Records.all()) {
+    const rec = all[dateStr(day)] || {};
     const out = {};
     for (const id of POINTS) {
       const v = rec[id];

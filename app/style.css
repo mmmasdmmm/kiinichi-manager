@@ -8,6 +8,7 @@
   --color-bg-deep: #0a1512;             /* タブバー・入力欄・名前欄の地 */
   --color-surface-1: #10231d;           /* カード・次の予定の帯 */
   --color-surface-2: #1a3229;           /* 控えめなボタン・トースト */
+  --color-dim: rgba(7, 15, 12, 0.72);  /* 初回だけの案内で、まわりを暗くする（D-261） */
   --color-scrim: rgba(7, 15, 12, 0.9); /* セリフの面（bg に重ねると約 #0f221c） */
   /* 色：文字（半透明は使わない。V3-04） */
   --color-text: #f4f1e8;
@@ -56,7 +57,7 @@
   --size-btn-primary: 48px;
   /* 初期設定（D-225） */
   --size-setup: 430px;      /* 画面の最大の幅 */
-  --size-setup-step: 22px;  /* 進み具合の線の長さ */
+  --size-setup-step: 18px;  /* 進み具合の線の長さ */
   --size-setup-art: 96px;   /* 顔を置く所の最小の高さ */
   --size-setup-face: 300px; /* 顔の最大の幅 */
   --size-face-dots: 50px;   /* 顔の絵の横のマス数。幅をこの倍数にすると、マスの大きさがそろう */
@@ -65,6 +66,8 @@
   --size-setup-row: 80px;   /* 時刻の1行の高さ（背の低い端末では下で縮める） */
   --size-setup-move: 56px;  /* −と＋の幅 */
   --size-setup-time: 112px; /* 時刻の欄の幅 */
+  --size-setup-label: 28px; /* 変わる日の画面の、「名前」「曜日」の幅 */
+  --size-setup-name: 64px;  /* 同じ画面の、「起床」などの幅 */
   --size-icon: 24px;
   --size-icon-s: 16px;
   --portrait-max-h: 420px;
@@ -74,6 +77,9 @@
   /* ---- 機能画面の決まり（R4。CR-F/CR-G） ---- */
   --z-tabbar: 20;          /* タブバーは画面の中の重なり（z-index: 1。月の予定の帯など）より上 */
   --z-edit: 30;            /* 立ち絵をホームの上で合わせる板（タブバーより上。D-067） */
+  --z-guide: 40;           /* 初回だけの案内（いちばん手前。D-261） */
+  --size-guide-arrow: 7px; /* 案内の、押す所を指す三角 */
+  --size-guide-over: 200px; /* 画面の外まで暗くする幅（guide.js の OVER と同じ） */
   --size-ring: 232px;      /* タイマーの輪の直径（背の低い端末では下で縮める。D-207） */
   --ring-w: 3px;           /* 輪の線の太さ */
   --size-mood: 14px;       /* 調子の印（7日） */
@@ -291,6 +297,31 @@ body[data-state="setup"] #onboard-setup {
 }
 .setup-time:focus-within { box-shadow: inset 0 0 0 2px var(--color-accent); }
 .setup-time input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; }
+/* 曜日で時刻が変わる日（D-251・D-252）：朝から夜の順に1列。押した行だけ − 時刻 ＋ になる。先に入れた時刻のままの所は薄く、直した所は白く */
+.setup-type { display: grid; gap: var(--space-1); }
+.setup-field { display: grid; grid-template-columns: var(--size-setup-label) minmax(0, 1fr); align-items: center; gap: var(--space-2); }
+.setup-field input { min-height: var(--tap); margin: 0; }
+.setup-field .routine-days { margin: 0; }
+.setup-type-note { margin: 0; font-size: var(--fs-footnote); line-height: var(--lh-tight); color: var(--color-text-secondary); }
+.setup-diff { list-style: none; margin: 0; padding: 0; }
+.setup-diff li { box-shadow: inset 0 -1px 0 var(--color-gold-faint); }
+.setup-diff li:first-child { box-shadow: inset 0 1px 0 var(--color-gold-faint), inset 0 -1px 0 var(--color-gold-faint); }
+.setup-diff b { font-size: var(--fs-subhead); font-weight: 600; white-space: nowrap; }
+.diff-row, .diff-edit { display: grid; align-items: center; min-height: var(--tap); }
+.diff-row[hidden], .diff-edit[hidden] { display: none; }
+.diff-row {
+  grid-template-columns: var(--space-1) var(--size-setup-name) minmax(0, 1fr) auto; gap: 0 var(--space-3); width: 100%; margin: 0; padding: 0 var(--space-1) 0 0;
+  border-radius: 0; background: transparent; color: var(--color-text); text-align: left;
+}
+.diff-row small { font-size: var(--fs-footnote); font-weight: 400; font-variant-numeric: tabular-nums; color: var(--color-text-tertiary); }
+.diff-time { font-size: var(--fs-title2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.same .diff-time { font-weight: 400; color: var(--color-text-tertiary); }
+.diff-edit { grid-template-columns: var(--space-1) minmax(0, 1fr) var(--size-setup-move) var(--size-setup-time) var(--size-setup-move); gap: 0 var(--space-1); min-height: var(--size-record); background: color-mix(in srgb, var(--color-surface-1) 70%, transparent); }
+.diff-edit b { padding-left: var(--space-2); }
+.diff-edit .cut-btn.chip { width: 100%; min-height: var(--tap); padding: 0; font-size: var(--fs-title2); color: var(--color-text); }
+.diff-edit .setup-time { min-height: var(--tap); font-size: var(--fs-title2); }
+.setup-body[data-setup="types"] { gap: var(--space-2); padding: var(--space-3) 0 0; }
+.setup-body[data-setup="types"] .setup-seg .cut-btn.chip { min-height: var(--size-btn-primary); }
 .setup-foot { padding-top: var(--space-2); }
 .setup-foot .cut-btn { margin: 0; }
 .setup-foot .status { margin: var(--space-3) 0 0; text-align: center; }
@@ -304,6 +335,11 @@ body[data-state="setup"] #onboard-setup {
   .setup-body { gap: var(--space-3); padding: var(--space-3) 0; }
   .dialogue.dialogue-mini.setup-say { margin-top: var(--space-1); padding-block: var(--space-2); }
   .setup-foot .status { margin-top: var(--space-2); }
+}
+@media (max-height: 56em) { /* 変わる日の画面（D-252）は行が多いので、上を詰めて時刻の行に場所を回す。一言はどの関係でも1行 */
+  #onboard-setup[data-page="types"] .setup-say { min-height: 0; }
+  .setup-body[data-setup="types"] { padding-top: var(--space-2); }
+  .setup-body[data-setup="types"] .setup-seg .cut-btn.chip { min-height: var(--tap); }
 }
 
 /* ========== 見た目の決まり v7「懸木の狩人」（D-021。CR-*） ==========
@@ -560,7 +596,7 @@ body.from-notification .dialogue { --dlg-top: var(--color-accent); }
 .home-header-acts { display: flex; align-items: center; }
 .home-header-acts .icon-btn:not(:last-child) { margin-right: 0; }
 .summary-entry { position: relative; }
-/* 週の変わり目は、金の細い色の点だけ（主ボタンの金の塗りと競わない。V3-08） */
+/* 読んでいない週報があるときは、金の細い色の点だけ（主ボタンの金の塗りと競わない。V3-08） */
 .summary-entry.attention { color: var(--color-text); }
 .summary-entry.attention::after {
   content: ""; position: absolute; top: var(--space-2); right: var(--space-2);
@@ -661,8 +697,6 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 #view-report > h1 { position: relative; }
 .report-date { position: absolute; right: 0; bottom: calc(var(--space-2) + 1px); font-size: var(--fs-subhead); font-weight: 500; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 .report-form textarea { resize: vertical; line-height: var(--lh-body); }
-.report-topic { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--color-gold-faint); } /* 今週の話題（D-244）。日ごとの欄と線で分ける */
-.report-topic[hidden] { display: none; }
 .report-form #report-save { margin-top: var(--space-4); }
 .report-tasks { margin: 0; font-size: var(--fs-footnote); color: var(--color-text-secondary); line-height: var(--lh-body); } /* 完了したタスク（D-149） */
 .section-title { margin: var(--space-6) 0 var(--space-2); font-size: var(--fs-subhead); color: var(--color-text-secondary); }
@@ -878,6 +912,9 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
 .cal-day-head h2 { margin: 0; font-size: var(--fs-body); font-weight: 700; white-space: nowrap; }
 #cal-daytype { flex: none; margin: 0; }
 #cal-daytype .cut-btn { min-width: var(--size-cal-type); margin: 0; padding: 0 var(--space-2); }
+.cal-day-head.many { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+.cal-day-head.many #cal-daytype { flex-wrap: wrap; }
+.cal-day-head.many .cut-btn { flex: 1 0 auto; }
 .cal-day-note { margin: 0; text-align: right; font-size: var(--fs-caption); color: var(--color-text-secondary); }
 .cal-day .schedule-row { position: relative; padding-left: var(--space-3); }
 .cal-day .schedule-row.next { box-shadow: inset 0 -1px 0 var(--color-gold-faint); } /* 左は予定の色の線だけ（次の予定は「次 ・ あと◯」で分かる） */
@@ -1072,6 +1109,19 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 .band-mark { flex: none; width: var(--space-1); height: 1.25em; }
 .band-use-row { margin-top: var(--space-3); }
 .routine-days { margin-top: var(--space-1); }
+/* 足した型（D-251）：曜日の見出しの右に「名前の変更・削除」。型を足していないときは出ない */
+.routine-days-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+/* 毎日の時刻の並び（D-253）：区分 → 曜日 → 時刻 → どの区分にも共通の設定。曜日の見出しの高さは、右の「名前の変更・削除」がなくても同じにする */
+.routine-panel .routine-days-head { align-items: center; min-height: var(--tap); margin-top: var(--space-2); }
+.routine-panel .routine-days-head .form-label { margin: 0; }
+.routine-panel .task-report-row { margin-top: var(--space-5); }
+.routine-panel #routine-daytime-label { margin-top: var(--space-5); }
+.text-btn { width: auto; flex: none; white-space: nowrap; min-height: var(--tap); margin: 0; padding: 0; border-radius: 0; background: none; color: var(--color-text-secondary); font-size: var(--fs-footnote); font-weight: 400; text-decoration: underline; text-underline-offset: 0.25em; }
+#routine-type-delete[hidden] + .cut-btn { grid-column: 1 / -1; }
+/* 区分が3つ以上のとき：名前の長さに合わせて幅を分け、入りきらなければ折り返す */
+.schedule-modes.many { flex-wrap: wrap; }
+.schedule-modes .cut-btn.routine-type-add { color: var(--color-text-secondary); } /* 選ぶものではなく足すボタンなので、選んでいない区分より少し明るく（D-254） */
+.schedule-modes.many .cut-btn { flex: 1 0 auto; min-width: var(--size-cal-type); padding: 0 var(--space-2); }
 /* 休みの期間（D-189）：見出しの横にひとこと。行は「期間＋日数」と右に控えめな「消す」 */
 .routine-breaks-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-4); }
 .routine-breaks { list-style: none; margin: var(--space-1) 0 0; padding: 0; }
@@ -1272,8 +1322,16 @@ body.no-screen-lines .dialogue-mini:not(.setup-say):not(.weekly-say):not(.routin
 .weekly-days { margin-left: 0.2em; font-size: var(--fs-caption); color: var(--color-text-tertiary); white-space: nowrap; }
 .weekly-aside { margin: var(--space-2) 0 0; font-size: var(--fs-subhead); color: var(--color-text-secondary); }
 #weekly-redo { justify-self: start; margin-top: var(--space-2); }
-/* 相談先の案内（D-150）：キャラクターの面ではなく、普通の注意の文として出す */
-.weekly-safety { margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); font-size: var(--fs-footnote); line-height: var(--lh-body); border-left: 2px solid var(--color-line); background: var(--color-surface-2); }
+/* 相談できる所（D-260。厚生労働省「まもろうよ こころ」）：ふだんは小さな文字のリンク。.clear は、はっきり見せるとき（日報で「そういう気持ちがある」を選んだあと） */
+.help-link { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); min-height: var(--tap); font-size: var(--fs-footnote); color: var(--color-text-secondary); text-decoration: none; }
+.help-link[hidden] { display: none; }
+.help-name { text-decoration: underline; }
+.help-from { font-size: var(--fs-caption); color: var(--color-text-tertiary); }
+.help-link.clear { flex-direction: column; align-items: flex-start; justify-content: center; margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-line); background: var(--color-surface-2); color: var(--color-text); }
+.help-link.clear .help-name { font-size: var(--fs-body); font-weight: 600; }
+.help-link.clear .help-from { font-size: var(--fs-footnote); color: var(--color-text-secondary); }
+#report-ask { flex-wrap: wrap; }
+#report-ask .cut-btn { flex: 1 1 auto; }
 /* ふりかえりの見出し（D-234）：左に「先週のふりかえり」と日付、右に前後の週へ移る ‹ ›（.cal-nav）。前の週がなければ ‹ › は出さない */
 .review-head { display: flex; align-items: center; }
 .review-head h2 { flex: 1; margin: 0; }
@@ -1634,3 +1692,36 @@ p.form-hint { margin: var(--space-1) 0 0; }
 }
 .sub-done-btn::after { content: "▾"; display: inline-block; margin-left: var(--space-2); transition: transform var(--dur-fast) var(--ease-out); } /* 開く・たたむ＝文字＋▾（CR-F13） */
 .sub-done-btn[aria-expanded="true"]::after { transform: rotate(180deg); }
+
+/* ---------- 初回だけの案内（D-261。guide.js） ---------- */
+.guide {
+  position: fixed; inset: 0; z-index: var(--z-guide); width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: transparent; color: var(--color-text); overflow: visible; pointer-events: none;
+}
+.guide::backdrop { background: transparent; }
+.guide-dim, .guide-edge { position: absolute; top: calc(var(--size-guide-over) * -1); left: calc(var(--size-guide-over) * -1); width: calc(100% + var(--size-guide-over) * 2); height: calc(100% + var(--size-guide-over) * 2); }
+.guide-dim { background: var(--color-dim); pointer-events: auto; touch-action: none; } /* 明るく残す所は clip-path で抜く（押す操作も通る） */
+.guide-edge { fill: none; stroke: var(--color-accent); stroke-width: 1.5; }
+.guide-hit { position: absolute; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; pointer-events: auto; }
+/* 文：面を敷かず、暗い所にそのまま白い太字で置く。金の三角が、押す所の真ん中（--at）を指す */
+.guide-text {
+  position: absolute; width: max-content; max-width: calc(100% - var(--space-4) * 2); margin: 0; color: var(--color-text); text-align: center;
+  font-size: min(var(--fs-callout), calc((100vw - 2 * var(--space-4)) / 21)); font-weight: 600; line-height: 1.4;
+}
+.guide-text:focus { outline: none; } /* 開いたときに読み上げの起点にするだけ */
+.guide-text span { display: inline-block; }
+.guide-text::before {
+  content: ""; position: absolute; left: calc(var(--at) - var(--size-guide-arrow)); top: calc(var(--size-guide-arrow) * -2);
+  border: var(--size-guide-arrow) solid transparent; border-top-width: 0; border-bottom-color: var(--color-accent);
+}
+.guide-text.above::before { top: auto; bottom: calc(var(--size-guide-arrow) * -2); border-top: var(--size-guide-arrow) solid var(--color-accent); border-bottom-width: 0; }
+.guide-later {
+  position: absolute; width: auto; min-height: var(--tap); margin: 0; padding: 0 var(--space-4); border: 0; border-radius: 0; background: none; color: var(--color-text);
+  font-size: var(--fs-footnote); font-weight: 500; text-decoration: underline; text-underline-offset: 0.25em; pointer-events: auto;
+}
+/* 文と「あとで」を置く所は、下にあるものを隠して読みやすくする（場所は残す） */
+body[data-guide="schedule"] :is(.day-legend, #schedule-days), body[data-guide="records"] .next-strip, body[data-guide="weekly"] .record-dock { visibility: hidden; }
+body[data-guide="schedule"] .schedule { padding-bottom: 50vh; } /* 輪の下に文を置けるように、画面を送れる長さを足す */
+/* 暗い所を触ったとき、文を軽く揺らす（CR-M02：300ms 以内・1回きり） */
+.guide-text.nudge { color: var(--color-accent); animation: guide-nudge 280ms ease-out; }
+@keyframes guide-nudge { 25% { transform: translateX(calc(var(--space-1) * -1.5)); } 50% { transform: translateX(var(--space-1)); } 75% { transform: translateX(calc(var(--space-1) * -0.5)); } }

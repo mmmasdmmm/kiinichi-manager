@@ -5,7 +5,8 @@
 //   ・作るのは、週次サマリーか日報の画面を開いたとき。日曜の日報を保存したあとのその週の分は、週次サマリーを開いたときだけ（D-244）。通知は増やさない
 //   ・控えは端末の db.weekly[週]（parts・話し方・版）。話し方を変えた週は「今の話し方で書き直す」を1回だけ（W-6）
 //   ・タイマーとポモドーロは、最後まで進んだ回数だけを送る（D-212・D-233。いつも数えていて、選ぶ所はない。分数・途中でやめた回数・自分で付けた名前は送らない）
-//   ・今週の話題（D-244。topic.js）は入力のいちばん上に入れ、「この週のこと」の1つ目で必ず触れさせる。入っていなければ送信サーバーが書き直しを頼む
+//   ・日報の「気分」（D-259）は、何を拾うかを選ぶときに先に見てもらう（「必ず」ではない。指示は送信サーバー）
+//   ・今週の話題（D-244。欄は D-259 でなくした）が前の版で書いてある週は、今までどおり入力のいちばん上に入れ、「この週のこと」の1つ目で必ず触れさせる
 //   ・予定は、その日に入れてあった名前だけを送る（D-240。時刻・メモは送らない）
 //   ・送らないもの：声掛けの通知の数・記録が無かった分・タスクにかかった時間・毎日の時刻の設定（spec §6-2）
 // 古い送信サーバー（貼り替える前）は summary（前の形の文）を読んで text を返すので、両方を送り、text だけが返ってきたら1段落で出す。
@@ -22,8 +23,9 @@ const Weekly = (() => {
   const NAMES_MAX = 10; // 1日に送るタスク・予定の名前の数。超えた分は「ほか◯件」
   const WEEKS_BACK = 3; // 数週間の流れで見る、前の週の数
   const NORMAL_CHARS = 80; // 通常版にする自由記述の合計（spec §5）
-  // 重い言葉（spec §9）。あれば AI の結果に関係なく、相談先の案内を出す（D-150）
-  const HEAVY = /死にたい|消えたい|いなくなりたい|自殺|死のう|生きていたくない/;
+  // つらい言葉について聞いたときの本人の答え（D-260。report.js の heavyOf）。「言葉のあや」の日は、ふつうの日として扱ってもらう
+  const ANSWERS = { yes: 'そういう気持ちがある', no: '言葉のあや', none: '答えていない' };
+  const MEDICAL_WEEKS = 4; // 受診を勧めるのは4週間に1回まで
   const LIMIT = { headline: 90, item: 90, next: 90, aside: 50 }; // 受け取る長さの上限。送信サーバー（WEEKLY_LIMIT）と同じ値にする（D-242）
 
   function load() { const w = Store.read(DB.weekly, {}); return w && typeof w === 'object' && !Array.isArray(w) ? w : {}; }
@@ -61,7 +63,7 @@ const Weekly = (() => {
   // ---------- 入力（prompt §3） ----------
   const flat = (t, n = CUT) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
   const names = (list) => [...list.slice(0, NAMES_MAX).map((x) => flat(x, 40)), ...(list.length > NAMES_MAX ? [`ほか${list.length - NAMES_MAX}件`] : [])].join('、');
-  const freeText = (r) => (r ? [r.log, r.know, r.concern, r.memo, r.left, r.done, r.tomorrow].filter(Boolean).join('').trim() : '');
+  const freeText = (r) => (r ? [r.feel, r.log, r.know, r.concern, r.memo, r.left, r.done, r.tomorrow].filter(Boolean).join('').trim() : '');
   // 記録の量で3段階（W-2。spec §5）
   function levelOf(days, reports = Report.load()) { // 今週の話題だけを書いた週は、短い週報にする
     const texts = days.map((d) => freeText(reports[dateStr(d)])).filter(Boolean);
@@ -169,7 +171,24 @@ const Weekly = (() => {
     const p = all[dateStr(addDays(week.days[0], -7))];
     if (!p) return null;
     const parts = p.parts || {};
-    return { headline: parts.headline || p.text || '', next: parts.next ? parts.next.text : '', aside: parts.aside || '', reply: p.reply && p.reply.text ? p.reply.text : '' };
+    return { consult: consulted(parts), headline: parts.headline || p.text || '', next: parts.next ? parts.next.text : '', aside: parts.aside || '', reply: p.reply && p.reply.text ? p.reply.text : '' };
+  }
+  // 相談を勧めた週報か（この印がない前の週報は、safety なら勧めている）・受診を勧めた週報か（印がなければ文で見る）
+  function consulted(parts) { return Boolean(parts) && (parts.consult === true || (parts.safety === true && parts.consult === undefined)); }
+  function toldMedical(w) {
+    const parts = w && w.parts;
+    if (!parts) return false;
+    if (parts.medical !== undefined) return parts.medical === true;
+    return /医療機関|受診|病院|診てもら/.test([parts.headline, ...(parts.items || []).map((x) => x.text), parts.next ? parts.next.text : ''].join('\n'));
+  }
+  // つらい言葉の扱い（D-260）。days：受け止める日（「言葉のあや」を除く）。recent：週報を作る日とその前の日のうち、この週の日。
+  // consult：相談を勧める（recent に書いてあるか、2日以上あるとき）。6つの言葉にない書き方は、AI が同じ決まりで読む
+  function heavyWeek(week, reports, now = new Date()) {
+    const today = logicalDay(now);
+    const near = [dateStr(today), dateStr(addDays(today, -1))];
+    const days = week.days.filter((d) => { const h = Report.heavyOf(reports[dateStr(d)]); return h && h.answer !== 'no'; });
+    const recent = week.days.filter((d) => near.includes(dateStr(d)));
+    return { days, recent, safety: days.length > 0 || Report.heavyIn(Topic.text(week.key)).length > 0, consult: days.length >= 2 || days.some((d) => recent.includes(d)) };
   }
   function input(week, { tone = currentTone(), level, now = new Date() } = {}) {
     const reports = Report.load();
@@ -181,6 +200,12 @@ const Weekly = (() => {
     out.push(`<level>${level}</level>`);
     out.push(`<aside_allowed>${prev && prev.aside ? 'no' : 'yes'}</aside_allowed>`); // 添えは2週に1回くらい
     out.push(`<unfinished>${week.current && logicalDay(now).getDay() === 0 ? '日（日報まで。夜の記録はまだ）' : 'なし'}</unfinished>`);
+    const heavy = heavyWeek(week, reports, now);
+    out.push(`<recent_days>${heavy.recent.map(wOf).join('・') || 'なし'}</recent_days>`);
+    out.push(`<consulted_last_week>${prev && prev.consult ? 'yes' : 'no'}</consulted_last_week>`);
+    const all = load();
+    const told = Array.from({ length: MEDICAL_WEEKS - 1 }, (_, i) => all[dateStr(addDays(week.days[0], -7 * (i + 1)))]).some(toldMedical);
+    out.push(`<medical_allowed>${told ? 'no' : 'yes'}</medical_allowed>`);
     if (topicTag(week.key)) out.push(topicTag(week.key));
     out.push('<facts>', ...facts(week, reports, records), '</facts>');
     const back = weeksBack(week, reports, records);
@@ -193,7 +218,10 @@ const Weekly = (() => {
       if (r) {
         out.push(`<mood>${MOODS[r.mood] || '未記入'}</mood>`);
         const field = (tag, label, v) => { if (v && String(v).trim()) out.push(`<${tag} label="${label}">${esc(flat(v))}</${tag}>`); };
-        field('log', '今日の記録', r.log);
+        field('feeling', '気分', r.feel);
+        const h = Report.heavyOf(r);
+        if (h) out.push(`<words answer="${ANSWERS[h.answer]}">${h.words.join('、')}</words>`);
+        field('log', 'できごと', r.log);
         field('log', 'できたこと（旧）', r.done);
         field('concern', '知っておいてほしいこと（旧）', r.know);
         field('concern', '気になったこと（旧）', r.concern);
@@ -226,10 +254,12 @@ const Weekly = (() => {
     const part = (x) => ({ text: one(x.text), days: W.filter((w) => x.days.includes(w)) });
     const safety = p.safety === true;
     const headline = one(p.headline).slice(0, LIMIT.headline);
-    const items = p.items.filter((x) => okPart(x, LIMIT.item)).slice(0, safety ? 1 : 3).map(part);
+    const items = p.items.filter((x) => okPart(x, LIMIT.item)).slice(0, safety ? 2 : 3).map(part); // 受け止める週は、ほかの出来事を2つまで（D-260）
     const next = !safety && okPart(p.next, LIMIT.next) ? part(p.next) : null;
     const aside = !safety && typeof p.aside === 'string' && one(p.aside) && one(p.aside).length <= LIMIT.aside ? one(p.aside) : null;
-    return { headline, items, next, aside, safety };
+    // consult・medical を返さない送信サーバー（貼り替える前）の分は、印を付けない
+    const flag = (k) => (typeof p[k] === 'boolean' ? { [k]: p[k] } : {});
+    return { headline, items, next, aside, safety, ...flag('consult'), ...flag('medical') };
   }
 
   // ---------- 表示（spec §4-2） ----------
@@ -262,7 +292,27 @@ const Weekly = (() => {
   // 週報を作ったあとに、今週の話題を書いた・書き直したか
   const newTopic = (saved, week) => Boolean(Topic.text(week)) && Topic.text(week) !== saved.topic;
 
-  // ---------- 返事（D-060 ⑪） ----------
+  // ---------- 未読の印（D-258）：ホームの右上の入口は、まだ読んでいない週報を読める間だけ光らせる ----------
+  //   ・作った週報に unread を付け、週次サマリーで見せたら消す（印のない前からの週報は、読んだものとして扱う）
+  //   ・日曜の日報を保存したあとは、開けば今週の週報が読めるので、作る前でも光らせる（D-244）。作れなかったあとは光らせない
+  //   ・いちばん新しい週だけ。週報を使わない人・使う前の同意がまだの人・日報のない週は光らせない
+  const isShown = () => location.hash === '#summary' && document.visibilityState === 'visible';
+  function unread(now = new Date()) {
+    if (!Prefs.get('weekly')) return false;
+    const week = target(now);
+    const saved = load()[week.key];
+    if (saved) return saved.unread === true;
+    return week.current && failed !== week.key && Settings.weekly() === 'ok' && levelOf(week.days) !== 'none';
+  }
+  function mark(now = new Date()) { $('summary-entry').classList.toggle('attention', unread(now)); }
+  function read(key) {
+    const all = load();
+    if (!all[key] || !all[key].unread) return;
+    delete all[key].unread;
+    save(all);
+  }
+
+  // ---------- ひとこと（利用者が週報に書く返事。D-060 ⑪・D-258。データの名前は reply のまま） ----------
   const REPLY_MAX = 300;
   const REPLY_EDITS = 1; // 書いたあと書き直せる回数
   let replyWeek = null;
@@ -272,10 +322,10 @@ const Weekly = (() => {
     $('weekly-reply').hidden = !can;
     const has = Boolean(reply && reply.text);
     $('weekly-reply-text').hidden = !has;
-    if (has) $('weekly-reply-text').textContent = `あなたの返事：${reply.text}`;
+    if (has) $('weekly-reply-text').textContent = `あなたのひとこと：${reply.text}`;
     const canEdit = !has || (reply.edits || 0) < REPLY_EDITS;
     $('weekly-reply-open').hidden = readOnly || !canEdit || !$('weekly-reply-form').hidden;
-    $('weekly-reply-open').textContent = has ? '返事を書き直す' : '返事をする';
+    $('weekly-reply-open').textContent = has ? 'ひとことを書き直す' : 'キィニチにひとこと書く';
   }
   $('weekly-reply-open').addEventListener('click', () => {
     const w = load()[replyWeek] || {};
@@ -292,7 +342,7 @@ const Weekly = (() => {
   $('weekly-reply-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('weekly-reply-input').value.trim().slice(0, REPLY_MAX);
-    if (!text) { $('weekly-reply-status').textContent = '返事を書いてください'; return; }
+    if (!text) { $('weekly-reply-status').textContent = 'ひとことを書いてください'; return; }
     const all = load();
     const w = all[replyWeek];
     if (!w) return;
@@ -320,9 +370,11 @@ const Weekly = (() => {
     const prev = all[dateStr(addDays(week.days[0], -7))];
     const reports = Report.load();
     const topic = Topic.text(week.key);
+    const heavy = heavyWeek(week, reports);
     const body = {
       v: V, week: week.key, tone, level, input: input(week, { tone, level }), days: knownDays(week, reports, Records.all()),
       asideAllowed: !(prev && prev.parts && prev.parts.aside), redo, topic: Boolean(topic),
+      safety: heavy.safety, consult: heavy.consult,
     };
     $('weekly-status').className = 'status';
     $('weekly-status').textContent = `${week.label}の週報を作成しています…`;
@@ -332,8 +384,8 @@ const Weekly = (() => {
       const now = load();
       const before = now[week.key] || {};
       now[week.key] = parts
-        ? { parts, tone, v: V, level, at: Date.now(), ...(topic ? { topic } : {}), ...(before.reply ? { reply: before.reply } : {}), ...(redo ? { redone: true } : {}) }
-        : { text: String(r.text || ''), at: Date.now() }; // 古い送信サーバー：話し方は覚えない（書き直しても同じ文が返るため）
+        ? { parts, tone, v: V, level, at: Date.now(), unread: true, ...(topic ? { topic } : {}), ...(before.reply ? { reply: before.reply } : {}), ...(redo ? { redone: true } : {}) }
+        : { text: String(r.text || ''), at: Date.now(), unread: true }; // 古い送信サーバー：話し方は覚えない（書き直しても同じ文が返るため）
       if (!parts && !now[week.key].text) throw new Error('空でした');
       save(now);
       failed = null;
@@ -367,8 +419,6 @@ const Weekly = (() => {
     $('review-nav').hidden = !(oldest && oldest < latest.key);
     $('review-prev').disabled = !(oldest && oldest < week.key);
     $('review-next').disabled = !week.past;
-    // 相談先の案内（D-150）：その週の日報か今週の話題に重い言葉があれば、AI の結果に関係なく出す
-    $('weekly-safety').hidden = !(week.days.some((d) => HEAVY.test(freeText(reports[dateStr(d)]))) || HEAVY.test(Topic.text(week.key)));
     // 日報の画面の入口（D-114・D-115）。いつもいちばん新しい週。日曜の日報を保存したあとは、週報がまだなくても出す（開くと作る。D-244）
     const canMake = latest.current && allow !== 'none' && levelOf(latest.days, reports) !== 'none';
     $('weekly-entry').hidden = !(on && (all[latest.key] || canMake));
@@ -377,6 +427,7 @@ const Weekly = (() => {
     const showFixed = on && !saved && !week.past && (level === 'none' || failed === week.key);
     $('weekly').hidden = !(on && (saved || showFixed));
     $('weekly-none').hidden = !(on && !saved && week.past);
+    $('weekly-help').hidden = !(on && saved && consulted(saved.parts)); // 相談できる所：相談を勧めた週報の下にだけ（D-260）
     $('weekly-status').hidden = week.past; // 作成中・失敗の知らせは、いちばん新しい週のこと
     $('weekly-redo').hidden = true;
     if (on && saved) {
@@ -396,10 +447,15 @@ const Weekly = (() => {
       $('weekly-basis').hidden = true;
       renderReply(week.key, null, false);
     }
+    if (on && saved && isShown()) read(week.key); // 裏にいる間に作り終えた分は、戻って見えたとき（onShow がここを呼ぶ）
+    mark(now);
+    const topicLeft = Topic.left(dateStr(addDays(weekStartOf(logicalDay(now)), -7))); // 前の版で書いた今週の話題を、これから送るかもしれない間だけ、送るものに書く（D-259）
+    for (const e of document.querySelectorAll('.topic-written')) e.hidden = !topicLeft;
     $('weekly-consent-more').hidden = !(Settings.device() && Settings.device().consent); // 前の内容に同意した端末にだけ、増えたものを書く
+    $('weekly-consent-old').hidden = Boolean(Settings.device()) && Settings.device().consent === 2; // D-240 で増えた分は、そのあとに同意した端末には書かない
     $('weekly-consent').hidden = !(on && !saved && !week.past && level !== 'none' && allow === 'consent' && !declined);
     if (!on || saved || week.past || level === 'none' || allow !== 'ok') return;
-    if (week.current && location.hash !== '#summary') return; // 日曜は、保存したあとに今週の話題を書けるように、「今週のふりかえり」を開いてから作る（D-244）
+    if (week.current && location.hash !== '#summary') return; // 日曜は、「今週のふりかえり」を開いてから作る（D-244）
     const key = `${week.key}|${currentTone()}`;
     if (tried.has(key)) return;
     tried.add(key);
@@ -415,9 +471,11 @@ const Weekly = (() => {
   $('weekly-consent-no').addEventListener('click', () => { declined = true; render(); });
   window.addEventListener('pushserverchange', () => render());
   window.addEventListener('pushrolechange', () => render());
+  onShow('home', () => mark());
+  setInterval(() => mark(), 60 * 1000); // 開いたまま週が変わったとき
 
   // 起動時（report.js の最初の描画はこのファイルより前に走るため、ここで入口のチップと、まだなら作る）。閉じている間に終わったタイマーを数えたあとにする
   document.addEventListener('DOMContentLoaded', () => render());
 
-  return { target, shown, move, levelOf, input, facts, lifeOf, clean, render, load };
+  return { target, shown, move, levelOf, input, facts, lifeOf, clean, render, load, unread };
 })();

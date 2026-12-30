@@ -55,20 +55,20 @@ const SAVE_FAILED = '保存できませんでした。もう一度試してく�
 const DB = {
   meta: 'db.meta',               // { schema: 6 }
   tasks: 'db.tasks',             // [ { id, title, due, priority, subtasks: [ { id, title, done, doneAt } ], done, doneAt, createdAt, updatedAt, toReport } ]
-  reports: 'db.reports',         // { 'YYYY-MM-DD': { mood, log, memo, tasks: [名前], know（旧）, concern（旧）, left（旧）, savedAt } } … 欄は D-149・D-244
-  reportDraft: 'db.reportDraft', // { date, mood, log, memo } … 保存前の書きかけ（この端末だけ）
+  reports: 'db.reports',         // { 'YYYY-MM-DD': { mood, feel, log, memo, tasks: [名前], heavy, know（旧）, concern（旧）, left（旧）, savedAt } } … 欄は D-149・D-259
+  reportDraft: 'db.reportDraft', // { date, mood, feel, log, memo } … 保存前の書きかけ（この端末だけ）
   records: 'db.records',         // { 'YYYY-MM-DD': { wake: { time: '07:12', at: 1794190000000 }, … } } … 日付は朝4時区切り
   timer: 'db.timer',             // { list: [ { id, name, minutes } ], running, done, cancelPending } … list は一覧のテンプレート（初めの4つも利用者が足したものも同じ形。D-206）
   pomodoro: 'db.pomodoro',       // { conf: { work, short, long, rounds, autoBreak, autoWork }, run } … ポモドーロの設定と、動いている回（D-207。この端末だけ）
   pomoNotify: 'db.pomoNotify',   // { 予約したキー: 送る時刻 } … ポモドーロの切り替わりの通知の予約（D-207。この端末だけ・引っ越しで移さない）
   routineOverrides: 'db.routineOverrides', // { 'YYYY-MM-DD': { 項目: 'HH:MM' か null } } … 毎日の時刻をその日だけ変えたもの（D-060 ⑭）
-  routine: 'db.routine',         // { weekday: { wake: '07:00', … }, holiday: { … }, holidays: [0, 6], updatedAt } … 毎日の時刻（D-048）
+  routine: 'db.routine',         // { weekday: { sleep: { start, min }, … }, holiday: { … }, types: [{ id, name, days, pattern }], holidays: [0, 6], … } … 毎日の時刻（D-048・D-251）
   prefs: 'db.prefs',             // { screenLines: true, voice: true, weekly: true, taskFolded: [], tone: 'client' } … 端末ごとの好み（D-047, D-049, D-082）
   sync: 'db.sync',               // { url, token, lastAt, lastSig, dirty, error } … スプレッドシートへの控えの送り先と状態（D-050。この端末だけ）
   events: 'db.events',           // [ { id, title, memo, color, allDay, date, endDate, start, end, seriesId, createdAt, updatedAt } ] … 予定（D-164〜D-166。端末が正本。スプレッドシートに控え）
   eventSeries: 'db.eventSeries', // [ { id, title, memo, color, allDay, start, end, days, from, through, createdAt, updatedAt } ] … 予定のくり返しのもと（D-166）
-  topic: 'db.topic',             // { 週の初めの日付: { text, at } } … 今週の話題。週に1つ（D-244）
-  weekly: 'db.weekly',           // { 週の初めの日付: { parts, tone, v, level, at, topic, reply, redone }（古いものは { text, at }） } … 週報（D-058・D-148）
+  topic: 'db.topic',             // { 週の初めの日付: { text, at } } … 今週の話題（D-244）。欄は D-259 でなくし、前に書いた分だけが残る
+  weekly: 'db.weekly',           // { 週の初めの日付: { parts, tone, v, level, at, unread, topic, reply, redone }（古いものは { text, at }） } … 週報（D-058・D-148）
   stats: 'db.stats',             // { days: { 日付: { notified, missed, skipped, unused, timers } }, closedThrough, lineShown } … 内部の記録（D-060 ⑩。この端末だけ・見せない）
   portrait: 'db.portrait',     // { w, h, alpha, scale, x, y, ui, at } … 写真から選んだ立ち絵の置き方と部品の透け具合（D-066, D-067。画像は IndexedDB。この端末だけ）
   faces: 'db.faces',           // 前の版で入れた「表情ごとの画像」の控え（D-219）。もう使わない（D-236）。初期設定に戻すと消える
@@ -79,8 +79,9 @@ const DB = {
   season: 'db.season',           // { 'yearend-2026': { answer: 'asked' / 'later' / 'none' / 'added', at: 日付, again } } … 夏と年末の連休を聞いた控え（D-191。この端末だけ）
   timerLog: 'db.timerLog',       // [ { id, taskId, name, start, end, minutes, how } ] … タスクから始めたタイマーの記録（D-117。90日。スプレッドシートに控え）
   blocks: 'db.blocks',           // [ { id, date, start, end, kind, title, taskId, color } ] … 1日の輪に置いた時間（D-112。スプレッドシートに控え）
-  routineReview: 'db.routineReview', // { week, kept: ['weekday|bath', …] } … 毎日の時刻の見直しの提案で「このまま」を選んだもの（その週だけ。D-159。この端末だけ）
+  routineReview: 'db.routineReview', // { week, kept: ['weekday|bath', …], seen: { 'weekday|bath': ミリ秒 } } … 毎日の時刻の見直しの提案で「このまま」を選んだもの（kept はその週だけ。seen はそのとき見ていたいちばん新しい記録。D-159・D-255。この端末だけ）
   lastSeen: 'db.lastSeen',       // { at } … 最後にアプリを使っていた時刻（休憩の声掛けの判定。D-194。この端末だけ・引っ越しで移さない）
+  guide: 'db.guide',             // { schedule, records, weekly: { shown: 出した回数, at, done } } … 初回だけの案内（D-261。この端末だけ）
   notify: 'db.notify',           // { 予約したキー: { at, body } } … 送信サーバーに予約した声掛け（D-049。この端末だけ）
 };
 const SCHEMA = 7;
