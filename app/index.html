@@ -1338,6 +1338,17 @@
     <p id="records-sheet-status" class="status ng" role="status"></p>
   </dialog>
 
+  <!-- 初回だけの案内（D-261。guide.js）：まわりを暗くし、押す所だけを明るく残す。押す所の上には、同じ大きさの透明のボタンを重ねる -->
+  <dialog id="guide" class="guide" aria-labelledby="guide-text">
+    <div id="guide-dim" class="guide-dim"></div>
+    <svg class="guide-edge" aria-hidden="true"><path id="guide-edge"/></svg>
+    <button id="guide-hit" type="button" class="guide-hit"></button>
+    <div id="guide-note" class="guide-note" tabindex="-1">
+      <p id="guide-text" role="status"></p>
+      <button id="guide-later" type="button" class="cut-btn quiet chip">あとで</button>
+    </div>
+  </dialog>
+
   <script src="util.js"></script>
   <script src="sound.js"></script>
   <script src="dialogue.js"></script>
@@ -1367,5 +1378,6 @@
   <script src="touch.js"></script>
   <script src="summary.js"></script>
   <script src="move.js"></script>
+  <script src="guide.js"></script>
 </body>
 </html>

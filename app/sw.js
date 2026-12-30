@@ -36,6 +36,7 @@ const ASSETS = [
   './move.js',
   './touch.js',
   './summary.js',
+  './guide.js',
   './style.css',
   './img/canopy-emblem.svg',
   './img/canopy-vines.svg',

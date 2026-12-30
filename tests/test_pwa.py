@@ -28,6 +28,9 @@ VISIBILITY = """
 Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get() { return window.__vis || 'visible'; } });
 Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get() { return (window.__vis || 'visible') === 'hidden'; } });
 """
+# 初回だけの案内（D-261）は、案内のテスト（GUIDE_NEW を渡す）のほかでは出し終えたことにする
+GUIDE_DONE = "try { if (!localStorage.getItem('db.guide')) localStorage.setItem('db.guide', JSON.stringify({ schedule: { done: true }, records: { done: true }, weekly: { done: true } })); } catch (_) {}"
+GUIDE_NEW = "if (!sessionStorage.getItem('guide')) { sessionStorage.setItem('guide', '1'); localStorage.setItem('db.guide', '{}'); }"
 # 設定済み（ready）の状態を作る
 READY = "localStorage.setItem('setup.done','1')"
 # 予定画面のテスト用の予定（db.events の形。D-165）。前に画面に出していた仮の予定と同じ日・時刻
@@ -151,6 +154,7 @@ class PwaTest(unittest.TestCase):
         def guarded_context(*a, **k):
             ctx = new_context(*a, **k)
             ctx.add_init_script(CSP_GUARD)
+            ctx.add_init_script(GUIDE_DONE)
             return ctx
 
         cls.browser.new_context = guarded_context
@@ -6322,10 +6326,10 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
         self.assertEqual((lit(page), unread(page)), (False, []))
         # 印のない前からの週報は、読んだものとして扱う（更新したときに光らせない）
-        page, _ = self.weekly_page(reports, view="home", extra_init=put(db__weekly={"2026-11-09": {"text": "x", "at": 1}}))
+        page, _ = self.weekly_page(reports, view="home", extra_init_script=put(db__weekly={"2026-11-09": {"text": "x", "at": 1}}))
         self.assertFalse(lit(page))
         # 日曜の日報を保存したあと：開けば読めるので、作る前から光らせる。日報を保存するまでは光らせない
-        page, calls = self.weekly_page(reports, day=15, hour=21, view="report", extra_init=put(db__weekly={"2026-11-02": {"text": "x", "at": 1}}))
+        page, calls = self.weekly_page(reports, day=15, hour=21, view="report", extra_init_script=put(db__weekly={"2026-11-02": {"text": "x", "at": 1}}))
         self.assertFalse(lit(page))
         page.fill("#report-log", "日曜は部屋を片付けた")
         page.click("#report-save")
@@ -9464,6 +9468,166 @@ class PwaTest(unittest.TestCase):
             ("#view-settings summary", ["open"]), ("#ring-colors .swatch-btn", ["open"]), ("#ring-color-pick .swatch-btn", []),
             ("#view-settings a.sub-link", []), ("#view-system a.back", []),
         ])
+
+    # ---------- 初回だけの案内（D-261） ----------
+    def guide(self, page):
+        return page.evaluate("""() => { const g = document.getElementById('guide'); return g.open ? [document.getElementById('guide-text').textContent, document.getElementById('guide-later').textContent] : null; }""")
+
+    def watch_nudge(self, page):
+        """文が揺れた回数を window.__nudged に数える（揺れは 300ms で終わるので、あとから見ても分かるように）"""
+        page.evaluate("() => { window.__nudged = 0; new MutationObserver((l) => { if (l.some((m) => m.target.classList.contains('nudge') || (m.oldValue || '').includes('nudge'))) window.__nudged += 1; }).observe(document.getElementById('guide-note'), { attributes: true, attributeFilter: ['class'], attributeOldValue: true }); }")
+
+    def guide_ring(self, page):
+        """輪の上の時刻の位置・長押し・動かす操作"""
+        def at(m, rr=114):
+            return page.evaluate("""([m, rr]) => { const r = document.querySelector('#day-ring svg').getBoundingClientRect();
+              const a = m / 1440 * 2 * Math.PI - Math.PI / 2, k = rr / 320 * r.width;
+              return [r.left + r.width / 2 + k * Math.cos(a), r.top + r.height / 2 + k * Math.sin(a)]; }""", [m, rr])
+        def hold(m, ms=500):
+            page.mouse.move(*at(m)); page.mouse.down(); page.clock.run_for(ms); page.mouse.up(); page.clock.run_for(50)
+        def drag(a, b):
+            page.mouse.move(*at(a)); page.mouse.down(); page.mouse.move(*at(b), steps=4); page.mouse.up(); page.clock.run_for(50)
+        return hold, drag
+
+    def test_guide_schedule_is_a_practice_that_saves_nothing(self):
+        """予定の案内：「月」を開いていた人にも「1日」で始め、昼食だけを動かせる。動かした分は保存せず、閉じると元の時刻に戻る。もう出さない"""
+        for size in ((393, 852), (375, 667)):
+            page = self.clock_page(9, 0, "#home", day=30, size=size, init_script=GUIDE_NEW + "localStorage.setItem('schedule.view', 'month');")
+            page.evaluate("location.hash = '#schedule'")
+            page.clock.run_for(600)
+            hold, drag = self.guide_ring(page)
+            first = ["昼食を長押しで選んでから、動かしてみてください", "あとで"]
+            self.assertEqual(self.guide(page), first)
+            self.assertTrue(page.is_visible("#schedule-day-view"))
+            keep = "JSON.stringify(Object.entries(localStorage).filter(([k]) => k !== 'db.guide' && k !== 'db.lastSeen').sort())"
+            before = page.evaluate(keep)
+            page.evaluate("() => { window.__events = 0; for (const t of ['routinechange', 'calendarchange']) window.addEventListener(t, () => { window.__events += 1; }); }")
+            center = lambda: page.text_content("#day-ring .ring-center")
+            # 文は画面の中に収まり、明るい所に重ならない
+            box = page.eval_on_selector("#guide-note", "e => { const r = e.getBoundingClientRect(), g = document.querySelector('#day-ring svg').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.top >= g.bottom; }")
+            self.assertTrue(box, size)
+            # 暗い所・ほかの項目・短く押すだけでは何も起きず、文が揺れる
+            self.watch_nudge(page)
+            for act in (lambda: page.mouse.click(20, 20), lambda: hold(3 * 60, 60), lambda: hold(12 * 60 + 15, 60)):
+                page.evaluate("window.__nudged = 0")
+                act()
+                self.assertGreater(page.evaluate("window.__nudged"), 0)
+                page.clock.run_for(400)
+                self.assertFalse(page.eval_on_selector("#guide-note", "e => e.classList.contains('nudge')"))
+                self.assertEqual([self.guide(page), page.locator("#day-ring .ring-handle").count(), page.locator("dialog[open]").count()], [first, 0, 1])
+            hold(12 * 60 + 15)
+            self.assertEqual([self.guide(page), center()], [first, "12:00〜12:30"])
+            drag(12 * 60 + 15, 13 * 60 + 15)
+            self.assertEqual([self.guide(page), center()], [["この日の時刻だけを動かせます。練習なので、元の時刻に戻します", "閉じる"], "13:00〜13:30"])
+            drag(13 * 60 + 15, 15 * 60)  # 動かしたあとは、もう動かせない
+            self.assertEqual(center(), "13:00〜13:30")
+            page.click("#guide-later")
+            self.assertEqual([self.guide(page), page.evaluate(keep) == before, page.evaluate("window.__events")], [None, True, 0])
+            self.assertIn("昼食 12:00〜12:30", page.get_attribute("#day-ring svg", "aria-label"))
+            self.assertEqual(page.locator("#day-ring .ring-handle").count(), 0)
+            # もう出さない。次に開いたときは、選んでいた「月」に戻る
+            page.evaluate("location.hash = '#home'")
+            page.clock.run_for(11 * 60 * 1000)
+            page.evaluate("location.hash = '#schedule'")
+            page.clock.run_for(600)
+            self.assertEqual([self.guide(page), page.is_visible("#schedule-month-view")], [None, True])
+            # 案内が終われば、いつもどおり動かして保存できる
+            page.click("#schedule-mode-day")
+            page.evaluate("document.getElementById('day-ring').scrollIntoView({ block: 'center' })")
+            hold(12 * 60 + 15)
+            drag(12 * 60 + 15, 12 * 60 + 45)
+            self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routineOverrides')")), {"2026-11-30": {"lunch": "12:30"}})
+
+    def test_guide_later_shows_once_more_at_the_next_chance(self):
+        """「あとで」：何も変えずに閉じ、次の機会（10分以上あと）にもう一度だけ出す。昼食を動かせない日はほかの項目、何も動かせなければ出さない"""
+        page = self.clock_page(13, 0, "#schedule", day=30, init_script=GUIDE_NEW)
+        def again(ms):
+            page.evaluate("location.hash = '#home'")
+            page.clock.run_for(ms)
+            page.evaluate("location.hash = '#schedule'")
+            page.clock.run_for(600)
+            return self.guide(page)
+        page.clock.run_for(600)
+        self.assertIn("昼食を長押し", self.guide(page)[0])
+        hold, drag = self.guide_ring(page)
+        hold(12 * 60 + 15)
+        page.click("#guide-later")
+        self.assertEqual([self.guide(page), page.locator("#day-ring .ring-handle").count()], [None, 0])
+        self.assertIsNone(again(60 * 1000))
+        page.evaluate("() => { const d = new Date(); Routine.setOverride(d, 'lunch', null); }")  # 昼食がない日
+        self.assertIn("夕食を長押し", again(11 * 60 * 1000)[0])
+        page.keyboard.press("Escape")
+        self.assertIsNone(again(11 * 60 * 1000))  # 2回まで
+        # 動かせるものがなければ出さず、出した回数にも数えない
+        page.evaluate("() => { localStorage.setItem('db.guide', '{}'); const d = new Date(); for (const k of ['breakfast', 'dinner', 'bath', 'work_start', 'work_end']) Routine.setOverride(d, k, null); }")
+        self.assertIsNone(again(1000))
+        self.assertEqual(page.evaluate("localStorage.getItem('db.guide')"), "{}")
+
+    def test_guide_records_after_the_reply(self):
+        """手動の記録の案内：記録ボタンを押し、返事と取り消しの表示が終わってから「…」、開いた一覧の鉛筆。どちらも、押すと本来の動きをする"""
+        page = self.clock_page(8, 0, "#home", day=30, init_script=GUIDE_NEW)
+        page.click("#record-acts button >> nth=0")
+        page.clock.run_for(3000)
+        self.assertEqual([self.guide(page), page.is_visible("#toast")], [None, True])
+        page.clock.run_for(9000)
+        self.assertEqual(self.guide(page), ["押すと、その日の記録をまとめて見られます", "あとで"])
+        over = "([a, b]) => { const p = document.querySelector(a).getBoundingClientRect(), q = document.querySelector(b).getBoundingClientRect(); return p.left <= q.left && p.top <= q.top && p.right >= q.right && p.bottom >= q.bottom; }"
+        self.assertTrue(page.evaluate(over, ["#guide-hit", "#records-more"]))
+        self.assertEqual(page.get_attribute("#guide-hit", "aria-label"), "ほかの記録")
+        self.watch_nudge(page)
+        page.mouse.click(30, 200)  # 暗い所
+        self.assertGreater(page.evaluate("window.__nudged"), 0)
+        page.click("#guide-hit")
+        self.assertTrue(page.eval_on_selector("#records-sheet", "e => e.open"))
+        page.clock.run_for(600)
+        self.assertEqual(self.guide(page), ["押し忘れたときは、時刻を選んで記録できます", "あとで"])
+        page.wait_for_function("document.getAnimations().every((a) => a.playState === 'finished')", polling=50, timeout=3_000)
+        self.assertTrue(page.evaluate(over, ["#guide-hit", "#records-sheet-edit"]))
+        page.click("#guide-hit")
+        self.assertEqual([self.guide(page), page.get_attribute("#records-sheet-edit", "aria-pressed")], [None, "true"])
+        page.click("#records-sheet-close")
+        page.click("#record-acts button >> nth=0")
+        page.clock.run_for(12000)
+        self.assertIsNone(self.guide(page))  # 一度だけ
+
+    def test_guide_records_waits_for_answers_and_undo(self):
+        """仕事終わりの記録では、調子とタスクを聞かれている間は出さない。取り消した・ほかの画面へ移ったときは、次に記録したときに出す"""
+        page = self.clock_page(18, 0, "#home", day=30, init_script=GUIDE_NEW)
+        page.click("#record-acts button >> nth=0")
+        page.click("#toast .undo")
+        page.clock.run_for(12000)
+        self.assertIsNone(self.guide(page))
+        page.evaluate("pressRecord('dinner')")
+        page.evaluate("location.hash = '#tasks'")
+        page.clock.run_for(12000)
+        page.evaluate("location.hash = '#home'")
+        page.clock.run_for(12000)
+        self.assertIsNone(self.guide(page))
+        page.evaluate("pressRecord('work_end')")
+        page.clock.run_for(12000)
+        self.assertEqual([self.guide(page), page.is_visible("#bubble-mood")], [None, True])
+        page.click("#bubble-mood [data-mood=good]")
+        page.clock.run_for(12000)
+        self.assertEqual(self.guide(page), ["押すと、その日の記録をまとめて見られます", "あとで"])
+        page.click("#guide-later")
+        self.assertEqual([self.guide(page), json.loads(page.evaluate("localStorage.getItem('db.guide')"))["records"]["shown"]], [None, 1])
+
+    def test_guide_weekly_mark_only_when_readable(self):
+        """週報の案内：ホームで、まだ読んでいない週報を読めるときだけ。印を押すと週次サマリーへ移る。週報を使わない人・聞かれている間は出さない"""
+        parts = {"headline": "いい週だった。", "items": [{"text": "資料を書いた。", "days": ["木"]}], "next": None, "aside": None}
+        week = {"2026-11-23": {"parts": parts, "tone": "client", "v": "weekly-v2", "level": "normal", "at": 1, "unread": True}}
+        put = GUIDE_NEW + "if (!localStorage.getItem('db.weekly')) localStorage.setItem('db.weekly', %s);" % json.dumps(json.dumps(week))
+        off = self.clock_page(9, 0, "#home", day=30, init_script=put + "localStorage.setItem('db.prefs', JSON.stringify({ weekly: false }));")
+        off.clock.run_for(1000)
+        self.assertIsNone(self.guide(off))
+        page = self.clock_page(9, 0, "#home", day=30, init_script=put)
+        page.clock.run_for(1000)
+        self.assertEqual(self.guide(page), ["キィニチの週報は、ここから読めます", "あとで"])
+        self.assertEqual(page.get_attribute("#guide-hit", "aria-label"), "週次サマリー")
+        page.click("#guide-hit")
+        page.clock.run_for(500)
+        self.assertEqual([self.guide(page), page.evaluate("location.hash"), page.is_visible("#view-summary")], [None, "#summary", True])
+        self.assertTrue(json.loads(page.evaluate("localStorage.getItem('db.guide')"))["weekly"]["done"])
 
     def test_sw_assets_all_exist_and_cover_app_files(self):
         sw = (APP_DIR / "sw.js").read_text(encoding="utf-8")

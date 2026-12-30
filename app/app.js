@@ -665,6 +665,7 @@ function pressRecord(kind) {
   const prevLine = document.getElementById('bubble-text').textContent, prevFace = homeFace;
   if (!recordNow(kind)) { homeToast.show(SAVE_FAILED); return false; } // 保存できなければ記録済みにしない
   showRecordToast({ kind, prevLine, prevFace, reactionLine: document.getElementById('bubble-text').textContent });
+  Guide.afterRecord(kind); // 初めて記録ボタンを押したあとの案内（D-261）
   return true;
 }
 
