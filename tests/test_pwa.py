@@ -2797,7 +2797,7 @@ class PwaTest(unittest.TestCase):
         for view in ("schedule", "tasks", "timer", "report", "settings", "system"):
             page.evaluate(f"location.hash = '#{view}'")
             page.wait_for_selector(f"#view-{view}", state="visible")
-            line = page.evaluate(f"""() => {{ const h = document.querySelector('#view-{view} > h1'); const sub = document.querySelector('#view-{view} > .sub-header');
+            line = page.evaluate(f"""() => {{ const h = document.querySelector('#view-{view} > h1'); const sub = document.querySelector('#view-{view} > :is(.sub-header, .schedule-head)');
               return h ? getComputedStyle(h, '::after').backgroundImage : getComputedStyle(sub).backgroundImage; }}""")
             self.assertIn("linear-gradient", line, view)
             self.assertIn("rgba(232, 196, 92, 0.55)", line, view)
@@ -4238,18 +4238,81 @@ class PwaTest(unittest.TestCase):
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), size[0])
 
     def test_ring_shows_free_time_as_hatched_gaps(self):
-        """空き時間（D-122）：何も入っていない時間を斜線の弧で出す。2時間以上には「空き」。色の見本にも「空き」"""
+        """空き時間（D-122）：何も入っていない時間を斜線の弧で出す。2時間以上には「空き」"""
         page = self.clock_page(9, 41, "#schedule", day=30)
         page.click("#schedule-mode-day")
         gaps = page.eval_on_selector_all("#day-ring path.gap", "els => els.map((e) => e.getAttribute('fill'))")
         self.assertTrue(gaps and all(g == "url(#ring-gap-pat)" for g in gaps), gaps)
         self.assertIn("空き", page.eval_on_selector_all("#day-ring .gap-name", "els => els.map((e) => e.textContent)"))
-        self.assertEqual(page.eval_on_selector_all("#day-legend li", "els => els.map((e) => e.textContent)")[-1], "空き")
         # 何かを置くと、その分は空きでなくなる
         before = len(gaps)
         page.evaluate("Blocks.put({ date: '2026-11-30', start: '20:00', end: '22:00', kind: 'free', title: '自由時間' }); Schedule.refresh()")
         self.assertNotEqual(page.eval_on_selector_all("#day-ring path.gap", "els => els.map((e) => e.getAttribute('d')).join()"), "")
         self.assertGreaterEqual(len(page.query_selector_all("#day-ring path.gap")), before)
+
+    # 予定の「1日」の画面の配置（D-264）
+    DAY_TASKS = "localStorage.setItem('db.tasks', JSON.stringify([{ id: 't1', title: '申請書', plan: '2026-11-09', createdAt: 1 }]));"
+
+    def test_day_view_fits_the_list_into_the_first_screen(self):
+        """「1日｜月」と2つのボタンは見出しの行の右。凡例は置かない。iPhone 16 でも SE でも、送らずに輪の全体と一覧の1行目が見える（一言が2行のときも）"""
+        for size, safe, ring in (((393, 852), (59, 34), 320), ((375, 667), (20, 0), 260)):
+            page = self.clock_page(10, 0, "#schedule", size=size, safe=safe, init_script=self.DAY_TASKS)
+            page.wait_for_selector("#day-ring svg", state="visible")
+            page.evaluate("putLine(document.getElementById('schedule-say-line'), '次の予定の時間だけ、先に確かめておいてくれ。')")
+            at = page.evaluate("""() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), t = (s) => { const g = document.createRange(); g.selectNodeContents(document.querySelector(s)); return g.getClientRects().length; };
+              return { h1: r('#view-schedule h1'), head: r('.schedule-head'), bar: r('.schedule-bar'), say: r('#schedule-say'), ring: r('#day-ring svg'), row: r('#schedule-days .schedule-row .schedule-title'), tab: r('.tabbar').top,
+                lines: [t('#schedule-mode-day'), t('#schedule-mode-month')], say2: r('#schedule-say-line').height, wide: document.documentElement.scrollWidth, y: scrollY }; }""")
+            self.assertEqual([at["lines"], at["wide"], at["y"], page.query_selector("#day-legend")], [[1, 1], size[0], 0, None], size)
+            self.assertGreater(at["say2"], 50, size)  # 一言は2行
+            self.assertGreater(at["bar"]["left"], at["h1"]["right"], size)
+            self.assertLess(at["bar"]["top"], at["h1"]["bottom"], size)
+            self.assertLessEqual(at["head"]["bottom"], at["say"]["top"], size)
+            self.assertAlmostEqual(at["ring"]["width"], ring, delta=0.5)
+            self.assertLess(at["ring"]["bottom"], at["tab"], size)
+            self.assertLess(at["row"]["bottom"], at["tab"], size)
+            # 見出しの高さは、ほかの画面とそろう
+            page.evaluate("location.hash = '#tasks'")
+            page.wait_for_selector("#view-tasks", state="visible")
+            page.clock.run_for(400)
+            self.assertAlmostEqual(page.eval_on_selector("#view-tasks h1", "e => e.getBoundingClientRect().top"), at["h1"]["top"], delta=2)
+
+    def test_small_ring_keeps_text_and_handles_readable(self):
+        """背の低い端末の輪（260px）でも、札・時刻の数字・「空き」・選んだ予定の名前の文字と、つまみの大きさ（押せる範囲 44px）は、320px の輪と同じに見える"""
+        seen = {}
+        for size in ((393, 852), (375, 667)):
+            page = self.clock_page(10, 0, "#schedule", size=size, day=30)
+            page.wait_for_selector("#day-ring svg", state="visible")
+            page.evaluate("document.getElementById('day-ring').scrollIntoView({ block: 'center' })")
+            hold, _ = self.guide_ring(page)
+            texts = lambda: page.evaluate("""() => { const svg = document.querySelector('#day-ring svg'), k = svg.getBoundingClientRect().width / 320, px = (s, a) => [...svg.querySelectorAll(s)].map((e) => Math.round(parseFloat(e.getAttribute(a)) * k * 10) / 10);
+              return [px('.ring-hour', 'font-size')[0], px('.gap-name', 'font-size')[0], px('.ring-name:not(.gap-name)', 'font-size')[0], px('.ring-chip', 'height')[0], px('.ring-chip', 'rx')[0]]; }""")
+            names = page.eval_on_selector_all("#day-ring .ring-name", "els => els.map((e) => e.textContent)")
+            base = texts()
+            hold(12 * 60 + 15)
+            handle = page.evaluate("""() => { const svg = document.querySelector('#day-ring svg'), k = svg.getBoundingClientRect().width / 320, scale = (e) => { const m = e.getCTM(); return Math.hypot(m.a, m.b); };
+              const hit = svg.querySelector('.ring-handle-hit'), dot = svg.querySelector('.ring-handle-dot'), sub = svg.querySelector('.ring-sub');
+              return [Math.round(hit.getBBox().width * scale(hit)), Math.round(dot.getBBox().width * scale(dot)), Math.round(sub.getAttribute('font-size') * k), sub.textContent]; }""")
+            seen[size] = [names, base, handle]
+            # 30分の短い弧でも、真ん中を持てば時間帯ごと動く（つまみの押せる範囲に隠れない）
+            _, drag = self.guide_ring(page)
+            drag(12 * 60 + 15, 13 * 60 + 15)
+            self.assertEqual(page.text_content("#day-ring .ring-center"), "13:00〜13:30", size)
+        self.assertEqual(seen[(393, 852)][1:], [[11, 10, 11.5, 17, 4.5], [44, 28, 12, "昼食（30分）"]])
+        self.assertEqual(seen[(375, 667)], seen[(393, 852)])
+
+    def test_day_list_has_headings(self):
+        """一覧の小見出し（D-264）：タスクの上に「今日のタスク」、それ以外の上に「予定」。見出しとして読み上げる。並び順は変えない（D-223）。タスクがない日は「予定」だけ"""
+        page = self.clock_page(10, 0, "#schedule", init_script=self.DAY_TASKS + "localStorage.setItem('db.events', JSON.stringify([{ id: 'e1', title: '休館日', allDay: true, date: '2026-11-09', repeat: [] }]));")
+        page.wait_for_selector("#day-ring svg", state="visible")
+        shown = lambda: page.eval_on_selector_all("#schedule-days :is(h3, li)", "els => els.map((e) => e.tagName === 'H3' ? '#' + e.textContent : e.classList.contains('task-due') ? 'タスク' : e.classList.contains('routine-summary') ? '毎日' : e.querySelector('.schedule-title').textContent)")
+        self.assertEqual(shown(), ["#今日のタスク", "タスク", "#予定", "休館日", "毎日"])
+        self.assertEqual(page.eval_on_selector_all("#schedule-days ul", "els => els.map((e) => document.getElementById(e.getAttribute('aria-labelledby')).textContent)"), ["今日のタスク", "予定"])
+        page.click("#day-next")
+        self.assertEqual(shown(), ["#予定", "毎日"])
+        page.evaluate("Tasks.addFor('明日の分', '2026-11-10', 30); Schedule.refresh()")
+        self.assertEqual(shown(), ["#タスク", "タスク", "#予定", "毎日"])  # 今日ではない日は「今日の」を付けない
+        page.click("#schedule-mode-month")
+        self.assertEqual(page.locator("#cal-day-list h3").count(), 0)
 
     def test_ring_drag_resize_move_overlap_and_save(self):
         """輪の上で動かす（D-124・D-127・D-129）：長押しで選ぶと両端につまみ。つまみで伸び縮み、弧を持って時間帯ごと移す（5分きざみ）。
@@ -4305,7 +4368,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(meeting(), [["2026-11-30", "13:30", "15:30"]])
         self.assertIn("「定例会議」を 10:00〜12:00 → 13:30〜15:30 にしました", page.text_content("#routine-msg"))  # 前の時刻も出す（D-133）
         # 空いている所を押すと選ぶのをやめるだけ。もう一度押すと、今度は予定の画面が開く
-        page.mouse.click(*at(20, 0))
+        page.mouse.click(*at(20, 30))  # 夕食（20:00 まで）の外
         self.assertEqual(page.query_selector_all("#day-ring .ring-handle"), [])
         self.assertTrue(page.is_hidden("#slot"))
         page.mouse.click(*at(14, 0))
@@ -4524,15 +4587,14 @@ class PwaTest(unittest.TestCase):
         page.click("#slot-delete")
         self.assertNotIn("自由時間", [b["title"] for b in json.loads(page.evaluate("localStorage.getItem('db.blocks')"))])
         # 色（D-111・D-239）：はじめは毎日のルーティンが寒色、自分で入れたものが金の系統。設定で変える
-        legend = page.eval_on_selector_all("#day-legend li", "els => els.map((e) => [e.textContent, e.querySelector('i').className])")
-        self.assertEqual(legend[:2], [["睡眠", "swatch c1"], ["仕事", "swatch c2"]])
-        self.assertEqual(legend[2:4] + legend[5:6], [["食事", "swatch c3"], ["入浴", "swatch c8"], ["タスク", "swatch c6"]])
+        colors = lambda: page.evaluate("() => ['sleep', 'work', 'meal', 'bath', 'task'].map((k) => [...document.querySelector('#day-ring .ring-seg.' + k).classList].pop())")
+        self.assertEqual(colors(), ["c1", "c2", "c3", "c8", "c6"])
         page.evaluate("location.hash = '#settings'")
         page.click("#ring-colors [data-ring=sleep]")
         page.click("#ring-color-pick [aria-label=空色]")
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["ringColors"], {"sleep": "c8"})
         page.evaluate("location.hash = '#schedule'")
-        self.assertEqual(page.eval_on_selector("#day-legend li", "e => e.querySelector('i').className"), "swatch c8")
+        self.assertEqual(colors(), ["c8", "c2", "c3", "c8", "c6"])
         page.evaluate("location.hash = '#settings'")
         page.click("#ring-colors [data-ring=sleep]")
         page.click("#ring-color-reset")
@@ -4850,7 +4912,6 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.eval_on_selector_all("#cal-day-list .schedule-row", "els => els.map((e) => ['c5', 'c8'].find((c) => e.classList.contains(c)))"), ["c8", "c5"])
         page.click("#schedule-mode-day")
         self.assertEqual(page.eval_on_selector_all("#day-ring .ring-seg.event", "els => els.map((e) => e.getAttribute('class'))"), ["ring-seg event c8", "ring-seg event c5"])
-        self.assertEqual(page.eval_on_selector_all("#day-legend li", "els => els.filter((e) => e.textContent === '予定').map((e) => [...e.querySelectorAll('i')].map((i) => i.className))"), [["swatch c8", "swatch c5"]])
         # 輪の上で動かすときの直し方（色を渡さなくても）で、色は残る
         page.evaluate("() => { const e = Calendar.load().find((x) => x.title === '歯医者'); Calendar.update(e.id, { title: e.title, memo: e.memo, allDay: false, date: e.date, start: '12:30', end: '13:30', repeat: [] }); }")
         self.assertEqual([(e["start"], e["color"]) for e in self.stored_events(page) if e["title"] == "歯医者"], [("12:30", "c8")])
@@ -9588,7 +9649,7 @@ class PwaTest(unittest.TestCase):
             page.click("#guide-later")
             self.assertEqual([self.guide(page), page.evaluate(keep) == before, page.evaluate("window.__events")], [None, True, 0])
             # 終わったら画面を上に戻し、彼が一言言う
-            self.assertEqual([page.text_content("#schedule-say-line"), page.evaluate("scrollY"), page.is_visible("#day-legend")], [page.evaluate("candidates('schedule_practice.done')[0]"), 0, True])
+            self.assertEqual([page.text_content("#schedule-say-line"), page.evaluate("scrollY"), page.is_visible("#schedule-days")], [page.evaluate("candidates('schedule_practice.done')[0]"), 0, True])
             self.assertIn("昼食 12:00〜12:30", page.get_attribute("#day-ring svg", "aria-label"))
             self.assertEqual(page.locator("#day-ring .ring-handle").count(), 0)
             # もう出さない。次に開いたときは、選んでいた「月」に戻る

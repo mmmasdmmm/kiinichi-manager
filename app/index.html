@@ -252,7 +252,22 @@
     <!-- 予定（D-026 ④, D-030, D-032）：見るだけ。リスト（今日から7日先まで）と月（マス目）を上のボタンで切り替える。
          フェーズ2までは仮データ。主な操作がないので金の塗りはない -->
     <section id="view-schedule" class="view schedule">
-      <h1><span class="label-en" aria-hidden="true">SCHEDULE</span>予定</h1>
+      <!-- 見出しの右に、表示の切り替え・「テンプレートの時刻設定」・「予定を追加」を 1 行に（CR-F05・CR-F10、D-121・D-264） -->
+      <header class="schedule-head">
+        <h1><span class="label-en" aria-hidden="true">SCHEDULE</span>予定</h1>
+        <div class="schedule-bar">
+          <div class="schedule-modes" role="group" aria-label="表示の切り替え">
+            <button id="schedule-mode-day" type="button" class="cut-btn quiet chip" aria-pressed="true">1日</button>
+            <button id="schedule-mode-month" type="button" class="cut-btn quiet chip" aria-pressed="false">月</button>
+          </div>
+          <button id="routine-open" type="button" class="icon-chip routine-open" aria-expanded="false" aria-controls="routine-panel" aria-label="テンプレートの時刻設定">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>
+          </button>
+          <button id="event-add-open" type="button" class="icon-chip" aria-label="予定を追加">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+      </header>
 
       <!-- 予定の状況に合わせた一言（8日とも空・今日の残りあり・今日の分は過ぎた。Q-A, D-039） -->
       <section id="schedule-say" class="dialogue dialogue-mini" aria-label="キィニチのセリフ">
@@ -265,20 +280,6 @@
         <p id="event-status" class="status ok" role="status"></p>
       </div>
 
-      <!-- 表示の切り替えと「追加」を 1 行に（CR-F10） -->
-      <div class="schedule-bar">
-        <div class="schedule-modes" role="group" aria-label="表示の切り替え">
-          <button id="schedule-mode-day" type="button" class="cut-btn quiet chip" aria-pressed="true">1日</button>
-          <button id="schedule-mode-month" type="button" class="cut-btn quiet chip" aria-pressed="false">月</button>
-        </div>
-        <!-- 「毎日の時刻」と「予定を足す」は、切り替えと同じ行の小さなアイコン（D-121） -->
-        <button id="routine-open" type="button" class="icon-chip routine-open" aria-expanded="false" aria-controls="routine-panel" aria-label="テンプレートの時刻設定">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>
-        </button>
-        <button id="event-add-open" type="button" class="icon-chip" aria-label="予定を追加">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        </button>
-      </div>
       <p id="routine-msg" class="status ok" role="status"></p>
       <section id="routine-panel" class="card routine-panel" aria-labelledby="routine-panel-title" hidden>
         <h2 id="routine-panel-title">テンプレートの時刻設定</h2>
@@ -363,8 +364,6 @@
           <button id="day-today" type="button" class="cut-btn quiet chip">今日</button>
         </div>
         <div id="day-ring" class="day-ring"></div>
-        <!-- 選んだ予定（D-124）：今の時刻、重なりの知らせ、保存・やめる・直す -->
-        <ul id="day-legend" class="day-legend" aria-hidden="true"></ul>
         <div id="schedule-days"></div>
       </div>
 

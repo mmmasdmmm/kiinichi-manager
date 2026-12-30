@@ -520,6 +520,10 @@ const Schedule = (() => {
   const colorOf = (b) => (b.kind === 'other' ? (RING_COLORS[b.block && b.block.color] ? b.block.color : 'c6') : b.kind === 'event' ? RingColors.ofEvent(b.ref) : RingColors.of(b.kind));
   const SVG = 'http://www.w3.org/2000/svg';
   const RING = { c: 160, r0: 86, r1: 134, label: 150 }; // 輪の太さ 48（D-133）
+  const SUB_W = 150; // 中央の名前の行に使える幅（輪の内側）
+  // 輪の縮み（D-264）：背の低い端末では輪の幅（CSS の --size-day-ring）が 320 → 260 になる。輪の座標は 320 四方のままなので、
+  // 札・数字・つまみの寸法をこの値で割って、見える大きさと押せる大きさを変えない
+  const ringScale = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-day-ring')) / 320 || 1;
   const LIFE_MIN = 30; // 食事・入浴の長さが取れないときの長さ（ふだんは設定の長さ。D-155）
   function svg(tag, attrs = {}) {
     const e = document.createElementNS(SVG, tag);
@@ -616,13 +620,13 @@ const Schedule = (() => {
     render(new Date(), true);
   }
   function clearSel() { sel = null; render(new Date(), true); }
-  // つまみの位置（分）。短い弧は、つまみを弧の外へずらして、真ん中を持って動かせる所を残す（D-129。押せる所は直径44px＝弧の約45分）
+  // つまみの位置（分）。短い弧は、つまみを弧の外へずらして、真ん中を持って動かせる所を残す（D-129。押せる所は直径44px＝弧の約45分）。縮めた輪では、同じ幅が長い時間にあたる（D-264）
   function handleMin(name, d0) {
-    const len = (sel.end - sel.start) / 60000, pad = Math.min(30, Math.max(0, (90 - len) / 2));
+    const len = (sel.end - sel.start) / 60000, apart = 90 / ringScale(), pad = Math.min((apart - 30) / 2, Math.max(0, (apart - len) / 2));
     return (sel[name] - d0) / 60000 + (name === 'start' ? -pad : pad);
   }
   // つまみ W2（D-133）：輪の向きに長い六角形の白い札。その時刻の向きに回して置く
-  const handleAt = (m) => { const [x, y] = pt(m, (RING.r0 + RING.r1) / 2); return `translate(${x} ${y}) rotate(${(m / 1440) * 360 - 90})`; };
+  const handleAt = (m) => { const [x, y] = pt(m, (RING.r0 + RING.r1) / 2); return `translate(${x} ${y}) rotate(${(m / 1440) * 360 - 90}) scale(${1 / ringScale()})`; };
   function edgeLine(line, m) {
     const [x1, y1] = pt(m, RING.r0 - 3), [x2, y2] = pt(m, RING.r1 + 3);
     line.setAttribute('x1', x1); line.setAttribute('y1', y1); line.setAttribute('x2', x2); line.setAttribute('y2', y2);
@@ -637,7 +641,7 @@ const Schedule = (() => {
     const L = 14, W = 5.5;
     for (const name of sel.handles) {
       const g = svg('g', { class: 'ring-handle', 'data-drag': name, transform: handleAt(handleMin(name, d0)) });
-      // 見える札は小さめ、押せる所は指の大きさ（輪の座標で半径22 ＝ 320px の輪で直径44px）
+      // 見える札は小さめ、押せる所は指の大きさ（半径22＝直径44px。縮めた輪でも同じ大きさ：handleAt）
       g.append(svg('circle', { cx: 0, cy: 0, r: 22, class: 'ring-handle-hit', 'data-drag': name }),
         svg('polygon', { points: `${-L},0 ${-L + W},${-W} ${L - W},${-W} ${L},0 ${L - W},${W} ${-L + W},${W}`, class: 'ring-handle-dot', 'data-drag': name }),
         svg('line', { x1: -7, y1: 0, x2: 7, y2: 0, class: 'ring-handle-groove' }));
@@ -657,7 +661,12 @@ const Schedule = (() => {
     selSeg.classList.toggle('overlap', overlaps(blocks).length > 0);
     const center = root.querySelector('.ring-center'), sub = root.querySelector('.ring-sub');
     if (center) { center.textContent = span(sel.start, sel.end); center.setAttribute('font-size', 21); } // 長いので小さく（輪の内側に収める）
-    if (sub) sub.textContent = `${sel.title}（${durText(sel.end - sel.start)}）`;
+    if (sub) {
+      sub.textContent = `${sel.title}（${durText(sel.end - sel.start)}）`;
+      const fs = 12 / ringScale(); // 縮めた輪でも同じ大きさに見せる。輪の内側に入りきらない長い名前だけ、輪に合わせて小さくする（D-264）
+      sub.setAttribute('font-size', fs);
+      sub.setAttribute('font-size', Math.max(12, Math.min(fs, (fs * SUB_W) / sub.getComputedTextLength())));
+    }
   }
   function startDrag(root, e, d0, blocks) {
     if (!sel || !sel.movable || saving || sel.date !== dateStr(new Date(d0))) return false;
@@ -797,7 +806,7 @@ const Schedule = (() => {
   }
   let backToMonth = false;
   function practiceSpan(b, d0) {
-    const m0 = (b.start - d0) / 60000, m1 = (b.end - d0) / 60000, pad = Math.max(SNAP, (PRACTICE_MIN - (m1 - m0)) / 2);
+    const m0 = (b.start - d0) / 60000, m1 = (b.end - d0) / 60000, pad = Math.max(SNAP, (PRACTICE_MIN / ringScale() - (m1 - m0)) / 2);
     return [m0 - pad, m1 + pad];
   }
   // 明るく残す所（画面の座標）：選ぶ前はその弧だけ、選んだあとは動かす先が見えるように輪の全体。box は輪の全体
@@ -820,6 +829,7 @@ const Schedule = (() => {
     $('day-today').setAttribute('aria-pressed', String(isToday));
     if (isToday) $('day-today').setAttribute('aria-current', 'date'); else $('day-today').removeAttribute('aria-current');
     const blocks = dayBlocks(date);
+    const K = ringScale();
     const root = svg('svg', { viewBox: '0 0 320 320', class: 'day-ring-svg', role: 'img', 'aria-label': `${dayLabel(date)}の1日の輪。${blocks.map((b) => `${b.title} ${hm(new Date(b.start))}〜${hm(new Date(b.end))}`).join('、') || '予定なし'}` });
     root.append(svg('path', { d: arc(0, 1439.99), class: 'ring-seg empty' }));
     // 空き時間（D-122）：何も入っていない時間を、斜線の模様で出す（8色の見本のどれとも違う見た目）。2時間以上なら「空き」と書く
@@ -843,7 +853,7 @@ const Schedule = (() => {
       root.append(svg('path', { d: arc(a, Math.min(c, 1439.99)), class: 'ring-seg gap', fill: 'url(#ring-gap-pat)' }));
       if (c - a >= 120) {
         const [x, y] = pt((a + c) / 2, (RING.r0 + RING.r1) / 2);
-        const t = svg('text', { x, y, class: 'ring-name gap-name', 'font-size': 10, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+        const t = svg('text', { x, y, class: 'ring-name gap-name', 'font-size': 10 / K, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
         t.textContent = '空き';
         root.append(t);
       }
@@ -872,19 +882,19 @@ const Schedule = (() => {
     // 選んでいる間は、選んだ予定の札と、つまみの近く（半径26以内）の札は出さない
     const editing = sel && sel.movable && sel.date === dateStr(date);
     const grips = editing ? sel.handles.map((n) => pt(handleMin(n, d0), (RING.r0 + RING.r1) / 2)) : [];
-    const CHIP_H = 17, CHIP_FS = 11.5, CHIP_NEAR = 26;
+    const CHIP_H = 17 / K, CHIP_FS = 11.5 / K, CHIP_NEAR = 26 / K;
     for (const t of root.querySelectorAll('.gap-name')) if (grips.some(([x, y]) => Math.hypot(t.getAttribute('x') - x, t.getAttribute('y') - y) < CHIP_NEAR)) t.remove(); // 「空き」も同じ
     const boxes = [{ x: RING.c, y: RING.c + 10, w: 140, h: 76 }]; // 中央の時刻と名前の行には重ねない
-    for (let h = 0; h < 24; h += 3) { const [x, y] = pt(h * 60, RING.label); boxes.push({ x, y, w: 14, h: 12 }); } // 時刻の数字にも重ねない
+    for (let h = 0; h < 24; h += 3) { const [x, y] = pt(h * 60, RING.label); boxes.push({ x, y, w: 14 / K, h: 12 / K }); } // 時刻の数字にも重ねない
     const hit = (p) => boxes.some((q) => Math.abs(p.x - q.x) < (p.w + q.w) / 2 && Math.abs(p.y - q.y) < (p.h + q.h) / 2);
     let sleepShown = false;
     for (const n of labels.sort((x, y) => y.w - x.w)) {
       if (n.sleep && sleepShown) continue; // 朝と夜の睡眠は、広いほうにだけ書く
       if (editing && n.key === sel.key) continue;
       const label = n.title.length > 6 ? n.title.slice(0, 5) + '…' : n.title;
-      const w = label.length * CHIP_FS + 10;
+      const w = label.length * CHIP_FS + 10 / K;
       let p = null;
-      for (const dr of [0, 13, -13, 26, -26]) {
+      for (const dr of [0, 13, -13, 26, -26].map((v) => v / K)) {
         const [x, y] = pt(n.m, (RING.r0 + RING.r1) / 2 + dr);
         const c = { x, y, w, h: CHIP_H };
         if (!hit(c)) { p = c; break; }
@@ -892,7 +902,7 @@ const Schedule = (() => {
       if (!p || grips.some(([x, y]) => Math.hypot(p.x - x, p.y - y) < CHIP_NEAR)) continue;
       boxes.push(p);
       if (n.sleep) sleepShown = true;
-      root.append(svg('rect', { x: p.x - w / 2, y: p.y - CHIP_H / 2, width: w, height: CHIP_H, rx: 4.5, class: `ring-chip ${n.color}` }));
+      root.append(svg('rect', { x: p.x - w / 2, y: p.y - CHIP_H / 2, width: w, height: CHIP_H, rx: 4.5 / K, class: `ring-chip ${n.color}` }));
       const text = svg('text', { x: p.x, y: p.y, class: 'ring-name', 'font-size': CHIP_FS, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
       text.textContent = label;
       root.append(text);
@@ -902,7 +912,7 @@ const Schedule = (() => {
       root.append(svg('line', { x1: x0, y1: y0, x2: x1, y2: y1, class: 'ring-tick' }));
       if (h % 3 === 0) {
         const [x, y] = pt(h * 60, RING.label);
-        const t = svg('text', { x, y, class: 'ring-hour', 'font-size': 11, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+        const t = svg('text', { x, y, class: 'ring-hour', 'font-size': 11 / K, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
         t.textContent = String(h);
         root.append(t);
       }
@@ -952,27 +962,24 @@ const Schedule = (() => {
     root.addEventListener('contextmenu', (e) => e.preventDefault()); // 長押しで出るメニューを出さない
     $('day-ring').replaceChildren(root);
     paintSel(root, blocks);
-    $('day-legend').replaceChildren(...RING_ITEMS.filter(([kind]) => DAYTIME.uses || kind !== 'work').map(([kind, name]) => {
-      const li = document.createElement('li');
-      // 予定は、その日の予定に付いている色を並べる（D-203。なければ「予定」の色）
-      const colors = kind === 'event' ? [...new Set(blocks.filter((b) => b.kind === 'event').map(colorOf))] : [];
-      for (const c of colors.length ? colors : [RingColors.of(kind)]) {
-        const i = document.createElement('i');
-        i.className = 'swatch ' + c;
-        li.append(i);
-      }
-      li.append(name);
-      return li;
-    }), (() => { const li = document.createElement('li'); const i = document.createElement('i'); i.className = 'swatch gap'; li.append(i, '空き'); return li; })());
     // 下の一覧：その日の予定（毎日の時刻の出し方の設定に従う。行を押すと直す・その日だけ変える）
     const sec = document.createElement('section');
     sec.className = 'schedule-day';
     sec.dataset.date = dateStr(date);
-    const ul = document.createElement('ul');
-    ul.className = 'schedule-list';
-    ul.setAttribute('aria-label', `${dayLabel(date)}の予定`);
-    ul.append(...dayRows(date, now, nextEvent(now)));
-    sec.append(ul);
+    // タスクと、それ以外（終日の予定・テンプレートの時刻・時刻のある予定）の頭に小見出しを置く（D-264）。並び順は dayRows のまま（D-223）
+    const rows = dayRows(date, now, nextEvent(now)), isTask = (li) => li.classList.contains('task-due');
+    for (const [id, title, list] of [['day-tasks-title', isToday ? '今日のタスク' : 'タスク', rows.filter(isTask)], ['day-plans-title', '予定', rows.filter((li) => !isTask(li))]]) {
+      if (!list.length) continue;
+      const h = document.createElement('h3');
+      h.id = id;
+      h.className = 'day-group';
+      h.textContent = title;
+      const ul = document.createElement('ul');
+      ul.className = 'schedule-list';
+      ul.setAttribute('aria-labelledby', id);
+      ul.append(...list);
+      sec.append(h, ul);
+    }
     $('schedule-days').replaceChildren(sec);
     if (practice) practice.on.drawn();
   }
@@ -1001,7 +1008,7 @@ const Schedule = (() => {
     if (!cursor) { cursor = new Date(now.getFullYear(), now.getMonth(), 1); selected = startOfDay(now); }
     // 分が変わるか、表示・月・選んだ日が変わったときだけ作り直す（P3-04）
     if (!dayShown) dayShown = startOfDay(now);
-    const key = [mode, hm(now), dateStr(now), dateStr(cursor), dateStr(selected), dateStr(dayShown)].join('|');
+    const key = [mode, hm(now), dateStr(now), dateStr(cursor), dateStr(selected), dateStr(dayShown), ringScale()].join('|');
     if (key === shownKey && !force) return;
     shownKey = key;
     $('schedule-month-view').hidden = mode !== 'month';
