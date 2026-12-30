@@ -4027,7 +4027,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#summary-problems-count"), str(len(texts)))
         # 1日1行。押すと中身が開く
         rows = page.eval_on_selector_all("#summary-next .summary-day", "els => els.map((e) => e.dataset.date)")
-        self.assertEqual(rows, ["2026-11-%d" % d for d in range(16, 23)])
+        self.assertEqual(rows, page.evaluate("[16, 17, 18, 19, 20, 21, 22].map((d) => '2026-11-' + d).filter((k) => Calendar.eventsOn(parseDay(k)).length)"))  # 予定のない日は最後の1行（D-265）
         info = page.text_content("#summary-next .summary-day[data-date='2026-11-21'] .summary-day-info")
         self.assertEqual(info, "予定1件")  # 空き時間は出さない（D-107）
         page.click("#summary-next .summary-day[data-date='2026-11-16'] .summary-day-btn")
@@ -4038,6 +4038,25 @@ class PwaTest(unittest.TestCase):
         page.evaluate(self.SUMMARY_EVENTS, [])
         page.evaluate("Summary.render()")
         self.assertEqual(page.text_content("#summary-problems"), "来週の予定に、気になる所はない。")
+
+    def test_summary_gathers_empty_days_in_one_line(self):
+        """来週の予定（D-265）：予定・タスク・気になる点のどれもない日は行を作らず、最後の1行にまとめる（押しても開かない）。7日とも何もなければ「来週は予定なし」だけ"""
+        tasks = json.dumps(json.dumps([{"id": "t", "title": "申請書", "due": "2026-11-19", "done": False, "createdAt": 1}]))
+        page = self.clock_page(10, 0, "#summary", size=(375, 667), init_script=f"localStorage.setItem('db.tasks', {tasks});")
+        page.wait_for_selector("#view-summary", state="visible")
+        lines = lambda: page.eval_on_selector_all("#summary-next > li", "els => els.map((e) => e.dataset.date || e.textContent)")
+        page.evaluate(self.SUMMARY_EVENTS, [[16, 10, 0, 11, 0, "会議"], [21, 13, 0, 14, 0, "美容院"]])
+        page.evaluate("Summary.render()")
+        self.assertEqual(lines(), ["2026-11-16", "2026-11-19", "2026-11-21", "11/17(火)・11/18(水)・11/20(金)・11/22(日) は予定なし"])
+        self.assertEqual(page.locator("#summary-next .summary-none :is(button, a)").count(), 0)
+        page.click("#summary-next .summary-none")
+        self.assertEqual([len(lines()), page.locator("#summary-next .summary-item").count()], [4, 0])
+        # 折り返しても、日付の途中では切れない
+        self.assertEqual(page.eval_on_selector_all("#summary-next .summary-none span", "els => els.map((e) => e.getClientRects().length)"), [1, 1, 1, 1])
+        page.evaluate("localStorage.setItem('db.tasks', '[]')")
+        page.evaluate(self.SUMMARY_EVENTS, [])
+        page.evaluate("Summary.render()")
+        self.assertEqual(lines(), ["来週は予定なし"])
 
     def test_summary_problems_spoken_by_kinich(self):
         """気になる点はキィニチの言い方（D-193）：話し方で変わる・描き直しても文が変わらない・「キィニチの一言」をオフにしても出す"""
