@@ -5,7 +5,8 @@
 //   ・作るのは、週次サマリーか日報の画面を開いたとき。日曜の日報を保存したあとのその週の分は、週次サマリーを開いたときだけ（D-244）。通知は増やさない
 //   ・控えは端末の db.weekly[週]（parts・話し方・版）。話し方を変えた週は「今の話し方で書き直す」を1回だけ（W-6）
 //   ・タイマーとポモドーロは、最後まで進んだ回数だけを送る（D-212・D-233。いつも数えていて、選ぶ所はない。分数・途中でやめた回数・自分で付けた名前は送らない）
-//   ・今週の話題（D-244。topic.js）は入力のいちばん上に入れ、「この週のこと」の1つ目で必ず触れさせる。入っていなければ送信サーバーが書き直しを頼む
+//   ・日報の「気分」（D-259）は、何を拾うかを選ぶときに先に見てもらう（「必ず」ではない。指示は送信サーバー）
+//   ・今週の話題（D-244。欄は D-259 でなくした）が前の版で書いてある週は、今までどおり入力のいちばん上に入れ、「この週のこと」の1つ目で必ず触れさせる
 //   ・予定は、その日に入れてあった名前だけを送る（D-240。時刻・メモは送らない）
 //   ・送らないもの：声掛けの通知の数・記録が無かった分・タスクにかかった時間・毎日の時刻の設定（spec §6-2）
 // 古い送信サーバー（貼り替える前）は summary（前の形の文）を読んで text を返すので、両方を送り、text だけが返ってきたら1段落で出す。
@@ -61,7 +62,7 @@ const Weekly = (() => {
   // ---------- 入力（prompt §3） ----------
   const flat = (t, n = CUT) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
   const names = (list) => [...list.slice(0, NAMES_MAX).map((x) => flat(x, 40)), ...(list.length > NAMES_MAX ? [`ほか${list.length - NAMES_MAX}件`] : [])].join('、');
-  const freeText = (r) => (r ? [r.log, r.know, r.concern, r.memo, r.left, r.done, r.tomorrow].filter(Boolean).join('').trim() : '');
+  const freeText = (r) => (r ? [r.feel, r.log, r.know, r.concern, r.memo, r.left, r.done, r.tomorrow].filter(Boolean).join('').trim() : '');
   // 記録の量で3段階（W-2。spec §5）
   function levelOf(days, reports = Report.load()) { // 今週の話題だけを書いた週は、短い週報にする
     const texts = days.map((d) => freeText(reports[dateStr(d)])).filter(Boolean);
@@ -193,7 +194,8 @@ const Weekly = (() => {
       if (r) {
         out.push(`<mood>${MOODS[r.mood] || '未記入'}</mood>`);
         const field = (tag, label, v) => { if (v && String(v).trim()) out.push(`<${tag} label="${label}">${esc(flat(v))}</${tag}>`); };
-        field('log', '今日の記録', r.log);
+        field('feeling', '気分', r.feel);
+        field('log', 'できごと', r.log);
         field('log', 'できたこと（旧）', r.done);
         field('concern', '知っておいてほしいこと（旧）', r.know);
         field('concern', '気になったこと（旧）', r.concern);
@@ -387,7 +389,7 @@ const Weekly = (() => {
     $('review-nav').hidden = !(oldest && oldest < latest.key);
     $('review-prev').disabled = !(oldest && oldest < week.key);
     $('review-next').disabled = !week.past;
-    // 相談先の案内（D-150）：その週の日報か今週の話題に重い言葉があれば、AI の結果に関係なく出す
+    // 相談先の案内（D-150）：その週の日報（気分の欄も）か今週の話題に重い言葉があれば、AI の結果に関係なく出す
     $('weekly-safety').hidden = !(week.days.some((d) => HEAVY.test(freeText(reports[dateStr(d)]))) || HEAVY.test(Topic.text(week.key)));
     // 日報の画面の入口（D-114・D-115）。いつもいちばん新しい週。日曜の日報を保存したあとは、週報がまだなくても出す（開くと作る。D-244）
     const canMake = latest.current && allow !== 'none' && levelOf(latest.days, reports) !== 'none';
@@ -418,10 +420,12 @@ const Weekly = (() => {
     }
     if (on && saved && isShown()) read(week.key); // 裏にいる間に作り終えた分は、戻って見えたとき（onShow がここを呼ぶ）
     mark(now);
+    const topicLeft = Topic.left(dateStr(addDays(weekStartOf(logicalDay(now)), -7))); // 前の版で書いた今週の話題を、これから送るかもしれない間だけ、送るものに書く（D-259）
+    for (const e of document.querySelectorAll('.topic-written')) e.hidden = !topicLeft;
     $('weekly-consent-more').hidden = !(Settings.device() && Settings.device().consent); // 前の内容に同意した端末にだけ、増えたものを書く
     $('weekly-consent').hidden = !(on && !saved && !week.past && level !== 'none' && allow === 'consent' && !declined);
     if (!on || saved || week.past || level === 'none' || allow !== 'ok') return;
-    if (week.current && location.hash !== '#summary') return; // 日曜は、保存したあとに今週の話題を書けるように、「今週のふりかえり」を開いてから作る（D-244）
+    if (week.current && location.hash !== '#summary') return; // 日曜は、「今週のふりかえり」を開いてから作る（D-244）
     const key = `${week.key}|${currentTone()}`;
     if (tried.has(key)) return;
     tried.add(key);

@@ -1,5 +1,5 @@
-// 日報画面（D-026 ②, D-027）。1日1件、「調子（3段階）・記録・明日へのメモ」（欄は D-149・D-244。どれも任意）。
-// 同じ画面の「今週の話題」は日報ではなく、週に1つ（topic.js）。
+// 日報画面（D-026 ②, D-027）。1日1件、「調子（3段階）・気分（1行）・できごと・明日へのメモ」（欄は D-149・D-259。どれも任意）。
+// 「できごと」は前の「記録」。データの名前は log のまま（D-259）。
 // 完了して「日報に入れる」にしたタスクの名前は、本人が書いた文と分けて tasks に持つ（D-149。今までは「できたこと」に「・名前」を足していた）。
 // 前の版の「やり残したこと」（left）・「気になったこと」（concern）・「知っておいてほしいこと」（know）は古い名前のまま残し、これまでの日報に出す（W-7・D-240・D-244）。
 // 日付の区切りは朝4時（4時より前に書いた日報は前日の分。D-027, D-034）。
@@ -8,8 +8,8 @@
 
 const Report = (() => {
   const KEY = DB.reports;
-  const DRAFT_KEY = DB.reportDraft; // { date, mood, log, memo } … 保存前の書きかけ（1件だけ）
-  const FIELDS = [['log', 'report-log'], ['memo', 'report-memo']]; // 自由に書く欄
+  const DRAFT_KEY = DB.reportDraft; // { date, mood, feel, log, memo } … 保存前の書きかけ（1件だけ）
+  const FIELDS = [['feel', 'report-feel'], ['log', 'report-log'], ['memo', 'report-memo']]; // 自由に書く欄
   const OLD = ['left', 'concern', 'know']; // 前の版の欄。書きかけに残っていたら、消さずに日報へ移す
   const HISTORY_STEP = 7; // 「これまでの日報」は7日分ずつ出す（D-031）。データは消さない
   const MOODS = { good: '元気', normal: 'ふつう', tired: '疲れた' };
@@ -23,7 +23,7 @@ const Report = (() => {
   const reportDate = todayKey; // 日報の日付（4時より前は前日）
   function dateLabel(key) { return labelLong(parseDay(key)); }
   const tasksOf = (e) => (e && Array.isArray(e.tasks) ? e.tasks.filter((x) => typeof x === 'string' && x) : []);
-  function hasContent(e) { return Boolean(e && (e.mood || e.log || e.know || e.concern || e.memo || e.left || tasksOf(e).length)); }
+  function hasContent(e) { return Boolean(e && (e.mood || e.feel || e.log || e.know || e.concern || e.memo || e.left || tasksOf(e).length)); }
 
   // ---------- 書きかけ（D-033） ----------
   function loadDraft() {
@@ -63,7 +63,7 @@ const Report = (() => {
     mood = value;
     for (const b of document.querySelectorAll('#report-form .mood')) b.setAttribute('aria-pressed', String(b.dataset.mood === value));
   }
-  // 記入完了（D-228）：この画面で、調子・記録・明日へのメモのどれかを入れて「保存する」「更新する」を押した日。
+  // 記入完了（D-228）：この画面で、調子・気分・できごと・明日へのメモのどれかを入れて「保存する」「更新する」を押した日。
   // 仕事終わりに答えた調子や、完了したタスクが入っただけの日は、日報があっても（savedAt があっても）まだ記入完了ではない
   const isFiled = (r) => Boolean(r && r.formAt);
   // 画面を開いたときの一言（Q-A）：今日の分がまだ／記入完了。保存した直後は、返事（report_saved.*）だけを出す（C10-02）
@@ -93,7 +93,7 @@ const Report = (() => {
     $('report-reply').hidden = true;
   }
 
-  // その日に完了して日報に入れたタスク（D-149）。フォームの「記録」の下に小さく出す
+  // その日に完了して日報に入れたタスク（D-149）。フォームの「できごと」の下に小さく出す
   function renderTasks(r) {
     const list = tasksOf(r);
     $('report-tasks').hidden = !list.length;
@@ -118,7 +118,7 @@ const Report = (() => {
     }
     det.append(sum);
     const dl = document.createElement('dl');
-    const rows = [['記録', r.log], ['完了したタスク', tasksOf(r).join('、')], ['知っておいてほしいこと', r.know], ['明日へのメモ', r.memo], ['気になったこと', r.concern], ['やり残したこと', r.left]];
+    const rows = [['気分', r.feel], ['できごと', r.log], ['完了したタスク', tasksOf(r).join('、')], ['知っておいてほしいこと', r.know], ['明日へのメモ', r.memo], ['気になったこと', r.concern], ['やり残したこと', r.left]];
     for (const [label, value] of rows) {
       if (!value) continue;
       const dt = document.createElement('dt'); dt.textContent = label;
@@ -179,12 +179,6 @@ const Report = (() => {
     const now = new Date();
     const entry = formEntry();
     if (!hasContent(entry)) {
-      if (Topic.of(shownDate) && !isFiled(load()[shownDate])) { // 今週の話題だけを書いて押した：話題は書いたときに保存してある。その日の日報は作らない
-        Sound.play('decide');
-        $('report-status').textContent = `今週の話題を保存しました（${hm(now)}）`;
-        $('report-status').className = 'status ok';
-        return;
-      }
       $('report-status').textContent = '調子を選ぶか、どれか1つの欄に書いてください';
       $('report-status').className = 'status ng';
       return;
@@ -220,6 +214,12 @@ const Report = (() => {
     b.addEventListener('click', () => { setMood(mood === b.dataset.mood ? null : b.dataset.mood); saveDraft(); }); // もう一度押すと解除
   }
   for (const [, id] of FIELDS) $(id).addEventListener('input', saveDraft);
+  // 気分は上の欄なので、キーボードの「次へ」では保存せず、できごとへ移る（漢字の変換を決めたときは動かない）
+  $('report-feel').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    $('report-log').focus();
+  });
 
   $('report-more').addEventListener('click', () => { historyShown += HISTORY_STEP; renderHistory(); });
 
@@ -280,7 +280,6 @@ const Report = (() => {
 
   function render(now = new Date()) {
     fillForm(now);
-    Topic.show(shownDate);
     renderHistory(now);
     renderSay();
     if (typeof Weekly !== 'undefined') Weekly.render(now); // 週報（weekly.js。入口のチップと、まだなら作る）

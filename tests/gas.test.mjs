@@ -72,14 +72,17 @@ test('日報の欄（D-149）：列の位置はそのままで名前を変え、
   const g = loadGas();
   g.post(base({ reports: [{ date: '2026-12-07', mood: '元気', log: '集計', concern: '研修', memo: '構成', tasks: '週次集計、案内文', left: '', done: '集計', tomorrow: '構成', savedAt: 's' }] }));
   g.post(base({ reports: [{ date: '2026-12-06', mood: 'ふつう', done: '前の版', left: '請求書', tomorrow: '確認', savedAt: 't' }] }));
-  assert.deepEqual(JSON.parse(JSON.stringify(g.sheets['日報'].cells()[0])), ['日付', '調子', '今日の記録', 'やり残したこと（旧）', '明日へのメモ', '保存した日時', '気になったこと（旧）', '完了したタスク', '知っておいてほしいこと']);
+  assert.deepEqual(JSON.parse(JSON.stringify(g.sheets['日報'].cells()[0])), ['日付', '調子', 'できごと', 'やり残したこと（旧）', '明日へのメモ', '保存した日時', '気になったこと（旧）', '完了したタスク', '知っておいてほしいこと', '気分']);
   assert.deepEqual(JSON.parse(JSON.stringify(g.rows('日報'))), [
-    ['2026-12-06', 'ふつう', '前の版', '請求書', '確認', 't', '', '', ''],
-    ['2026-12-07', '元気', '集計', '', '構成', 's', '研修', '週次集計、案内文', ''],
+    ['2026-12-06', 'ふつう', '前の版', '請求書', '確認', 't', '', '', '', ''],
+    ['2026-12-07', '元気', '集計', '', '構成', 's', '研修', '週次集計、案内文', '', ''],
   ]);
   // 知っておいてほしいこと（D-240）：最後の列に入れ、「気になったこと（旧）」には前に書いた分だけを入れる
   g.post(base({ reports: [{ date: '2026-12-08', mood: '元気', log: 'a', concern: '当番の週', know: '当番の週', concernOld: '', memo: '', tasks: '', savedAt: 'u' }] }));
-  assert.deepEqual(JSON.parse(JSON.stringify(g.rows('日報')[2])), ['2026-12-08', '元気', 'a', '', '', 'u', '', '', '当番の週']);
+  assert.deepEqual(JSON.parse(JSON.stringify(g.rows('日報')[2])), ['2026-12-08', '元気', 'a', '', '', 'u', '', '', '当番の週', '']);
+  // 気分（D-259）：最後の列。送ってこない前のアプリからも書ける
+  g.post(base({ reports: [{ date: '2026-12-09', mood: 'ふつう', feel: '少し緊張した', log: 'b', memo: '', savedAt: 'v' }] }));
+  assert.deepEqual(JSON.parse(JSON.stringify(g.rows('日報')[3])), ['2026-12-09', 'ふつう', 'b', '', '', 'v', '', '', '', '少し緊張した']);
 });
 
 test('タスクの優先度は最後の列、ミニタスクは別のシートに書き直す（D-070）', () => {
