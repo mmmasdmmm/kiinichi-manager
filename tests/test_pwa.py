@@ -4300,7 +4300,7 @@ class PwaTest(unittest.TestCase):
             page.evaluate("location.hash = '#tasks'")
             page.wait_for_selector("#view-tasks", state="visible")
             page.clock.run_for(400)
-            self.assertAlmostEqual(page.eval_on_selector("#view-tasks h1", "e => e.getBoundingClientRect().top"), at["h1"]["top"], delta=2)
+            self.assertAlmostEqual(page.eval_on_selector("#view-tasks h1", "e => e.getBoundingClientRect().top"), at["h1"]["top"], delta=0.5)
 
     def test_schedule_heading_row_fits_narrow_screens(self):
         """見出しの右の切り替えとボタンは、幅の狭い端末でも1行に入る。横にはみ出さず、文字は折り返さず、どれも 44px 以上で押せる"""

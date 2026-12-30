@@ -1430,10 +1430,10 @@ body.no-screen-lines .dialogue-mini:not(.setup-say):not(.weekly-say):not(.routin
 .schedule-bar { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: var(--space-2); }
 /* 切り替えとボタンは見出しの行の右（D-264）。金の線は、設定の見出しと同じで行全体の下に引く（CR-F05） */
 .schedule-head {
-  display: flex; align-items: flex-end; gap: var(--space-4); margin-top: var(--space-4); padding-bottom: var(--space-2); /* 上の余白は、見出しの高さがほかの画面とそろう量 */
+  display: flex; align-items: flex-end; gap: var(--space-4); margin-top: var(--space-4); padding-bottom: var(--space-2);
   background: linear-gradient(90deg, var(--color-gold-line), transparent) left bottom / 100% 1px no-repeat;
 }
-.schedule-head h1 { flex: none; margin: 0; }
+.schedule-head h1 { flex: none; align-self: flex-start; margin: var(--space-2) 0 0; } /* 上から数えて、ほかの画面の題名と同じ高さに置く（文字の種類で動かない） */
 .schedule-bar .cut-btn { white-space: nowrap; }
 .schedule-bar .schedule-modes { flex: 1; margin: 0; }
 @media (max-width: 22em) { /* 幅の狭い端末でも1行に入れる */
