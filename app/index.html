@@ -281,31 +281,25 @@
       <p id="routine-msg" class="status ok" role="status"></p>
       <section id="routine-panel" class="card routine-panel" aria-labelledby="routine-panel-title" hidden>
         <h2 id="routine-panel-title">毎日の時刻</h2>
-        <p class="note">ホームに記録ボタンが出る時間帯、予定の一覧、声掛けの時刻は、この時刻をもとに決まります。変えると自動で保存します。</p>
-        <!-- 日中の過ごし方（D-187）。仕事・学校・なし。変えると画面を読み直す -->
-        <span class="form-label" id="routine-daytime-label">日中の過ごし方</span>
-        <div id="routine-daytime" class="schedule-modes" role="group" aria-labelledby="routine-daytime-label">
-          <button type="button" class="cut-btn quiet chip" data-daytime="work" aria-pressed="true">仕事</button>
-          <button type="button" class="cut-btn quiet chip" data-daytime="school" aria-pressed="false">学校</button>
-          <button type="button" class="cut-btn quiet chip" data-daytime="none" aria-pressed="false">なし</button>
-        </div>
+        <!-- 並び（D-253）：区分 → 曜日 → 1日の帯と時刻 → どの区分にも共通の設定 -->
         <!-- 足した型（D-251）は、休日の右に並ぶ（routine.js） -->
         <div id="routine-modes" class="schedule-modes routine-modes" role="group" aria-label="時刻の区分">
           <button id="routine-mode-weekday" type="button" class="cut-btn quiet chip" aria-pressed="true">平日</button>
           <button id="routine-mode-holiday" type="button" class="cut-btn quiet chip" aria-pressed="false">休日</button>
         </div>
-        <div id="routine-strip" class="routine-strip" aria-hidden="true">
-          <div class="strip-cap"><span id="routine-strip-title">平日の1日</span></div>
-          <div id="routine-strip-bar" class="strip-bar"></div>
-          <div class="strip-ticks"><span data-at="0">0</span><span data-at="6">6</span><span data-at="12">12</span><span data-at="18">18</span><span data-at="24">24</span></div>
-        </div>
-        <ul id="routine-list" class="routine-list band-list"></ul>
         <div class="routine-days-head">
           <span class="form-label" id="routine-holidays-label">休日にする曜日</span>
           <button id="routine-type-edit" type="button" class="text-btn" hidden>名前の変更・削除</button>
         </div>
         <div id="routine-holidays" class="due-chips routine-days" role="group" aria-labelledby="routine-holidays-label"></div>
         <p id="routine-type-note" class="note" hidden>曜日を決めなくても、月のカレンダーで選べます。</p>
+        <div id="routine-strip" class="routine-strip" aria-hidden="true">
+          <div class="strip-cap"><span id="routine-strip-title">平日の1日</span></div>
+          <div id="routine-strip-bar" class="strip-bar"></div>
+          <div class="strip-ticks"><span data-at="0">0</span><span data-at="6">6</span><span data-at="12">12</span><span data-at="18">18</span><span data-at="24">24</span></div>
+        </div>
+        <ul id="routine-list" class="routine-list band-list"></ul>
+        <button id="routine-type-add" type="button" class="add-slot"><span>＋ 時刻の型を追加</span></button>
         <div class="pref-row task-report-row">
           <span id="routine-public-label">祝日も休日にする</span>
           <button id="routine-public" type="button" class="cut-btn quiet chip" role="switch" aria-checked="true" aria-labelledby="routine-public-label">オン</button>
@@ -339,7 +333,14 @@
             <button id="routine-break-save" type="button" class="cut-btn">追加</button>
           </div>
         </div>
-        <button id="routine-type-add" type="button" class="add-slot"><span>＋ 時刻の型を追加</span></button>
+        <!-- 日中の過ごし方（D-187）。仕事・学校・なし -->
+        <span class="form-label" id="routine-daytime-label">日中の過ごし方</span>
+        <div id="routine-daytime" class="schedule-modes" role="group" aria-labelledby="routine-daytime-label">
+          <button type="button" class="cut-btn quiet chip" data-daytime="work" aria-pressed="true">仕事</button>
+          <button type="button" class="cut-btn quiet chip" data-daytime="school" aria-pressed="false">学校</button>
+          <button type="button" class="cut-btn quiet chip" data-daytime="none" aria-pressed="false">なし</button>
+        </div>
+        <p class="note">ホームに記録ボタンが出る時間帯、予定の一覧、声掛けの時刻は、この時刻をもとに決まります。変えると自動で保存します。</p>
         <p id="routine-status" class="status" role="status"></p>
       </section>
 

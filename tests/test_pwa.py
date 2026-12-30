@@ -5460,15 +5460,16 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.get_attribute("#routine-daytime [data-daytime=school]", "aria-pressed"), "true")
         # 「なし」にすると、仕事の行も、声掛けの一覧も、輪の色の一覧もその場で消える
         top = "document.querySelector('#routine-daytime').getBoundingClientRect().top"
-        before = page.evaluate("() => { window.__same = true; return %s; }" % top)
+        before = page.evaluate("() => { window.__same = true; document.querySelector('#routine-daytime').scrollIntoView({ block: 'center' }); return %s; }" % top)
         page.click("#routine-daytime [data-daytime=none]")
+        self.assertAlmostEqual(page.evaluate(top), before, delta=1)  # 上の「仕事」の行が消えても、押したボタンは動かない（D-253）
         self.assertEqual(page.locator("#routine-list li[data-band=work]").count(), 0)
         self.assertEqual(page.locator("#ring-colors [data-ring=work]").count(), 0)
         self.assertEqual(page.locator("#call-list li[data-id^=work_]").count(), 0)
         self.assertNotIn("work_start", self.docked(page))
         page.click("#routine-daytime [data-daytime=work]")
         self.assertTrue(page.evaluate("window.__same === true"), "画面を読み直している")
-        self.assertEqual(page.evaluate(top), before)
+        self.assertAlmostEqual(page.evaluate(top), before, delta=1)
         self.assertEqual(page.get_attribute("#routine-daytime [data-daytime=work]", "aria-pressed"), "true")
         self.assertEqual(page.get_attribute("#routine-daytime [data-daytime=school]", "aria-pressed"), "false")
         self.assertIn("仕事開始", page.text_content("#call-list li[data-id=work_start]"))
@@ -5588,13 +5589,13 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.evaluate("[Routine.load().types, Routine.typeOf(parseDay('2026-11-09')), callTimes('lunch', 0)]"), [[], "weekday", "平日 12:00・休日 13:00 "])
 
     def test_type_is_added_edited_and_deleted_in_times_panel(self):
-        """型を足さない人の画面は、下の「＋ 時刻の型を追加」が増えるだけ。足すと平日の時刻を写して開き、曜日はほかの区分から移る。名前の変更・削除（取り消せる）"""
+        """型を足すと平日の時刻を写して開き、曜日はほかの区分から移る。名前の変更・削除（取り消せる）"""
         page = self.clock_page(10, 0, "#schedule", init_script=self.typed_init(types=[], days={}))
         page.click("#routine-open")
         tabs = lambda: page.eval_on_selector_all("#routine-modes button", "els => els.map((e) => [e.textContent, e.getAttribute('aria-pressed')])")
         days = lambda: page.eval_on_selector_all("#routine-holidays button[aria-pressed=true]", "els => els.map((e) => e.textContent).join('')")
         saved = lambda: json.loads(page.evaluate("localStorage.getItem('db.routine')"))
-        self.assertEqual((tabs(), page.text_content("#routine-holidays-label"), days()), ([["平日", "true"], ["休日", "false"]], "休日にする曜日", "日土"))
+        self.assertEqual((tabs(), page.text_content("#routine-holidays-label"), days()), ([["平日", "true"], ["休日", "false"]], "平日にする曜日", "月火水木金"))
         self.assertTrue(page.is_hidden("#routine-type-edit"))
         page.click("#routine-type-add")
         page.click("#routine-type-save")
@@ -5758,26 +5759,33 @@ class PwaTest(unittest.TestCase):
         page.evaluate("Routine.setDayType(parseDay('2026-11-12'), 't1')")
         self.assertEqual(page.evaluate("['2026-11-12', '2026-11-19'].map((d) => Routine.timesFor(parseDay(d)).work_start)"), ["07:00", "09:00"])
 
-    def test_routine_panel_order_with_added_type(self):
-        """毎日の時刻の並び（D-252）：型を足した人は 型 → 曜日 → 時刻 → 共通の設定。足していない人は今までどおり。最後の型を消すと元の並びに戻る"""
-        order = "['routine-modes', 'routine-holidays', 'routine-list', 'routine-public', 'routine-break-add', 'routine-daytime'].sort((a, b) => document.getElementById(a).compareDocumentPosition(document.getElementById(b)) & 4 ? -1 : 1)"
+    def test_routine_panel_order_is_same_with_or_without_added_type(self):
+        """毎日の時刻の並び（D-253）：区分 → 曜日 → 時刻 → 共通の設定。型を足しても足さなくても同じ。曜日は、開いている区分にする曜日を出す"""
         page = self.clock_page(10, 0, "#schedule")
         page.click("#routine-open")
-        plain = ["routine-daytime", "routine-modes", "routine-list", "routine-holidays", "routine-public", "routine-break-add"]
-        self.assertEqual(page.evaluate(order), plain)
-        before = page.evaluate("[...document.getElementById('routine-panel').children].map((e) => e.id || e.className)")
+        order = lambda: page.evaluate("[...document.getElementById('routine-panel').children].map((e) => e.id || e.className)")
+        want = ["routine-modes", "routine-holidays", "routine-strip", "routine-list", "routine-break-add", "routine-daytime", "routine-status"]
+        before = order()
+        self.assertEqual([x for x in before if x in want], want)
+        head = lambda: (page.text_content("#routine-holidays-label"), page.eval_on_selector_all("#routine-holidays [aria-pressed=true]", "els => els.map((e) => e.textContent).join('')"), page.evaluate("document.getElementById('routine-holidays').offsetTop"))
+        top = head()[2]
+        self.assertEqual(head()[:2], ("平日にする曜日", "月火水木金"))
+        page.click("#routine-holidays [aria-label=月曜日を平日にする]")  # 平日から外した曜日は休日に
+        self.assertEqual((head()[1], page.text_content("#routine-status")), ("火水木金", "月曜日を「休日」にしました"))
+        page.click("#routine-mode-holiday")
+        self.assertEqual(head(), ("休日にする曜日", "日月土", top))
+        page.click("#routine-holidays [aria-label=月曜日を休日にする]")
+        self.assertEqual((head()[1], page.text_content("#routine-status")), ("日土", "月曜日を「平日」にしました"))
         page.click("#routine-type-add")
         page.fill("#routine-type-name", "早番の日")
         page.click("#routine-type-save")
-        self.assertEqual(page.evaluate(order), ["routine-modes", "routine-holidays", "routine-list", "routine-public", "routine-break-add", "routine-daytime"])
-        self.assertEqual(sorted(page.evaluate("[...document.getElementById('routine-panel').children].map((e) => e.id || e.className)")), sorted(before))  # 何も消えていない
+        self.assertEqual((order(), head()), (before, ("早番の日にする曜日", "", top)))
         self.assertTrue(page.is_visible("#routine-type-note"))
+        page.click("#routine-holidays [aria-label=水曜日を早番の日にする]")
         page.click("#routine-mode-weekday")
-        self.assertTrue(page.is_hidden("#routine-type-note"))
-        page.click("#routine-modes [data-type=t1]")
-        page.click("#routine-type-edit")
-        page.click("#routine-type-delete")
-        self.assertEqual(page.evaluate("[...document.getElementById('routine-panel').children].map((e) => e.id || e.className)"), before)
+        self.assertEqual((head()[1], page.is_hidden("#routine-type-note")), ("月火木金", True))
+        page.click("#routine-holidays [aria-label=水曜日を平日にする]")
+        self.assertEqual((head()[1], page.evaluate("Routine.load().types[0].days")), ("月火水木金", []))
 
     def real_lines(self, key, cond):
         """本物のセリフ（app/data/dialogue.json）の、その条件の文（3つの関係性すべて）"""

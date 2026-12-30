@@ -1109,11 +1109,11 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 .routine-days { margin-top: var(--space-1); }
 /* 足した型（D-251）：曜日の見出しの右に「名前の変更・削除」。型を足していないときは出ない */
 .routine-days-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
-/* 型を足した人の並び（D-252）：型 → 曜日 → 時刻。共通の設定は金の細い線の下 */
-.routine-panel.typed .routine-days-head { margin-top: var(--space-2); }
-.routine-panel.typed #routine-type-add { margin-top: var(--space-3); }
-.routine-panel.typed .task-report-row { margin-top: var(--space-5); padding-top: var(--space-3); border-top: 1px solid var(--color-gold-faint); }
-.routine-panel.typed #routine-daytime-label { margin-top: var(--space-5); }
+/* 毎日の時刻の並び（D-253）：区分 → 曜日 → 時刻 → どの区分にも共通の設定。曜日の見出しの高さは、右の「名前の変更・削除」がなくても同じにする */
+.routine-panel .routine-days-head { align-items: center; min-height: var(--tap); margin-top: var(--space-2); }
+.routine-panel .routine-days-head .form-label { margin: 0; }
+.routine-panel .task-report-row { margin-top: var(--space-5); }
+.routine-panel #routine-daytime-label { margin-top: var(--space-5); }
 .text-btn { width: auto; flex: none; white-space: nowrap; min-height: var(--tap); margin: 0; padding: 0; border-radius: 0; background: none; color: var(--color-text-secondary); font-size: var(--fs-footnote); font-weight: 400; text-decoration: underline; text-underline-offset: 0.25em; }
 #routine-type-delete[hidden] + .cut-btn { grid-column: 1 / -1; }
 /* 区分が3つ以上のとき：名前の長さに合わせて幅を分け、入りきらなければ折り返す */

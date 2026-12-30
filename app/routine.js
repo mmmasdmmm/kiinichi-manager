@@ -458,27 +458,17 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
   $('routine-band-close').addEventListener('click', () => sheet.close());
   sheet.addEventListener('click', (e) => { if (e.target === e.currentTarget) { Sound.play('close'); sheet.close(); } });
   sheet.addEventListener('close', () => { editing = null; });
-  // 欄の並び。型を足した人には、型 → 曜日 → 時刻 の順にして、どの区分にも共通の設定を下にまとめる（D-252）。足していない人は今までどおり
-  const panel = $('routine-panel');
-  const ORDER = [...panel.children];
-  function arrange(typed) {
-    if (panel.classList.contains('typed') === typed) return;
-    panel.classList.toggle('typed', typed);
-    const top = [$('routine-panel-title'), $('routine-modes'), panel.querySelector('.routine-days-head'), $('routine-holidays'), $('routine-type-note'), $('routine-strip'), $('routine-list'), $('routine-type-add')];
-    const last = [$('routine-daytime-label'), $('routine-daytime'), panel.querySelector('.note'), $('routine-status')];
-    panel.replaceChildren(...(typed ? [...top, ...ORDER.filter((e) => !top.includes(e) && !last.includes(e)), ...last] : ORDER));
-  }
   function render() {
     const r = Routine.load();
     if (!Routine.kinds(r).some(([id]) => id === mode)) mode = 'weekday'; // 開いていた型を消した
-    arrange(r.types.length > 0);
     const times = Routine.patternOf(mode, r);
     const type = r.types.find((t) => t.id === mode); // 足した型を開いているとき（D-251）
     renderModes(r);
     renderStrip(times);
     $('routine-list').replaceChildren(...shownBands().map(([id, label]) => bandRow(id, label, times[id])));
-    // 曜日の帯：足した型を開いているときは、その型にする曜日。ほかは今までどおり「休日にする曜日」
-    const dayKind = type ? type.id : 'holiday', dayName = type ? type.name : '休日', mine = type ? type.days : r.holidays;
+    // 曜日の帯：開いている区分にする曜日（D-253）。平日は、ほかの区分になっていない曜日
+    const dayName = modeLabel(), taken = [...r.holidays, ...r.types.flatMap((t) => t.days)];
+    const mine = type ? type.days : mode === 'holiday' ? r.holidays : [0, 1, 2, 3, 4, 5, 6].filter((n) => !taken.includes(n));
     $('routine-holidays-label').textContent = `${dayName}にする曜日`;
     $('routine-type-edit').hidden = $('routine-type-note').hidden = !type;
     $('routine-type-add').hidden = r.types.length >= TYPE_MAX;
@@ -490,11 +480,11 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
       b.setAttribute('aria-pressed', String(mine.includes(n)));
       b.setAttribute('aria-label', `${w}曜日を${dayName}にする`);
       b.addEventListener('click', () => {
-        const to = mine.includes(n) ? 'weekday' : dayKind;
+        const to = !mine.includes(n) ? mode : mode === 'weekday' ? 'holiday' : 'weekday'; // 外した曜日は平日へ。平日から外したら休日へ
         const ok = update((x) => Routine.putWeekday(x, n, to));
         if (ok) Sound.play('select'); // 休日の曜日（D-145）
         render();
-        if (ok && r.types.length) $('routine-status').textContent = `${w}曜日を「${Routine.nameOf(to)}」にしました`; // 型があるときは、どこへ移ったかを書く
+        if (ok) $('routine-status').textContent = `${w}曜日を「${Routine.nameOf(to)}」にしました`; // どこへ移ったかを書く
       });
       return b;
     }));
@@ -674,7 +664,9 @@ if (Store.read(DB.routine) === null && Store.read('setup.done') !== null) Routin
       if (!setDaytime(b.dataset.daytime)) { $('routine-status').textContent = SAVE_FAILED; Sound.play('open'); return; }
       Sound.play('select');
       pressDaytime();
+      const top = b.getBoundingClientRect().top;
       render();
+      window.scrollBy(0, b.getBoundingClientRect().top - top); // 上の「仕事」の行が消えても、押したボタンを動かさない（D-243・D-253）
       renderCalls(); // 設定の声掛けと1日の輪の色（app.js）。ほかの画面は routinechange か、開いたときに描き直す
       renderRingColors();
       window.dispatchEvent(new Event('routinechange'));
