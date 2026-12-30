@@ -7198,15 +7198,17 @@ class PwaTest(unittest.TestCase):
         local = {k: self.notice(page, k) for k in sched}  # 本文・題名・開く先は端末の控えに
         self.assertEqual(sched["meal:2026-11-09:lunch"]["at"], self.at_ms(9, 12, 30))
         self.assertEqual(local["meal:2026-11-09:lunch"]["at"], self.at_ms(9, 12, 30))
-        self.assertEqual(local["meal:2026-11-09:lunch"]["body"], "そろそろ飯の時間、過ぎてるぞ。食べたら開いて押しておけ。\n押すと昼食を記録")
+        self.assertEqual(local["meal:2026-11-09:lunch"]["body"], "そろそろ飯の時間、過ぎてるぞ。食べたら開いて押しておけ。")  # 押すと記録するのは起床だけ（D-256）
         self.assertIn("trigger=midday_check.meal_overdue&line=0", local["meal:2026-11-09:lunch"]["url"])
         self.assertEqual(sched["meal:2026-11-09:dinner"]["at"], self.at_ms(9, 20, 0))
         self.assertEqual(sched["night:2026-11-09"]["at"], self.at_ms(9, 22, 30))
         self.assertEqual(local["night:2026-11-09"]["body"], "結構残ってるな。今日はここまでにするかどうかは、自分で決めろ。")  # 夕食・入浴・歯磨きの3つ
         self.assertEqual(sched["sleep:2026-11-09"]["at"], self.at_ms(9, 23, 30))
         self.assertEqual(local["sleep:2026-11-09"]["title"], "いちにちキィニチ")
-        self.assertTrue(local["sleep:2026-11-09"]["body"].endswith("\n押すと就寝を記録"))  # D-099・D-245
-        self.assertIn("&record=sleep&day=2026-11-09", local["sleep:2026-11-09"]["url"])
+        for k, id in (("meal:2026-11-09:lunch", "lunch"), ("sleep:2026-11-09", "sleep")):  # 開くだけの項目（D-256）
+            self.assertNotIn("押すと", local[k]["body"])
+            self.assertIn(f"&act={id}&day=2026-11-09", local[k]["url"])
+            self.assertNotIn("record=", local[k]["url"])
         self.assertEqual(local["night:2026-11-09"]["title"], "いちにちキィニチ")  # 夜の残りの声掛けは開くだけ
         page.reload()  # 変わっていなければ送り直さない
         page.wait_for_function("dialogue !== null")
@@ -7516,8 +7518,9 @@ class PwaTest(unittest.TestCase):
                           "call:2026-11-09:bath": "23:00", "sleep:2026-11-09": "00:00"})
         lines = page.evaluate("[candidates('call_on_time.wake'), candidates('call_on_time.breakfast'), candidates('call_late.bath'), candidates('call_late.sleep')]")
         for key, own in zip(("call:2026-11-09:wake", "meal:2026-11-09:breakfast", "call:2026-11-09:bath", "sleep:2026-11-09"), lines):
-            self.assertIn(got[key][1].split("\n押すと")[0], own)  # 本文の下の行に「押すと◯◯を記録」（D-245）
-            self.assertIn("\n押すと", got[key][1])
+            self.assertIn(got[key][1].split("\n押すと")[0], own)
+            self.assertEqual(got[key][1].endswith("\n押すと起床を記録"), key == "call:2026-11-09:wake")  # 本文の下の行は、起床の通知だけ（D-245・D-256）
+            self.assertEqual("押すと" in got[key][1].split("\n")[-1], key == "call:2026-11-09:wake")
         sizes = page.eval_on_selector_all("#call-options button", "els => els.map((b) => b.getBoundingClientRect().height)")
         self.assertTrue(all(h >= 44 for h in sizes), sizes)
         # 起床を記録したら送らない
@@ -7606,7 +7609,7 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(len(rows) == 11 and all(rows), rows)
 
     def test_tap_notification_records_now(self):
-        """通知を押して開くと、その項目を押した時刻で記録する（D-099）。取り消せる。開き直しても記録し直さない。別の日の通知では記録しない"""
+        """URL に record が付いた通知（起床。前の版が出したほかの項目も）を押して開くと、その項目を押した時刻で記録する（D-099・D-256）。取り消せる。開き直しても記録し直さない。別の日の通知では記録しない"""
         q = "index.html?mode=standalone&source=webpush&trigger=midday_check.meal_overdue&line=0&record=lunch&day=%s"
         page = self.clock_page(12, 40)
         page.goto(self.base + q % "2026-11-09")
@@ -7637,6 +7640,60 @@ class PwaTest(unittest.TestCase):
         page.goto(self.base + "index.html?mode=standalone&source=webpush&trigger=midday_check.break_overdue&line=0&record=break&day=2026-11-09")
         page.wait_for_function("dialogue !== null")
         page.wait_for_function("JSON.parse(localStorage.getItem('db.records') || '{}')['2026-11-09']?.break", timeout=3_000)
+
+    def open_act(self, page, id, day="2026-11-09", trigger="midday_check.meal_overdue"):
+        page.goto(self.base + f"index.html?mode=standalone&source=webpush&trigger={trigger}&line=0&act={id}&day={day}")
+        page.wait_for_function("dialogue !== null")
+        page.wait_for_function("document.getElementById('bubble-text').textContent !== '…'", timeout=3_000)
+
+    def test_tap_notification_only_opens_and_marks_button(self):
+        """起床のほかの通知（D-256）：記録せずに開き、通知と同じセリフを出して、その項目の記録ボタンを主ボタンにする。記録したら、いつもの主ボタンに戻る"""
+        page = self.clock_page(12, 40)
+        recs = lambda: (json.loads(page.evaluate("localStorage.getItem('db.records')") or "{}")).get("2026-11-09", {})
+        dock = lambda: page.eval_on_selector_all(".act", "els => els.map((e) => e.dataset.record)")
+        self.assertEqual(self.primaries(page), ["work_start"])  # いつもは、その時間帯でいちばん早い未記録のもの
+        self.open_act(page, "lunch")
+        self.assertEqual((recs(), self.primaries(page), page.is_visible("#toast")), ({}, ["lunch"], False))
+        self.assertIn(self.bubble(page), self.lines_of("midday_check", "meal_overdue"))
+        self.assertTrue(page.evaluate("document.body.classList.contains('from-notification')"))
+        self.assertNotIn("act=", page.url)
+        r = page.evaluate(self.ACCENT_SCAN, [".nameplate"])
+        self.assertEqual((len(r["bg"]), r["borderBad"]), (1, []))  # 金の塗りは1つのまま（CR-C02）
+        page.click(".act.primary")
+        self.assertEqual((recs()["lunch"]["time"], self.primaries(page)), ("12:40", ["work_start"]))
+        self.assertIn(self.bubble(page), self.lines_of("record_done", "lunch"))
+        # もう記録した項目の通知：促すセリフは出さず、いつもの一言
+        self.open_act(page, "lunch")
+        self.assertNotIn(self.bubble(page), self.lines_of("midday_check", "meal_overdue"))
+        self.assertEqual((recs()["lunch"]["time"], self.primaries(page), page.is_visible("#toast")), ("12:40", ["work_start"], False))
+        page.evaluate("Records.unset('lunch'); Records.skip('lunch', true)")  # 「今日はなし」も同じ
+        self.open_act(page, "lunch")
+        self.assertNotIn(self.bubble(page), self.lines_of("midday_check", "meal_overdue"))
+        self.assertNotIn("lunch", dock())
+        page.evaluate("Records.skip('lunch', false)")
+        # 前の日の通知：セリフは出すが、今日の記録ボタンは目立たせない
+        self.open_act(page, "lunch", day="2026-11-08")
+        self.assertIn(self.bubble(page), self.lines_of("midday_check", "meal_overdue"))
+        self.assertEqual(self.primaries(page), ["work_start"])
+        # 記録ボタンの時間帯を過ぎてから押しても、そのボタンを出す（3つまでのまま）
+        page = self.clock_page(21, 30)
+        self.assertNotIn("lunch", dock())
+        self.open_act(page, "lunch")
+        self.assertEqual((self.primaries(page), "lunch" in dock(), len(dock()) <= 3), (["lunch"], True, True))
+        self.hide_and_return(page, 11 * 60 * 1000)  # 10分以上裏に置いたら、いつものボタンに戻る
+        self.assertNotIn("lunch", dock())
+        self.assertEqual(len(self.primaries(page)), 1)
+
+    def test_act_notification_moves_open_app_to_home(self):
+        """別の画面を開いたままのアプリに通知の URL が渡ったとき（sw.js の open-url）も、ホームに移ってボタンを目立たせる（D-256）"""
+        page = self.clock_page(12, 40, "#tasks")
+        page.wait_for_function("dialogue !== null")
+        page.evaluate("""navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: {
+          type: 'open-url', url: location.origin + '/index.html?source=webpush&trigger=midday_check.meal_overdue&line=0&act=lunch&day=2026-11-09' } }))""")
+        page.wait_for_function("document.body.classList.contains('from-notification')", timeout=3_000)
+        self.assertEqual((page.evaluate("location.hash"), self.primaries(page)), ("#home", ["lunch"]))
+        page.wait_for_timeout(200)
+        self.assertIn(self.bubble(page), self.lines_of("midday_check", "meal_overdue"))
 
     def test_voice_updates_when_recording(self):
         page, calls = self.voice_page(10, 0)

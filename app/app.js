@@ -276,7 +276,15 @@ function startNotificationState() {
 }
 function endNotificationState() {
   document.body.classList.remove('from-notification');
+  calledKind = null;
   markPrimary();
+}
+// 記録の通知（食事・入浴・就寝・仕事）から開いたとき、目立たせる記録 { id, day }（D-256）。通知から開いた状態が終わるまで
+let calledKind = null;
+// その項目（今日の分で、まだ記録も「今日はなし」もしていないとき）。なければ null
+function calledNow(now = new Date()) {
+  if (!calledKind || calledKind.day !== todayKey(now)) return null;
+  return Records.status(calledKind.id, Records.day(now)).state === 'none' ? kindOf(calledKind.id) : null;
 }
 
 // 開いたときの処理（読み込み時・通知のタップ時）。URL の source / trigger / line を見る
@@ -284,9 +292,11 @@ function endNotificationState() {
 const showMuted = (now = new Date()) => typeof Touch !== 'undefined' && Touch.showMuted(now.getTime());
 function applyOpenParams(params, now = new Date()) {
   resetHomeLine(); // 開き直した：一言の重さを数え直す（D-161）
+  calledKind = null;
   if (openToRecord(params, now)) return;
-  if (showMuted(now)) { markPrimary(now); return; }
   let trigger = params.get('trigger');
+  if (openToAct(params, now)) trigger = null; // 記録済みの項目を促すセリフは出さない
+  if (showMuted(now)) { markPrimary(now); return; }
   const index = params.has('line') ? Number(params.get('line')) : undefined; // Number(null) は 0 になるため has を確かめる
   const hash = params.get('h') || undefined; // 通知の文の印（D-081）。古い通知にはない
   const fromPush = params.get('source') === 'webpush';
@@ -301,7 +311,7 @@ function applyOpenParams(params, now = new Date()) {
   markPrimary(now);
 }
 
-// 通知を押して開いたら、その項目をその場で記録する（押した時刻。D-099）。記録の反応のセリフと「取り消す」を出す。
+// 起床の通知を押して開いたら、その場で記録する（押した時刻。D-099・D-256）。記録の反応のセリフと「取り消す」を出す。
 // 通知の日（朝4時区切り）と今日が違えば記録しない（前の日の通知を押したとき）。記録済みなら新しく記録せず、取り消しを出し直す
 function openToRecord(params, now = new Date()) {
   const id = params.get('record');
@@ -313,12 +323,23 @@ function openToRecord(params, now = new Date()) {
   return true;
 }
 
+// 起床のほかの記録の通知は、記録せずに開くだけにする（D-256）。ホームを出し、その項目の記録ボタンを目立たせる（renderDock）。
+// 通知の日と今日が違えば目立たせない。もう記録した（「今日はなし」にした）項目なら true（呼ぶ側はいつもの一言にする）
+function openToAct(params, now = new Date()) {
+  const id = params.get('act');
+  if (params.get('source') !== 'webpush' || !id || !kindOf(id) || params.get('day') !== todayKey(now)) return false;
+  if (location.hash && location.hash !== '#home') location.hash = '#home';
+  calledKind = { id, day: todayKey(now) };
+  return !calledNow(now);
+}
+
 // 通知から開いた印（trigger・line・source=webpush）は、使い終えたら URL から外す。
 // 残したままだと、再読み込みのたびに同じ通知のセリフと金の上辺が出直す（D-033）
 function clearOpenParams() {
   const params = new URLSearchParams(location.search);
-  if (!params.has('trigger') && !params.has('line') && !params.has('title') && !params.has('record') && !params.has('k') && params.get('source') !== 'webpush') return;
+  if (!params.has('trigger') && !params.has('line') && !params.has('title') && !params.has('record') && !params.has('act') && !params.has('k') && params.get('source') !== 'webpush') return;
   params.delete('record'); // 残すと、開き直すたびに記録し直してしまう（D-099）
+  params.delete('act');
   params.delete('day');
   params.delete('trigger');
   params.delete('line');
@@ -474,6 +495,7 @@ const Records = {
 };
 
 // ---------- ホームの記録ボタン（D-046）：今の時間帯に合うものを、未記録を優先して最大 3 つ。並びは一日の順 ----------
+// 通知から開いたときは、その通知の項目を必ず入れて主ボタンにする（時間帯を過ぎていても。D-256）
 function dockKinds(now = new Date()) {
   const lm = logicalMinutes(now);
   const planned = plannedMinutes(now);
@@ -483,7 +505,8 @@ function dockKinds(now = new Date()) {
     return w && lm >= w[0] && lm < w[1] && Records.status(k.id, day).state !== 'skipped';
   });
   const pending = open.filter((k) => Records.status(k.id, day).state === 'none');
-  const picked = [...pending, ...open.filter((k) => !pending.includes(k))].slice(0, DOCK_MAX);
+  const called = calledNow(now);
+  const picked = [...new Set([...(called ? [called] : []), ...pending, ...open])].slice(0, DOCK_MAX);
   return RECORD_KINDS.filter((k) => picked.includes(k));
 }
 function fillAct(btn, kind, st) {
@@ -513,7 +536,7 @@ function renderDock(now = new Date(), force = false) {
   const day = Records.day(now);
   const kinds = dockKinds(now);
   const stats = kinds.map((k) => Records.status(k.id, day));
-  const primary = kinds.find((k, i) => !k.repeat && stats[i].state === 'none') || null;
+  const primary = calledNow(now) || kinds.find((k, i) => !k.repeat && stats[i].state === 'none') || null;
   const key = JSON.stringify([kinds.map((k) => k.id), stats, primary && primary.id]);
   if (key === dockKey && !force) return; // 変わったときだけ作り直す（押している最中のボタンを消さない）
   dockKey = key;
