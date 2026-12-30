@@ -6326,10 +6326,10 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
         self.assertEqual((lit(page), unread(page)), (False, []))
         # 印のない前からの週報は、読んだものとして扱う（更新したときに光らせない）
-        page, _ = self.weekly_page(reports, view="home", extra_init_script=put(db__weekly={"2026-11-09": {"text": "x", "at": 1}}))
+        page, _ = self.weekly_page(reports, view="home", extra_init=put(db__weekly={"2026-11-09": {"text": "x", "at": 1}}))
         self.assertFalse(lit(page))
         # 日曜の日報を保存したあと：開けば読めるので、作る前から光らせる。日報を保存するまでは光らせない
-        page, calls = self.weekly_page(reports, day=15, hour=21, view="report", extra_init_script=put(db__weekly={"2026-11-02": {"text": "x", "at": 1}}))
+        page, calls = self.weekly_page(reports, day=15, hour=21, view="report", extra_init=put(db__weekly={"2026-11-02": {"text": "x", "at": 1}}))
         self.assertFalse(lit(page))
         page.fill("#report-log", "日曜は部屋を片付けた")
         page.click("#report-save")
