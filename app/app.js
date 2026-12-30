@@ -84,7 +84,7 @@ if (window.visualViewport) window.visualViewport.addEventListener('resize', fixV
 }
 
 // ---------- 画面の切り替え（下のタブ5個＋右上の設定。URLの #home などで管理。D-019 Q1） ----------
-const VIEWS = ['home', 'schedule', 'tasks', 'timer', 'report', 'settings', 'system', 'summary'];
+const VIEWS = ['home', 'schedule', 'tasks', 'timer', 'report', 'settings', 'set-kiinichi', 'set-calls', 'set-plan', 'set-weekly', 'system', 'summary'];
 let shownView = null;
 // 画面の切り替えの動き（D-136）：タブの並びの向きから 16px 寄せて入る（200ms・減速）。タブにない画面は寄せずに薄く入る。
 // 入る画面の中身だけを動かす（タブバー・上の帯は動かさない）。続けて押したら前の動きは打ち切って新しい画面で始め直す。動きを減らす設定では動かさない（CSS）
@@ -1038,10 +1038,10 @@ const TONE_NOTES = {
 };
 function applyTone() {
   const t = currentTone();
-  for (const b of document.querySelectorAll('#view-settings [data-tone]')) b.setAttribute('aria-pressed', String(b.dataset.tone === t));
+  for (const b of document.querySelectorAll('#view-set-kiinichi [data-tone]')) b.setAttribute('aria-pressed', String(b.dataset.tone === t));
   setText('tone-note', TONE_NOTES[t]);
 }
-for (const b of document.querySelectorAll('#view-settings [data-tone]')) {
+for (const b of document.querySelectorAll('#view-set-kiinichi [data-tone]')) {
   b.addEventListener('click', () => {
     if (currentTone() === b.dataset.tone) return;
     Prefs.set('tone', b.dataset.tone);
@@ -1050,6 +1050,18 @@ for (const b of document.querySelectorAll('#view-settings [data-tone]')) {
   });
 }
 applyTone();
+// 設定の入口の2行目に、今の設定を出す（D-266）。設定の最初の画面を開くたびに読み直す
+function renderSettingLinks() {
+  const text = (sel) => document.querySelector(sel).textContent, portrait = Portrait.conf();
+  const now = {
+    'set-kiinichi': `話し方：${text('#view-set-kiinichi [data-tone][aria-pressed="true"]')} ・ 一言：${text('#pref-lines')} ・ 立ち絵：${!portrait ? '紋章' : portrait.builtin ? '標準' : '写真'}`,
+    'set-calls': `声掛け：${text('#pref-voice')} ・ 効果音：${text('#sound-volume-value')}`,
+    'set-weekly': `週報の作成：${text('#pref-weekly')}`,
+  };
+  for (const [id, t] of Object.entries(now)) document.querySelector(`#view-settings [data-view="${id}"] .sub-link-now`).textContent = t;
+}
+window.addEventListener('hashchange', () => { if (location.hash === '#settings') renderSettingLinks(); });
+document.addEventListener('DOMContentLoaded', renderSettingLinks); // 設定の画面から開き直したとき（portrait.js を読んだあと）
 
 // Web Push：ボタン操作 → 通知許可 → 購読 → 送信サーバーに登録
 

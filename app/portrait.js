@@ -479,7 +479,7 @@ const Portrait = (() => {
     $('portrait-cancel').addEventListener('click', () => {
       endEdit();
       renderHome();
-      location.hash = '#settings';
+      location.hash = '#set-kiinichi'; // 「立ち絵」のある画面へ戻る（D-266）
     });
     $('portrait-save').addEventListener('click', async () => {
       if (!draft) return;

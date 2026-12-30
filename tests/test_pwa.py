@@ -879,10 +879,10 @@ class PwaTest(unittest.TestCase):
 
     def test_name_of_sweet_tone_on_screen(self):
         """sweet の画面での呼び名は「身内」（D-249）。初期設定と設定で同じ。前の呼び名「甘やかし」は、どの画面の文字にも残さない"""
-        page = self.clock_page(10, 0, "#settings")
-        for group in ("#setup-tone", "#view-settings .tone-modes"):
+        page = self.clock_page(10, 0, "#set-kiinichi")
+        for group in ("#setup-tone", "#view-set-kiinichi .tone-modes"):
             self.assertEqual(page.eval_on_selector_all(group + " [data-tone]", "els => els.map(e => [e.dataset.tone, e.textContent])"), [["client", "依頼人"], ["friend", "友人"], ["sweet", "身内"]])
-        page.click("#view-settings [data-tone=sweet]")
+        page.click("#view-set-kiinichi [data-tone=sweet]")
         words = page.evaluate("""() => { const b = document.body.cloneNode(true); b.querySelectorAll('script').forEach((e) => e.remove());
           return [b.textContent, ...[...b.querySelectorAll('[aria-label], [placeholder], [title]')].map((e) => ['aria-label', 'placeholder', 'title'].map((k) => e.getAttribute(k) || '').join(' '))].join(' '); }""")
         self.assertIn("身内", words)
@@ -891,23 +891,23 @@ class PwaTest(unittest.TestCase):
     def test_tone_setting_switches_and_remembers(self):
         """設定の「キィニチの話し方」（D-082）：3つから1つ。押すと覚え、説明が変わり、tonechange を出す。はじめは依頼人"""
         for size, safe in (((393, 852), (59, 34)), ((375, 667), (20, 0))):
-            page = self.clock_page(10, 0, "#settings", size=size, safe=safe)
-            pressed = lambda: page.eval_on_selector_all("#view-settings [data-tone]", "els => els.map(e => [e.dataset.tone, e.getAttribute('aria-pressed')])")
+            page = self.clock_page(10, 0, "#set-kiinichi", size=size, safe=safe)
+            pressed = lambda: page.eval_on_selector_all("#view-set-kiinichi [data-tone]", "els => els.map(e => [e.dataset.tone, e.getAttribute('aria-pressed')])")
             self.assertEqual(pressed(), [["client", "true"], ["friend", "false"], ["sweet", "false"]])
             self.assertIn("依頼人", page.text_content("#tone-note"))
-            sizes = page.eval_on_selector_all("#view-settings [data-tone]", "els => els.map(e => [Math.round(e.getBoundingClientRect().height), e.scrollWidth <= e.clientWidth])")
+            sizes = page.eval_on_selector_all("#view-set-kiinichi [data-tone]", "els => els.map(e => [Math.round(e.getBoundingClientRect().height), e.scrollWidth <= e.clientWidth])")
             self.assertTrue(all(h >= 44 and fits for h, fits in sizes), sizes)
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), size[0])
         page.evaluate("window.__tone = 0; addEventListener('tonechange', () => { window.__tone++; })")
-        page.click("#view-settings [data-tone=sweet]")
+        page.click("#view-set-kiinichi [data-tone=sweet]")
         self.assertEqual(pressed(), [["client", "false"], ["friend", "false"], ["sweet", "true"]])
         self.assertIn("気を許した相手", page.text_content("#tone-note"))
         self.assertEqual(page.evaluate("[currentTone(), window.__tone]"), ["sweet", 1])
-        page.click("#view-settings [data-tone=sweet]")  # 同じものをもう一度押しても変わらない
+        page.click("#view-set-kiinichi [data-tone=sweet]")  # 同じものをもう一度押しても変わらない
         self.assertEqual(page.evaluate("window.__tone"), 1)
         page.reload()
         page.wait_for_function("dialogue !== null")
-        self.assertEqual(page.get_attribute("#view-settings [data-tone=sweet]", "aria-pressed"), "true")
+        self.assertEqual(page.get_attribute("#view-set-kiinichi [data-tone=sweet]", "aria-pressed"), "true")
 
     def test_tone_change_updates_other_screens_without_reopen(self):
         """話し方を変えたら、ホーム以外の画面の一言も開き直さずに今の話し方になる（D-090）"""
@@ -916,8 +916,8 @@ class PwaTest(unittest.TestCase):
         key = page.evaluate("Object.keys(dialogue).find((k) => document.getElementById('tasks-say-line').textContent && dialogue[k].conditions.some((c) => c.lines.includes(document.getElementById('tasks-say-line').textContent)))")
         self.assertTrue(key)
         page.evaluate("""(k) => { for (const c of dialogue[k].conditions) { c.lines_friend = ['友人の一言']; } }""", key)
-        page.evaluate("location.hash = '#settings'")
-        page.click("#view-settings [data-tone=friend]")
+        page.evaluate("location.hash = '#set-kiinichi'")
+        page.click("#view-set-kiinichi [data-tone=friend]")
         page.evaluate("location.hash = '#tasks'")
         page.wait_for_function("document.getElementById('tasks-say-line').textContent === '友人の一言'", timeout=3_000)
 
@@ -1724,15 +1724,15 @@ class PwaTest(unittest.TestCase):
         page.evaluate("showLine('home.tasks_all')")  # 柔らかいの絵がなければ、通常の絵
         self.shown_color(page, self.START_COLORS["base"])
         # 設定：自分の写真に替えられることを書く。初期設定に戻すは、変えたあとだけ。表情ごとの画像を選ぶ所はない（D-236）
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         self.assertIn("最初から入っている立ち絵", page.text_content("#portrait-state"))
-        self.assertEqual([page.is_visible("#portrait-adjust"), page.is_visible("#portrait-reset"), "表情" in page.text_content("#view-settings")], [True, False, False])
+        self.assertEqual([page.is_visible("#portrait-adjust"), page.is_visible("#portrait-reset"), "表情" in page.text_content("#view-set-kiinichi")], [True, False, False])
         self.assertIsNone(page.evaluate("localStorage.getItem('db.portrait')"))
 
     def test_start_portrait_can_be_adjusted_and_reset(self):
         """最初の立ち絵も、位置と大きさを合わせられる。「最初の位置」「初期設定に戻す」で、決めてある置き方に戻る（D-222）"""
         page = self.start_page()
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         page.click("#portrait-adjust")
         page.wait_for_selector("#portrait-editor", state="visible")
         self.assertEqual([page.input_value("#portrait-scale"), page.input_value("#portrait-clear")], ["120", "20"])
@@ -1751,7 +1751,7 @@ class PwaTest(unittest.TestCase):
         self.shown_color(page, self.START_COLORS["trouble"])  # 合わせたあとも、表情はそのまま替わる
         # 絵が差し替わったら、前の絵に合わせた置き方は使わない
         self.assertEqual(page.evaluate("(() => { const c = JSON.parse(localStorage.getItem('db.portrait')); localStorage.setItem('db.portrait', JSON.stringify({ ...c, builtin: 'img/portrait/base-0.png' })); const s = Portrait.conf().scale; localStorage.setItem('db.portrait', JSON.stringify(c)); return [s, Portrait.conf().scale]; })()"), [1.2, 1.5])
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         page.click("#portrait-reset")
         self.assertNotIn("外して", page.text_content("dialog[open]"))
         page.click("dialog[open] button:text-is('初期設定に戻す')")
@@ -1762,17 +1762,17 @@ class PwaTest(unittest.TestCase):
     def test_own_photo_wins_over_the_start_portrait(self):
         """写真を選んだ人は、いつもその1枚だけ（最初の絵の表情は混ざらない。表情ごとの画像を足す所もない）。外せば最初の立ち絵に戻る（D-222・D-236）"""
         page = self.start_page()
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         self.choose_photo(page, make_png(300, 600, (200, 50, 50, 255)))
         page.click("#portrait-save")
         page.wait_for_selector("#portrait-editor", state="hidden")
         page.evaluate("showLine('touch.rapid')")
         self.shown_color(page, (200, 50, 50))
         self.assertIsNone(page.evaluate("Face.update(new Date())"))
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         self.assertIn("写真から選んだ画像", page.text_content("#portrait-state"))
-        self.assertEqual([page.is_visible("#portrait-adjust"), page.is_visible("#portrait-reset"), "表情" in page.text_content("#view-settings")], [True, True, False])
-        page.evaluate("location.hash = '#settings'")
+        self.assertEqual([page.is_visible("#portrait-adjust"), page.is_visible("#portrait-reset"), "表情" in page.text_content("#view-set-kiinichi")], [True, True, False])
+        page.evaluate("location.hash = '#set-kiinichi'")
         page.click("#portrait-reset")
         page.click("dialog[open] button:text-is('初期設定に戻す')")
         page.wait_for_function("localStorage.getItem('db.portrait') === null", timeout=3_000)
@@ -1834,7 +1834,7 @@ class PwaTest(unittest.TestCase):
     # ---------- R5（2026-11-18）：スイッチ・記録の一覧・先週のひとこと・控えの失敗 ----------
     def test_switch_shows_state_with_track_and_knob(self):
         """スイッチは溝とつまみで状態を見せ、オンはライム（CR-F07）。文字（オン／オフ）とaria-checkedはそのまま。"""
-        page = self.clock_page(21, 0, "#settings")
+        page = self.clock_page(21, 0, "#set-kiinichi")
         page.evaluate("() => { const s = document.styleSheets[0]; s.insertRule('*, *::before, *::after { transition: none !important; }', s.cssRules.length); }")  # 動きの途中の色を読まない
         track = lambda: page.evaluate("getComputedStyle(document.getElementById('pref-lines'), '::before').backgroundColor")
         self.assertEqual(track(), "rgb(185, 227, 95)")
@@ -2831,12 +2831,14 @@ class PwaTest(unittest.TestCase):
         """設定の「詳しく」は幅も高さも 44px 以上（D-064 ⑦、CR-A02）"""
         for size in ((393, 852), (375, 667)):
             page = self.clock_page(10, 0, "#settings", size=size)
-            page.wait_for_selector("#view-settings", state="visible")
-            boxes = page.eval_on_selector_all("#view-settings .more summary", "els => els.map(e => [e.getBoundingClientRect().width, e.getBoundingClientRect().height])")
-            self.assertTrue(boxes)
-            for w, h in boxes:
-                self.assertGreaterEqual(w, 44, size)
-                self.assertGreaterEqual(h, 44, size)
+            for view in self.SET_VIEWS:
+                page.evaluate("v => { location.hash = '#' + v; }", view)
+                page.wait_for_selector(f"#view-{view}", state="visible")
+                boxes = page.eval_on_selector_all(f"#view-{view} .more summary", "els => els.map(e => [e.getBoundingClientRect().width, e.getBoundingClientRect().height])")
+                self.assertTrue(boxes)
+                for w, h in boxes:
+                    self.assertGreaterEqual(w, 44, (size, view))
+                    self.assertGreaterEqual(h, 44, (size, view))
 
     # ---------- 日報画面（D-026 ②, D-027） ----------
     def report_page(self, hour=21, minute=0, day=9, reports=None, size=(393, 852)):
@@ -4589,13 +4591,13 @@ class PwaTest(unittest.TestCase):
         # 色（D-111・D-239）：はじめは毎日のルーティンが寒色、自分で入れたものが金の系統。設定で変える
         colors = lambda: page.evaluate("() => ['sleep', 'work', 'meal', 'bath', 'task'].map((k) => [...document.querySelector('#day-ring .ring-seg.' + k).classList].pop())")
         self.assertEqual(colors(), ["c1", "c2", "c3", "c8", "c6"])
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-plan'")
         page.click("#ring-colors [data-ring=sleep]")
         page.click("#ring-color-pick [aria-label=空色]")
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["ringColors"], {"sleep": "c8"})
         page.evaluate("location.hash = '#schedule'")
         self.assertEqual(colors(), ["c8", "c2", "c3", "c8", "c6"])
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-plan'")
         page.click("#ring-colors [data-ring=sleep]")
         page.click("#ring-color-reset")
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.prefs')"))["ringColors"], {})
@@ -5520,7 +5522,7 @@ class PwaTest(unittest.TestCase):
     def test_screen_lines_can_be_turned_off(self):
         page = self.timer_page()
         self.assertEqual(len(self.visible_says(page, "timer")), 1)
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         self.assertEqual([page.get_attribute("#pref-lines", "aria-checked"), page.text_content("#pref-lines")], ["true", "オン"])
         page.click("#pref-lines")
         self.assertEqual([page.get_attribute("#pref-lines", "aria-checked"), page.text_content("#pref-lines")], ["false", "オフ"])
@@ -5537,7 +5539,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(self.visible_says(page, "report"), [])  # 保存したときの返事も出さない
         page.evaluate("location.hash = '#home'")
         self.assertTrue(page.is_visible("#bubble-text"))  # ホームのセリフはそのまま
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         page.click("#pref-lines")
         page.evaluate("location.hash = '#timer'")
         self.assertEqual(len(self.visible_says(page, "timer")), 1)
@@ -5614,7 +5616,7 @@ class PwaTest(unittest.TestCase):
         page.click("#routine-open")
         self.assertEqual(page.locator("#routine-list li[data-band=work]").count(), 0)
         self.assertEqual(page.locator("#routine-strip-bar [data-band=work]").count(), 0)
-        page.goto(self.base + "index.html?mode=standalone#settings")
+        page.goto(self.base + "index.html?mode=standalone#set-calls")
         page.wait_for_function("dialogue !== null")
         self.assertEqual(page.locator("#call-name-work_start, #call-name-work_end").count(), 0)
         page.goto(self.base + "index.html?mode=standalone")
@@ -6359,11 +6361,11 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)  # 端末に控えたので、もう呼ばない
         self.assertTrue(page.is_hidden("#weekly-redo"))  # 話し方は同じ
         # 一言をオフにしても、週報は出る（別の設定）
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         page.click("#pref-lines")
         page.evaluate("location.hash = '#summary'")
         self.assertTrue(page.is_visible("#weekly"))
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-weekly'")
         page.click("#pref-weekly")  # 週報の作成をオフにすると出さない
         page.evaluate("location.hash = '#summary'")
         self.assertTrue(page.is_hidden("#weekly"))
@@ -6463,7 +6465,7 @@ class PwaTest(unittest.TestCase):
         page, calls = self.weekly_page(self.WEEK_REPORTS, extra_init=dev({}))
         page.wait_for_selector("#weekly-consent", state="visible", timeout=3_000)
         self.assertTrue(page.is_hidden("#weekly-consent-more"))
-        for where in ("#weekly-consent", "#view-settings section:has(#pref-weekly) details"):
+        for where in ("#weekly-consent", "#view-set-weekly section:has(#pref-weekly) details"):
             for text in ("予定の名前", "過去3週間の調子と、起床・就寝の時刻"):
                 self.assertIn(text, page.text_content(where))
 
@@ -6567,7 +6569,7 @@ class PwaTest(unittest.TestCase):
             self.assertIn('<day w="火" date="11/10">\n<report>なし</report>\n<life>ポモドーロの作業1回、その他のタイマー1回</life>\n</day>', x)
             self.assertEqual(calls[0]["days"], ["月", "火", "水", "金"])  # タイマーだけの日も、根拠の曜日にしてよい
             self.assertEqual(page.locator("#weekly-timer-ask, #pref-weekly-timer").count(), 0)  # 聞く面も、設定の行もない
-        self.assertIn("タイマーの使用回数", page.text_content("#view-settings section:has(#pref-weekly) details"))  # 送るものの説明には書く
+        self.assertIn("タイマーの使用回数", page.text_content("#view-set-weekly section:has(#pref-weekly) details"))  # 送るものの説明には書く
 
         page, calls = self.weekly_page(self.WEEK_REPORTS)  # 使わなかった週は、何も書かない
         page.wait_for_selector("#weekly", state="visible", timeout=5_000)
@@ -6645,7 +6647,7 @@ class PwaTest(unittest.TestCase):
         stored = json.loads(page.evaluate("localStorage.getItem('db.weekly')"))["2026-11-09"]
         self.assertEqual((stored["tone"], stored["redone"], stored["reply"]["text"]), ("friend", True, "短めで"))
         self.assertTrue(page.is_hidden("#weekly-redo"))
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         page.click(".tone-modes button[data-tone=sweet]")  # もう一度変えても、書き直しは1週1回まで
         page.evaluate("location.hash = '#summary'")
         self.assertTrue(page.is_hidden("#weekly-redo"))
@@ -6660,7 +6662,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(page.text_content("#weekly-line"), "疲れた日が多い週だったな。")
         self.assertTrue(page.is_hidden("#weekly-items"))
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.weekly')"))["2026-11-09"].get("tone"), None)
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         page.click(".tone-modes button[data-tone=sweet]")
         page.evaluate("location.hash = '#summary'")
         self.assertTrue(page.is_hidden("#weekly-redo"))
@@ -6782,8 +6784,8 @@ class PwaTest(unittest.TestCase):
         page.clock.set_fixed_time(datetime(2026, 11, 9, 12, 10, 0))  # 記録のボタンが出ている時刻にそろえる（検査を動かした時刻によって落ちていた）
         page.goto(self.base + "index.html?mode=standalone")
         page.wait_for_function("dialogue !== null", timeout=3_000)
-        page.evaluate("location.hash = '#settings'")
-        page.wait_for_selector("#view-settings", state="visible")
+        page.evaluate("location.hash = '#set-kiinichi'")
+        page.wait_for_selector("#view-set-kiinichi", state="visible")
         return page
 
     def choose_photo(self, page, png):
@@ -6866,7 +6868,7 @@ class PwaTest(unittest.TestCase):
             # 部品は押せる（合わせていないとき）
             self.assertEqual(page.evaluate("getComputedStyle(document.getElementById('portrait-layer')).pointerEvents"), "none")
         # 位置と大きさをあとから直す。「やめる」なら変わらず設定に戻る
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         page.click("#portrait-adjust")
         page.wait_for_selector("#portrait-editor", state="visible")
         self.assertEqual(page.input_value("#portrait-scale"), "150")
@@ -6874,7 +6876,7 @@ class PwaTest(unittest.TestCase):
         page.click("#portrait-center")
         self.assertEqual(page.input_value("#portrait-scale"), "100")
         page.click("#portrait-cancel")
-        self.assertEqual(page.evaluate("location.hash"), "#settings")
+        self.assertEqual(page.evaluate("location.hash"), "#set-kiinichi")
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.portrait')"))["scale"], 1.5)
         page.wait_for_function("document.getElementById('portrait-photo').style.transform.includes('scale(1.5)')")
         # 合わせている途中にほかの画面へ移ったら、保存せずにやめる
@@ -6884,7 +6886,7 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#portrait-editor", state="hidden")
         self.assertFalse(page.evaluate("document.body.classList.contains('portrait-edit')"))
         # 紋章に戻す（確認のあと）
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         page.click("#portrait-reset")
         page.click("#confirm-ok")
         page.wait_for_function("document.getElementById('portrait').dataset.art === 'none'")
@@ -7007,7 +7009,7 @@ class PwaTest(unittest.TestCase):
         page.wait_for_selector("#portrait-editor", state="hidden")
         page.evaluate("""() => { window.__puts = 0; const put = IDBObjectStore.prototype.put;
           IDBObjectStore.prototype.put = function (...a) { window.__puts++; return put.apply(this, a); }; }""")
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         page.click("#portrait-adjust")
         page.wait_for_selector("#portrait-editor", state="visible")
         page.fill("#portrait-scale", "150")
@@ -7017,7 +7019,7 @@ class PwaTest(unittest.TestCase):
         page.wait_for_function("document.getElementById('portrait-photo').naturalWidth > 0", timeout=3_000)
         self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.portrait')"))["scale"], 1.5)
         # 選び直したときは画像を保存する（中身を写してから）
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         self.choose_photo(page, make_png(600, 600, (200, 120, 90, 255)))
         page.click("#portrait-save")
         page.wait_for_selector("#portrait-editor", state="hidden")
@@ -7073,7 +7075,7 @@ class PwaTest(unittest.TestCase):
         page.mouse.click(*at(0.5, 0.12))
         self.assertEqual(page.evaluate("window.__keys[0]"), "touch.head")
         # 印は「位置と大きさ」を開き直しても残り、画像を選び直すと消える
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         page.click("#portrait-adjust")
         page.click("#portrait-mode-spots")
         self.assertEqual(len(page.query_selector_all(".portrait-spot")), 3)
@@ -7301,8 +7303,8 @@ class PwaTest(unittest.TestCase):
         self.assertEqual([page.evaluate(self.PIXEL), page.evaluate("Face.update(new Date())")], [[40, 120, 90], None])
         packed = page.evaluate("Move.pack()")
         self.assertEqual([packed["portrait"][:22], "faces" in packed, "db.faces" in packed["data"]], ["data:image/png;base64,", False, False])
-        page.evaluate("location.hash = '#settings'")
-        self.assertNotIn("表情", page.text_content("#view-settings"))
+        page.evaluate("location.hash = '#set-kiinichi'")
+        self.assertNotIn("表情", page.text_content("#view-set-kiinichi"))
         page.click("#portrait-reset")
         page.click("#confirm-ok")
         page.wait_for_function("localStorage.getItem('db.portrait') === null", timeout=3_000)
@@ -7351,7 +7353,7 @@ class PwaTest(unittest.TestCase):
         box = page.locator("#portrait-photo").bounding_box()
         self.assertAlmostEqual(box["y"] + box["height"], 852, delta=1)
         # 読めないファイルは理由を出す
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-kiinichi'")
         page.set_input_files("#portrait-file", files=[{"name": "x.png", "mimeType": "image/png", "buffer": b"not an image"}])
         page.wait_for_function("document.getElementById('portrait-status').textContent.includes('読み込めませんでした')")
 
@@ -7724,7 +7726,7 @@ class PwaTest(unittest.TestCase):
     def test_call_modes_per_item(self):
         """「項目ごとに選ぶ」（D-098・D-213）：閉じていて、開くと毎日の時刻の8項目が1行ずつ。押した項目だけ ちょうど／30分後／なし を選ぶ。
         どの項目にもセリフがあり、選んだとおりの時刻に予約する。記録したら送らない"""
-        page = self.clock_page(6, 0, "#settings", routes=self.REAL_LINES)
+        page = self.clock_page(6, 0, "#set-calls", routes=self.REAL_LINES)
         self.assertTrue(page.is_hidden("#call-list"))
         self.assertEqual(page.get_attribute("#call-each", "aria-expanded"), "false")
         page.click("#call-each")
@@ -7767,7 +7769,7 @@ class PwaTest(unittest.TestCase):
     def test_call_levels(self):
         """声掛けの量（D-213）：ひかえめ・ふつう・しっかりから選ぶ。選ぶと8項目がまとめて変わり、1つでも変えると「項目ごと」になる。
         どの量でも、予約する項目には必ずセリフがある（選んだのに届かないことがないように）"""
-        page = self.clock_page(5, 0, "#settings", routes=self.REAL_LINES, init_script="if (!localStorage.getItem('db.prefs')) localStorage.setItem('db.prefs', %s);" % json.dumps(json.dumps({"callModes": self.CALLS_NORMAL})))
+        page = self.clock_page(5, 0, "#set-calls", routes=self.REAL_LINES, init_script="if (!localStorage.getItem('db.prefs')) localStorage.setItem('db.prefs', %s);" % json.dumps(json.dumps({"callModes": self.CALLS_NORMAL})))
         pressed = lambda: page.eval_on_selector_all("#call-levels [aria-pressed=true]", "els => els.map((b) => b.textContent)")
         note = lambda: page.text_content("#call-level-note")
         calls = lambda: sorted(k.replace("2026-11-09", "").strip(":").replace("::", ":") for k in self.call_plan(page) if not k.startswith("night"))
@@ -7804,7 +7806,7 @@ class PwaTest(unittest.TestCase):
     def test_call_level_keeps_existing_devices_and_starts_new_ones_at_normal(self):
         """前から使っていて声掛けを選んだことのない端末は、今までの届き方のまま（起床の通知を勝手に足さない）。
         初期設定を終えた新しい端末は「ふつう」から（D-213）"""
-        page = self.clock_page(5, 0, "#settings", routes=self.REAL_LINES)
+        page = self.clock_page(5, 0, "#set-calls", routes=self.REAL_LINES)
         self.assertEqual(self.call_modes(page), self.CALLS_BEFORE)
         self.assertNotIn("call:2026-11-09:wake", self.call_plan(page))
         self.assertEqual(page.text_content("#call-level-note"), "今は項目ごとの設定です。上の3つから選ぶと、その内容に変わります。")
@@ -7825,7 +7827,7 @@ class PwaTest(unittest.TestCase):
         wd = {"sleep": {"start": "23:00", "min": 450}, "breakfast": {"start": "07:00", "min": 30}, "work": None, "lunch": {"start": "12:00", "min": 30}, "dinner": {"start": "19:00", "min": 30}, "bath": {"start": "21:00", "min": 30}}
         routine = {"weekday": wd, "holiday": {**wd, "sleep": {"start": "00:00", "min": 540}, "lunch": None}, "holidays": [0, 6], "publicHolidays": True, "breaks": [], "days": {}}
         init = "".join("if (!localStorage.getItem('%s')) localStorage.setItem('%s', %s);" % (k, k, json.dumps(json.dumps(v))) for k, v in (("db.prefs", prefs), ("db.routine", routine), ("db.meta", {"schema": 6})))
-        page = self.clock_page(10, 0, "#settings", size=(375, 667), safe=(20, 0), init_script=init)
+        page = self.clock_page(10, 0, "#set-calls", size=(375, 667), safe=(20, 0), init_script=init)
         self.assertEqual(page.text_content("#call-levels [aria-pressed=true]"), "ふつう")
         page.click("#call-levels [data-level=high]")
         self.assertEqual(page.text_content("#call-level-note"), "「ふつう」に加えて、入浴も時刻になったら声をかけます。")
@@ -7838,7 +7840,7 @@ class PwaTest(unittest.TestCase):
             page.click("#call-close")
 
     def test_call_modes_fit_small_screen(self):
-        page = self.clock_page(10, 0, "#settings", size=(375, 667), safe=(20, 0))
+        page = self.clock_page(10, 0, "#set-calls", size=(375, 667), safe=(20, 0))
         page.click("#call-each")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 375)
         rows = page.eval_on_selector_all("#call-list li, #call-levels button", "els => els.map((li) => li.scrollWidth <= li.clientWidth)")
@@ -7953,7 +7955,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(len(json.loads(page.evaluate("localStorage.getItem('db.records')"))["2026-11-09"]["break"]), 1)
         # 声掛けをオフ → 全部取り消す
         page.click("#records-sheet-close")
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-calls'")
         page.click("#pref-voice")
         page.clock.run_for(1000)
         self.wait_calls(page, calls, 9)
@@ -8146,23 +8148,54 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(len(posts), 1)
 
     # ---------- 設定と通知とデータ（D-051） ----------
-    def test_settings_daily_items_then_system_screen(self):
+    SET_VIEWS = ("set-kiinichi", "set-calls", "set-plan", "set-weekly")
+    SET_LINKS = "els => els.map(e => [e.querySelector('.sub-link-name').textContent, e.querySelector('.sub-link-now').textContent])"
+
+    def test_settings_entries_open_their_screens(self):
+        """設定の最初の画面は5つの入口（D-266）。押すと「‹ 設定」で戻る画面が開く。カードの中身は今までどおりで、どれも1か所にだけある"""
         page = self.clock_page(10, 0, "#settings")
-        cards = page.eval_on_selector_all("#view-settings .card h2", "els => els.map(e => e.textContent)")
-        self.assertEqual(cards, ["キィニチの話し方", "声掛けの通知", "効果音", "1日の予定表", "1日の輪の色", "週報", "キィニチの一言", "立ち絵"])  # 日常の設定だけ（1日の予定表は D-229。毎日の時刻は予定の画面へ。D-060 ⑭。立ち絵は D-066。話し方は D-082。効果音は D-139）
-        self.assertNotIn("移りました", page.text_content("#view-settings"))  # 移したときのお知らせは消した（D-064 ⑨）
-        link = page.eval_on_selector("#view-settings .sub-link", "e => [e.textContent, e.getBoundingClientRect().top > document.querySelector('#view-settings .card:last-of-type').getBoundingClientRect().bottom]")
-        self.assertEqual(link, ["通知とデータ›", True])  # いちばん下
-        page.click("#view-settings .sub-link")
-        page.wait_for_selector("#view-system", state="visible")
-        self.assertTrue(page.is_hidden("#view-settings"))
-        cards = page.eval_on_selector_all("#view-system .card h2", "els => els.filter(e => !e.closest('[hidden]')).map(e => e.textContent)")
-        self.assertEqual(cards, ["起動状態（確認用）", "通知の設定", "スプレッドシートへの控え", "引っ越し"])  # 開発者向けは招待制の管理者の端末だけ（D-173）
+        self.assertEqual(page.locator("#view-settings .card").count(), 0)
+        want = {"set-kiinichi": ("キィニチ", ["キィニチの話し方", "キィニチの一言", "立ち絵"]), "set-calls": ("声掛けと音", ["声掛けの通知", "効果音"]), "set-plan": ("予定の表示", ["1日の予定表", "1日の輪の色"]), "set-weekly": ("週報", ["週報"]),
+                "system": ("通知とデータ", ["起動状態（確認用）", "通知の設定", "スプレッドシートへの控え", "引っ越し"])}  # 開発者向けは招待制の管理者の端末だけ（D-173）
+        self.assertEqual(page.eval_on_selector_all("#view-settings .sub-link", "els => els.map(e => e.dataset.view)"), list(want))
+        for view, (title, cards) in want.items():
+            page.click(f"#view-settings [data-view={view}]")
+            page.wait_for_selector(f"#view-{view}", state="visible")
+            self.assertTrue(page.is_hidden("#view-settings"))
+            head = page.eval_on_selector(f"#view-{view} .sub-header", "e => [e.querySelector('.back').textContent, e.querySelector('.label-en').textContent, e.querySelector('h1').lastChild.textContent, getComputedStyle(e).backgroundImage.includes('linear-gradient')]")
+            self.assertEqual(head, ["‹ 設定", "SYSTEM" if view == "system" else "SETTINGS", title, True])
+            self.assertEqual(page.eval_on_selector_all(f"#view-{view} .card h2", "els => els.filter(e => !e.closest('[hidden]')).map(e => e.textContent)"), cards)
+            page.click(f"#view-{view} .back")
+            page.wait_for_selector("#view-settings", state="visible")
         self.assertEqual(page.text_content("#app-version"), page.evaluate("APP_VERSION"))
-        page.click("#view-system .back")
+
+    def test_settings_entries_show_the_current_state(self):
+        """入口の2行目は今の設定。変えて戻ると新しい値になり、開き直しても同じ。SE でも折り返さず、5つとも最初の画面に見える（D-266）"""
+        for size, safe in (((393, 852), (59, 34)), ((375, 667), (20, 0))):
+            page = self.clock_page(10, 0, "#settings", size=size, safe=safe)
+            links = lambda: page.eval_on_selector_all("#view-settings .sub-link", self.SET_LINKS)
+            self.assertEqual(links(), [["キィニチ", "話し方：依頼人 ・ 一言：オン ・ 立ち絵：紋章"], ["声掛けと音", "声掛け：オン ・ 効果音：60"], ["予定の表示", "1日の予定表 ・ 1日の輪の色"], ["週報", "週報の作成：オン"], ["通知とデータ", "通知の登録 ・ 控え ・ 引っ越し"]])
+            at = page.eval_on_selector_all("#view-settings .sub-link", "els => els.map(e => { const g = document.createRange(); g.selectNodeContents(e.querySelector('.sub-link-now')); return [g.getClientRects().length, Math.round(e.getBoundingClientRect().height), e.getBoundingClientRect().bottom < document.querySelector('.tabbar').getBoundingClientRect().top]; })")
+            self.assertEqual(at, [[1, 68, True]] * 5, size)
+        page.click("#view-settings [data-view=set-kiinichi]")
+        page.click("#view-set-kiinichi [data-tone=sweet]")
+        page.click("#pref-lines")
+        page.evaluate("localStorage.setItem('db.portrait', JSON.stringify({ w: 300, h: 600, alpha: false, scale: 1, x: 0, y: 0 }))")
+        page.click("#view-set-kiinichi .back")
+        page.click("#view-settings [data-view=set-calls]")
+        page.click("#pref-voice")
+        page.evaluate("() => { const e = document.getElementById('sound-volume'); e.value = '0'; e.dispatchEvent(new Event('input')); }")
+        page.click("#view-set-calls .back")
+        page.click("#view-settings [data-view=set-weekly]")
+        page.click("#pref-weekly")
+        page.click("#view-set-weekly .back")
         page.wait_for_selector("#view-settings", state="visible")
-        h = page.eval_on_selector("#view-settings .sub-link", "e => e.getBoundingClientRect().height")
-        self.assertGreaterEqual(h, 44)
+        now = ["話し方：身内 ・ 一言：オフ ・ 立ち絵：写真", "声掛け：オフ ・ 効果音：オフ", "1日の予定表 ・ 1日の輪の色", "週報の作成：オフ", "通知の登録 ・ 控え ・ 引っ越し"]
+        self.assertEqual([x[1] for x in links()], now)
+        page.evaluate("localStorage.removeItem('db.portrait')")
+        page.reload()
+        page.wait_for_function("dialogue !== null")
+        self.assertEqual([x[1] for x in links()], [now[0].replace("写真", "紋章")] + now[1:])
 
     # ---------- 予定（アプリの中が正本。D-164〜D-167） ----------
     def ms(self, day, h=0, m=0, month=11):
@@ -8886,21 +8919,26 @@ class PwaTest(unittest.TestCase):
             self.assertLessEqual(page.evaluate("document.documentElement.scrollHeight"), page.evaluate("innerHeight"), size)  # V4-02
 
     def test_settings_texts_are_short_with_details_and_caution(self):
-        page = self.clock_page(10, 0, "#settings")
-        notes = page.eval_on_selector_all("#view-settings .card > p.note", "els => els.map(e => [e.textContent, Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight || 20))])")
+        page = self.clock_page(10, 0, "#set-kiinichi")
+        def each(sel, js):  # 分けた画面（D-266）を順に開いて集める
+            out = []
+            for view in self.SET_VIEWS:
+                page.evaluate("v => { location.hash = '#' + v; }", view)
+                page.wait_for_selector(f"#view-{view}", state="visible")
+                out += page.eval_on_selector_all(f"#view-{view} {sel}", js)
+            return out
+        notes = each(".card > p.note", "els => els.map(e => [e.textContent, Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight || 20))])")
         texts = [t for t, _ in notes]
         self.assertIn("日報をもとに、キィニチが1週間を振り返ります。週に1回作成し、週次サマリーに出します。", texts)  # D-201
         self.assertIn("アプリを閉じていても声をかけます。先に記録するか「今日はなし」にすると、その声掛けは取り消します。", texts)
         self.assertIn("オフにすると、タスク・タイマー・予定・日報の一言を出しません。", texts)
-        for sel in ("#view-settings .card .more",):
-            self.assertGreaterEqual(len(page.query_selector_all(sel)), 3)
-        self.assertTrue(page.is_hidden("#view-settings .more .note >> nth=0"))  # 「詳しく」は閉じている
-        page.click("#view-settings .more summary >> nth=0")
-        self.assertTrue(page.is_visible("#view-settings .more .note >> nth=0"))
-        heights = page.eval_on_selector_all("#view-settings .card > p.note", "els => els.map(e => e.getBoundingClientRect().height)")
-        line = page.eval_on_selector("#view-settings .card > p.note", "e => parseFloat(getComputedStyle(e).fontSize) * 1.5")
+        self.assertGreaterEqual(len(each(".card .more", "els => els.map(() => 1)")), 7)
+        self.assertTrue(page.is_hidden("#view-set-weekly .more .note >> nth=0"))  # 「詳しく」は閉じている
+        page.click("#view-set-weekly .more summary >> nth=0")
+        self.assertTrue(page.is_visible("#view-set-weekly .more .note >> nth=0"))
+        line = page.eval_on_selector("#view-set-weekly .card > p.note", "e => parseFloat(getComputedStyle(e).fontSize) * 1.5")
         page.set_viewport_size({"width": 393, "height": 852})
-        rows = dict(page.eval_on_selector_all("#view-settings .card > p.note", "els => els.map(e => [e.textContent, e.getBoundingClientRect().height])"))
+        rows = dict(each(".card > p.note", "els => els.map(e => [e.textContent, e.getBoundingClientRect().height])"))
         for text in (page.text_content("#tone-note"), "アプリを閉じていても声をかけます。先に記録するか「今日はなし」にすると、その声掛けは取り消します。"):
             self.assertLessEqual(rows.pop(text), line * 3 + 2)  # この2つは3行まで（利用者の決めた文。D-241）
         self.assertEqual([t for t, h in rows.items() if h > line * 2 + 2], [])  # 2行以内
@@ -8914,7 +8952,7 @@ class PwaTest(unittest.TestCase):
         """説明文の決まり（D-201・CR-G12）：1つの段落・項目は100字くらいまで。保存先と送信の有無を書く。同じものは同じ言葉で呼ぶ。
         週報で送信するものの文は、設定・同意・データの取り扱いの3か所で同じ"""
         page = self.clock_page(10, 0, "#settings")
-        texts = page.eval_on_selector_all("#view-settings .more .note:not(ul), #view-settings .more li, #view-summary .more .note:not(ul), #weekly-consent p, #weekly-consent li, #view-system .more li, #view-system [data-privacy] p",
+        texts = page.eval_on_selector_all("[id^=view-set-] .more .note:not(ul), [id^=view-set-] .more li, #view-summary .more .note:not(ul), #weekly-consent p, #weekly-consent li, #view-system .more li, #view-system [data-privacy] p",
                                           "els => els.map(e => { const c = e.cloneNode(true); for (const u of c.querySelectorAll('ul')) u.remove(); return c.textContent.trim(); })")
         self.assertGreater(len(texts), 25)
         self.assertEqual([t for t in texts if len(t) > 110], [])
@@ -8922,7 +8960,7 @@ class PwaTest(unittest.TestCase):
         for sel in ("#tone-note", "#sound-volume", "#pref-follow", "#ring-colors", "#pref-weekly", "#pref-voice", "#portrait-state"):  # 保存先
             self.assertIn("端末内に保存し", card(sel), sel)
         sends = ["その週の日報・記録・予定の名前・タスク名・タイマーの使用回数・話し方", "過去3週間の調子と、起床・就寝の時刻", "前の週の週報とひとこと", "日報につらい言葉があったときに選んだ答え"]  # 箇条書き（D-241・D-260）
-        for sel in ("#view-settings", "#weekly-consent", "#view-system [data-privacy]"):
+        for sel in ("#view-set-weekly", "#weekly-consent", "#view-system [data-privacy]"):
             text = page.text_content(sel)
             self.assertEqual(page.eval_on_selector_all(sel + " .send-list li", "els => els.map(e => { const c = e.cloneNode(true); for (const x of c.querySelectorAll('[hidden]')) x.remove(); return c.textContent; })"), sends, sel)
             for part in ("するときに、送信サーバーを通して、次の内容を外部のAIサービスへ送信します。", "送信した内容は、AIの学習には使われません。", "送信サーバーには保存しません。", "原則30日ほど残ります。", "それより長く残ることがあります。",
@@ -8987,7 +9025,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(lunch(), ["12:00", 0, "07:30"])
         planned = ring()
         self.assertEqual(page.evaluate("Actual.recorded(parseDay('2026-11-09')).lunch"), "13:30")  # 見直しの提案は、オフでも記録の時刻と比べる
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-plan'")
         self.assertEqual(switch(), ["false", "オフ"])
         page.click("#pref-follow")
         self.assertEqual(switch(), ["true", "オン"])
@@ -8996,7 +9034,7 @@ class PwaTest(unittest.TestCase):
         page.reload()  # 覚えている
         page.wait_for_function("dialogue !== null")
         self.assertEqual(lunch(), ["13:30", 1, "09:00"])
-        page.evaluate("location.hash = '#settings'")
+        page.evaluate("location.hash = '#set-plan'")
         self.assertEqual(switch(), ["true", "オン"])
         page.click("#pref-follow")
         self.assertEqual(lunch(), ["12:00", 0, "07:30"])
@@ -9236,8 +9274,8 @@ class PwaTest(unittest.TestCase):
         page = self.clock_page(7, 12, init_script=FAKE_AUDIO + self.sound_prefs({"select": True, "volume": 0}))
         page.click(".act[data-record=wake]")
         page.click("#toast .undo")
-        page.evaluate("location.hash = '#settings'")
-        page.wait_for_selector("#view-settings", state="visible")
+        page.evaluate("location.hash = '#set-weekly'")
+        page.wait_for_selector("#view-set-weekly", state="visible")
         page.click("#pref-weekly")
         self.assertEqual(page.evaluate("Sound.play('decide')"), False)
         page.wait_for_timeout(300)
@@ -9251,8 +9289,8 @@ class PwaTest(unittest.TestCase):
     def test_sound_settings_volume_slider_and_select_switch(self):
         """設定：音の大きさのつまみ（0〜100。初めは 60。0 で鳴らさない。D-142）と、選ぶときの音のオン・オフ。スイッチと帯は財布の音。
         つまみを離すとその大きさで決定の音を1回。選ぶときの音をオフにすると財布と目盛りの音だけ止まる"""
-        page = self.clock_page(10, 0, "#settings", init_script=FAKE_AUDIO)
-        page.wait_for_selector("#view-settings", state="visible")
+        page = self.clock_page(10, 0, "#set-calls", init_script=FAKE_AUDIO)
+        page.wait_for_selector("#view-set-calls", state="visible")
         self.assertEqual([page.input_value("#sound-volume"), page.text_content("#sound-volume-value"), page.get_attribute("#pref-sound-select", "aria-checked")], ["60", "60", "true"])
         self.assertEqual(page.get_attribute("#sound-volume", "type"), "range")
         self.assertEqual(page.query_selector("#pref-sound"), None)  # オン・オフのスイッチはつまみに替えた
@@ -9286,8 +9324,8 @@ class PwaTest(unittest.TestCase):
     def test_sound_settings_from_previous_version(self):
         """前の版の設定（操作の音のオン・オフ、大きさ 小・中・大）は、つまみの近い値に読み替える"""
         for old, want in [({"on": False, "select": True, "volume": "mid"}, "0"), ({"on": True, "select": False, "volume": "high"}, "90"), ({"on": True, "select": True, "volume": "low"}, "35")]:
-            page = self.clock_page(10, 0, "#settings", init_script=FAKE_AUDIO + self.sound_prefs(old))
-            page.wait_for_selector("#view-settings", state="visible")
+            page = self.clock_page(10, 0, "#set-calls", init_script=FAKE_AUDIO + self.sound_prefs(old))
+            page.wait_for_selector("#view-set-calls", state="visible")
             self.assertEqual(page.input_value("#sound-volume"), want, old)
             self.assertEqual(page.get_attribute("#pref-sound-select", "aria-checked"), "true" if old["select"] else "false")
 
@@ -9512,14 +9550,17 @@ class PwaTest(unittest.TestCase):
         page.evaluate("location.hash = '#report'")
         page.wait_for_selector("#view-report", state="visible")
         self.press_sounds(page, [("#report-form .mood", ["select"])])
-        # 設定：「詳しく」・輪の色・通知とデータへ
+        # 設定：入口（移動の音。D-266）・「詳しく」・輪の色・通知とデータへ
         page = self.clock_page(10, 0, "#settings", init_script=FAKE_AUDIO)
         page.wait_for_selector("#view-settings", state="visible")
         self.press_sounds(page, [
-            ("#view-settings summary", ["open"]), ("#view-settings summary", ["close"]),
+            ("#view-settings a[data-view=set-plan]", ["move"]),
+            ("#view-set-plan summary", ["open"]), ("#view-set-plan summary", ["close"]),
             ("#ring-colors .swatch-btn", ["open"]), ("#ring-color-close", ["close"]),
             ("#ring-colors .swatch-btn", ["open"]), ("#ring-color-pick .swatch-btn", ["select"]),
-            ("#view-settings a.sub-link", ["move"]), ("#view-system a.back", ["move"]),
+            ("#view-set-plan a.back", ["move"]),
+            ("#view-settings a[data-view=system]", ["move"]), ("#view-system a.back", ["move"]),
+            ("#view-settings a[data-view=set-kiinichi]", ["move"]),
         ])
         # 立ち絵の「写真から選ぶ」はカーソル移動9（D-146。写真を選ぶ画面は開かないよう、押したことだけを起こす）
         def photo_pick():
@@ -9527,10 +9568,12 @@ class PwaTest(unittest.TestCase):
         page.evaluate("document.querySelector('#portrait-file').addEventListener('click', (e) => e.preventDefault())")
         self.press_sounds(page, [(photo_pick, ["cursor"])])
         # 「選ぶときの音」をオフ：移る・選ぶは鳴らない。開ける・閉めるは鳴る
+        page.evaluate("location.hash = '#set-calls'")
         page.click("#pref-sound-select")
+        page.evaluate("location.hash = '#set-plan'")
         self.press_sounds(page, [
-            ("#view-settings summary", ["open"]), ("#ring-colors .swatch-btn", ["open"]), ("#ring-color-pick .swatch-btn", []),
-            ("#view-settings a.sub-link", []), ("#view-system a.back", []),
+            ("#view-set-plan summary", ["open"]), ("#ring-colors .swatch-btn", ["open"]), ("#ring-color-pick .swatch-btn", []),
+            ("#view-set-plan a.back", []), ("#view-settings a[data-view=system]", []), ("#view-system a.back", []),
         ])
 
     # ---------- 初回だけの案内（D-261） ----------

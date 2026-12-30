@@ -55,6 +55,7 @@
   --size-strip: 18px;   /* 毎日の時刻の1日の帯（D-157） */
   --size-ripple: 72px;     /* ホームを触ったときの波紋（D-096） */
   --size-btn-primary: 48px;
+  --size-sub-link: 68px;   /* 設定の入口（2行。D-266） */
   /* 初期設定（D-225） */
   --size-setup: 430px;      /* 画面の最大の幅 */
   --size-setup-step: 18px;  /* 進み具合の線の長さ */
@@ -1158,11 +1159,14 @@ input:focus, textarea:focus { border-color: var(--color-accent); }
 #call-status:empty { display: none; }
 .routine-days .cut-btn { margin-top: 0; min-width: var(--tap); padding: 0; }
 
-/* 設定の一番下の「通知とデータ ›」（D-051）。控えめなボタンの見た目で、押すと別の画面へ */
+/* 設定の入口（D-051・D-266）。控えめなボタンの見た目で、押すと別の画面へ。1行目は名前、2行目は今の設定 */
 .sub-link {
-  display: flex; align-items: center; justify-content: space-between; min-height: var(--size-btn-primary);
-  margin-top: var(--space-5); padding: 0 var(--space-4); text-decoration: none; font-weight: 600;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--size-sub-link);
+  margin-top: var(--space-3); padding: 0 var(--space-4); text-decoration: none; font-weight: 600;
 }
+.sub-link-main { min-width: 0; display: flex; flex-direction: column; }
+.sub-link-name { font-size: var(--fs-body); font-weight: 700; }
+.sub-link-now { font-size: var(--fs-footnote); font-weight: 400; letter-spacing: 0; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 
 /* 予定を足す・直す（D-054。アプリの中の予定：D-164）。下から出る画面（D-168） */
 .event-add .status:empty { display: none; }
