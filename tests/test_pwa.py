@@ -4183,6 +4183,11 @@ class PwaTest(unittest.TestCase):
         init = ("localStorage.setItem('db.reports', %s); localStorage.setItem('db.records', %s); localStorage.setItem('db.weekly', %s)"
                 % tuple(json.dumps(json.dumps(x)) for x in (reports, records, weekly)))
         page = self.clock_page(20, 0, day=10, init_script=init)  # 火曜の夜
+        # 入口の印は折れ線（仮。D-267）。下のタブの「予定」と形で見分ける。線の太さはほかの印と同じ
+        self.assertEqual(page.eval_on_selector_all("#summary-entry svg *", "els => els.map((e) => [e.tagName, e.getAttribute('d')])"), [["path", "M4 19h16"], ["path", "M5 15l4-4 3 3 6-6"], ["path", "M15 8h3v3"]])
+        look = lambda sel: page.eval_on_selector(sel, "e => { const s = getComputedStyle(e); return [s.fill, s.strokeWidth, s.strokeLinecap, s.width, e.getAttribute('viewBox')]; }")
+        self.assertEqual(look("#summary-entry svg"), look(".home-header a[data-view=settings] svg"))
+        self.assertEqual(look("#summary-entry svg")[::2], ["none", "round", "0 0 24 24"])
         self.assertFalse(page.evaluate("document.getElementById('summary-entry').classList.contains('attention')"))
         page.click("#summary-entry")
         page.wait_for_selector("#view-summary", state="visible")
