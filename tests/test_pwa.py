@@ -8900,9 +8900,10 @@ class PwaTest(unittest.TestCase):
 
     def test_daily_says_start_at_the_left_edge(self):
         """ふだん使う画面の一言（D-227）：名前もセリフも面の左端から始まり、左右の余白が同じ。1〜3行のどれでも上下の余白がそろい、横にはみ出さない。
-        タイマーは1行でも2行でも面の高さが同じ（D-206）"""
+        面の高さは、同じ行数ならどの画面でも同じ（タイマーだけ厚くしない。D-271）"""
         for size in ((360, 740), (375, 667), (393, 852)):
             page = self.clock_page(10, 0, size=size)
+            panels = {}
             for view in ("schedule", "tasks", "timer", "report"):
                 page.evaluate("(v) => { location.hash = '#' + v; }", view)
                 page.wait_for_selector(f"#{view}-say")
@@ -8920,8 +8921,8 @@ class PwaTest(unittest.TestCase):
                         self.assertAlmostEqual(m["top"], m["bottom"], delta=0.6)  # 文の下だけ空かない
                     heights[m["rows"]] = m["panel"]
                 self.assertTrue({1, 2} <= set(heights), heights)
-                if view == "timer":
-                    self.assertAlmostEqual(heights[1], heights[2], delta=0.6)
+                for rows, panel in heights.items():
+                    self.assertAlmostEqual(panel, panels.setdefault(rows, panel), delta=0.6, msg=(size, view, rows))
 
     def test_weekly_says_keep_face_beside_the_name(self):
         """週次サマリーの一言（D-226・D-227）：顔は名前の横に、絵の縦横の比のまま幅 60px で出る"""
