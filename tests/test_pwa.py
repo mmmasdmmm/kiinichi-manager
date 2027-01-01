@@ -4708,7 +4708,8 @@ class PwaTest(unittest.TestCase):
         day = "#schedule-days .schedule-day[data-date='2026-11-09']"
         texts = page.eval_on_selector_all(day + " .schedule-row", "els => els.map((e) => e.textContent)")
         self.assertEqual(texts[0], "毎日起床・食事など 8件07:00〜23:30 ・ 次 昼食 12:00開く ▾")
-        self.assertFalse(any("起床" in t for t in texts))
+        self.assertFalse(any("起床" in t for t in texts[1:]))  # まとめの行の名前（起床・食事など。D-274）のほかに、起床の行はない
+        self.assertEqual(page.query_selector_all(day + " .routine-row-item"), [])
         btn = day + " .routine-summary-btn"
         page.click(btn)
         self.assertEqual([page.get_attribute(btn, "aria-expanded"), page.text_content(btn + " .routine-summary-mark")], ["true", "閉じる ▴"])
