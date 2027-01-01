@@ -81,7 +81,7 @@ const DB = {
   blocks: 'db.blocks',           // [ { id, date, start, end, kind, title, taskId, color } ] … 1日の輪に置いた時間（D-112。スプレッドシートに控え）
   routineReview: 'db.routineReview', // { week, kept: ['weekday|bath', …], seen: { 'weekday|bath': ミリ秒 } } … 毎日の時刻の見直しの提案で「このまま」を選んだもの（kept はその週だけ。seen はそのとき見ていたいちばん新しい記録。D-159・D-255。この端末だけ）
   lastSeen: 'db.lastSeen',       // { at } … 最後にアプリを使っていた時刻（休憩の声掛けの判定。D-194。この端末だけ・引っ越しで移さない）
-  guide: 'db.guide',             // { schedule, records, weekly: { shown: 出した回数, at, done } } … 初回だけの案内（D-261。この端末だけ）
+  guide: 'db.guide',             // { schedule, records, weekly, header, routine: { shown: 出した回数, at, done }, fresh } … 初回だけの案内（D-261・D-269。fresh は、header と routine を出す人の印。この端末だけ）
   notify: 'db.notify',           // { 予約したキー: { at, body } } … 送信サーバーに予約した声掛け（D-049。この端末だけ）
 };
 const SCHEMA = 7;
