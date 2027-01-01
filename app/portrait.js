@@ -230,11 +230,14 @@ const Portrait = (() => {
   // iPhone は、横向きのまま通知から開いたときや裏から戻ったときに、向きが変わっても合図が来ない・来ても大きさがまだ古いことがある
   // （横向きの比で計算したまま縦に戻り、立ち絵が細くなった。2026-11-21 の実機報告）。合図のたびに、次の描画と少しあとの2回置き直す
   // 写真の後ろの紋章（D-131）：写真なしのときの紋章の枠（#portrait）と同じ所に置く。ホームが隠れている間（大きさ 0）は置き直さない
+  // 画面が横から入ってくる途中（D-136）なら、ずれている分を引いて、動き終わった所に置く（途中の場所に置くと、あとで横に跳ねて見えた。D-273）
   function placeEmblem() {
     const r = $('portrait').getBoundingClientRect();
     if (!r.width || !r.height) return;
+    const moving = getComputedStyle($('portrait').closest('.stage')).transform;
+    const dx = moving && moving !== 'none' ? new DOMMatrix(moving).m41 : 0;
     const st = $('portrait-emblem').style;
-    st.left = `${r.left}px`; st.top = `${r.top}px`; st.width = `${r.width}px`; st.height = `${r.height}px`;
+    st.left = `${r.left - dx}px`; st.top = `${r.top}px`; st.width = `${r.width}px`; st.height = `${r.height}px`;
   }
   function relayout() {
     if (shown) { place($('portrait-photo'), shown); placeEmblem(); }

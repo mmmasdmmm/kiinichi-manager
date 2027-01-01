@@ -3934,6 +3934,47 @@ class PwaTest(unittest.TestCase):
             self.assertEqual(bg, page.evaluate("(c) => { const d = document.createElement('i'); d.style.color = c; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v; }", top), view)
             self.assertGreater(int(z), 1, view)  # 予定の貼り付く日付の見出し（z-index 1）より手前
 
+    # いま出ている画面の、いちばん上にある文字・ボタン・印の上の端（立ち絵の場所は除く）
+    TOPMOST = """() => { const v = [...document.querySelectorAll('.view')].find((e) => !e.hidden); let top = 9999;
+      for (const e of v.querySelectorAll('*')) { if (e.closest('.portrait-layer, .stage, dialog, [hidden]') || getComputedStyle(e).visibility === 'hidden') continue;
+        const text = [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+        if (!text.length && e.tagName !== 'svg' && e.tagName !== 'BUTTON') continue;
+        const r = document.createRange(); let b = e.getBoundingClientRect(); if (text.length && e.tagName !== 'BUTTON') { r.selectNodeContents(e); b = r.getBoundingClientRect(); }
+        if (b.height) top = Math.min(top, b.top); }
+      return top; }"""
+
+    def test_contents_start_below_the_ios_edge_blur(self):
+        """iOS 26 がホーム画面のアプリの上の端に付けるぼけ（時計の帯の下 35px ほど）に、どの画面の中身もかからない（D-272）。
+        ほかの端末では何も変わらない。ぼけそのものは iPhone でしか出ないので、ここでは下げる量を入れて位置を確かめる"""
+        css = (APP_DIR / "style.css").read_text(encoding="utf-8")
+        rule = css[css.index("@supports (-webkit-touch-callout: none) and (animation-timeline: scroll()) {"):].split("\n}")[0]  # iPhone の iOS 26 だけ
+        self.assertEqual(re.findall(r"@media ([^{]+) \{ :root \{ (--[\w-]+: \w+); \} \}", rule), [
+            ("(display-mode: standalone) and (orientation: portrait)", "--edge-blur: 36px"),
+            ("(display-mode: standalone) and (orientation: portrait) and (max-height: 44em)", "--size-day-ring: 250px")])
+        self.assertLess(css.index("--size-day-ring: 260px"), css.index("--size-day-ring: 250px"))  # 後に書いたほうが効く
+        still = "document.getAnimations().every((a) => a.animationName !== 'view-in')"  # 画面が入ってくる動きが終わるまで待つ（ホームには続く動きもある）
+        for size, safe in (((393, 852), (59, 34)), ((375, 667), (20, 0))):
+            page = self.clock_page(9, 0, size=size, safe=safe)
+            self.assertEqual(page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--edge-blur').trim()"), "0px")
+            page.evaluate("document.documentElement.style.setProperty('--edge-blur', '36px')")
+            page.wait_for_function(still)
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollHeight - innerHeight"), 0, size)  # ホームはスクロールさせない（V4-02）
+            titles = {}
+            for view in ("home", "schedule", "tasks", "timer", "report", "summary", "settings", "set-kiinichi", "set-calls", "set-plan", "set-weekly", "system"):
+                page.evaluate(f"location.hash = '#{view}'")
+                page.wait_for_selector(f"#view-{view}", state="visible")
+                page.wait_for_function(still)
+                self.assertGreaterEqual(page.evaluate(self.TOPMOST), safe[0] + 35, (size, view))
+                if view in ("schedule", "tasks", "timer", "report"):
+                    titles[view] = page.evaluate("(v) => Math.round(document.querySelector(`#view-${v} h1 .label-en`).getBoundingClientRect().top)", view)
+            self.assertEqual(len(set(titles.values())), 1, titles)  # タブを替えても題名の高さは同じ
+            # 予定：一言が2行でも、一覧の1行目までタブの上に見える（D-264）
+            page = self.clock_page(10, 0, "#schedule", size=size, safe=safe, init_script=self.DAY_TASKS)
+            page.evaluate("(low) => { const s = document.documentElement.style; s.setProperty('--edge-blur', '36px'); if (low) s.setProperty('--size-day-ring', '250px'); document.getElementById('schedule-say-line').innerHTML = '次の予定の時間だけ、<br>先に確かめておいてくれ。'; }", size[1] <= 704)
+            page.wait_for_selector("#day-ring svg", state="visible")
+            row, tab = page.evaluate("() => [document.querySelector('#schedule-days .schedule-row .schedule-title').getBoundingClientRect().bottom, document.querySelector('.tabbar').getBoundingClientRect().top]")
+            self.assertLess(row, tab, size)
+
     def test_schedule_day_view_is_default_with_day_rows(self):
         """予定は「1日」が最初（リストはなくした。D-109）。輪の下にその日の行。‹ › で日を動かす"""
         page = self.schedule_page(events=TEST_EVENTS)
@@ -4049,7 +4090,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(info, "予定1件")  # 空き時間は出さない（D-107）
         page.click("#summary-next .summary-day[data-date='2026-11-16'] .summary-day-btn")
         items = page.eval_on_selector_all("#summary-next .summary-day[data-date='2026-11-16'] .summary-item", "els => els.map((e) => e.textContent)")
-        self.assertEqual(items[0], "テンプレートの時刻（平日）：起床 07:00 〜 就寝 23:30")
+        self.assertEqual(items[0], "起床・食事など（平日）：起床 07:00 〜 就寝 23:30")
         self.assertIn("10:00〜11:00　会議A", items)
         # 予定がなければ、気になる所はないと言う
         page.evaluate(self.SUMMARY_EVENTS, [])
@@ -4666,8 +4707,9 @@ class PwaTest(unittest.TestCase):
         self.show_day(page, "2026-11-09")
         day = "#schedule-days .schedule-day[data-date='2026-11-09']"
         texts = page.eval_on_selector_all(day + " .schedule-row", "els => els.map((e) => e.textContent)")
-        self.assertEqual(texts[0], "毎日テンプレートの時刻 8件07:00〜23:30 ・ 次 昼食 12:00開く ▾")
-        self.assertFalse(any("起床" in t for t in texts))
+        self.assertEqual(texts[0], "毎日起床・食事など 8件07:00〜23:30 ・ 次 昼食 12:00開く ▾")
+        self.assertFalse(any("起床" in t for t in texts[1:]))  # まとめの行の名前（起床・食事など。D-274）のほかに、起床の行はない
+        self.assertEqual(page.query_selector_all(day + " .routine-row-item"), [])
         btn = day + " .routine-summary-btn"
         page.click(btn)
         self.assertEqual([page.get_attribute(btn, "aria-expanded"), page.text_content(btn + " .routine-summary-mark")], ["true", "閉じる ▴"])
@@ -7410,6 +7452,23 @@ class PwaTest(unittest.TestCase):
         page.evaluate("location.hash = '#set-kiinichi'")
         page.set_input_files("#portrait-file", files=[{"name": "x.png", "mimeType": "image/png", "buffer": b"not an image"}])
         page.wait_for_function("document.getElementById('portrait-status').textContent.includes('読み込めませんでした')")
+
+    def test_emblem_behind_photo_stays_while_home_slides_in(self):
+        """写真の後ろの紋章は、ほかのタブからホームへ移ったとき、画面が横から入ってくる間も同じ場所にある（D-273）"""
+        page = self.portrait_page()
+        self.choose_photo(page, make_png(300, 600, (200, 50, 50, 0)))
+        page.click("#portrait-save")
+        page.wait_for_selector("#portrait-editor", state="hidden")
+        for start in ("tasks", "settings"):
+            page.evaluate(f"location.hash = '#{start}'")
+            page.wait_for_selector(f"#view-{start}", state="visible")
+            page.wait_for_function("document.getAnimations().length === 0")
+            left = page.evaluate("""async () => {
+              const box = (id) => Math.round(document.getElementById(id).getBoundingClientRect().left * 10) / 10, seen = [], t0 = performance.now();
+              location.hash = '#home';
+              while (performance.now() - t0 < 600) { await new Promise((r) => requestAnimationFrame(r)); if (!document.getElementById('view-home').hidden) seen.push(box('portrait-emblem')); }
+              return { seen: [...new Set(seen)], stage: box('portrait') }; }""")
+            self.assertEqual(left["seen"], [left["stage"]], start)
 
     def test_weekly_reply_once_rewrite_and_sent_next_week(self):
         saved = {"2026-11-09": {"text": "疲れた日が多い週だったな。", "at": 1, "firstSeen": "2026-11-16"}}
