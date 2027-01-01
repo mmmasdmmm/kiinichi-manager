@@ -1731,14 +1731,17 @@ p.form-hint { margin: var(--space-1) 0 0; }
 .guide-dim { background: var(--color-dim); pointer-events: auto; touch-action: none; } /* 明るく残す所は clip-path で抜く（押す操作も通る） */
 .guide-edge { fill: none; stroke: var(--color-accent); stroke-width: 1.5; }
 .guide-hit { position: absolute; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; pointer-events: auto; }
+.guide.named { pointer-events: auto; } /* ボタンの名前：明るい所も押せない（D-269） */
+.guide-marks { list-style: none; margin: 0; padding: 0; }
+.guide-marks:focus { outline: none; }
 /* 文：面を敷かず、暗い所にそのまま白い太字で置く。金の三角が、押す所の真ん中（--at）を指す */
-.guide-text {
+.guide-text, .guide-marks li {
   position: absolute; width: max-content; max-width: calc(100% - var(--space-4) * 2); margin: 0; color: var(--color-text); text-align: center;
   font-size: min(var(--fs-callout), calc((100vw - 2 * var(--space-4)) / 21)); font-weight: 600; line-height: 1.4;
 }
 .guide-text:focus { outline: none; } /* 開いたときに読み上げの起点にするだけ */
 .guide-text span { display: inline-block; }
-.guide-text::before {
+.guide-text::before, .guide-marks li::before {
   content: ""; position: absolute; left: calc(var(--at) - var(--size-guide-arrow)); top: calc(var(--size-guide-arrow) * -2);
   border: var(--size-guide-arrow) solid transparent; border-top-width: 0; border-bottom-color: var(--color-accent);
 }
@@ -1749,7 +1752,9 @@ p.form-hint { margin: var(--space-1) 0 0; }
 }
 /* 文と「あとで」を置く所は、下にあるものを隠して読みやすくする（場所は残す） */
 body[data-guide="schedule"] #schedule-days, body[data-guide="records"] .next-strip, body[data-guide="weekly"] .record-dock { visibility: hidden; }
+body[data-guide="header"] :is(#schedule-say, .cal-head, #schedule-month-view, #schedule-days), body[data-guide="routine"] #routine-times { visibility: hidden; }
+@media (max-height: 40em) { body[data-guide="header"] .day-ring { visibility: hidden; } } /* とくに背の低い端末では、「次へ」が輪に重なる */
 body[data-guide="schedule"] .schedule { padding-bottom: 50vh; } /* 輪の下に文を置けるように、画面を送れる長さを足す */
 /* 暗い所を触ったとき、文を軽く揺らす（CR-M02：300ms 以内・1回きり） */
-.guide-text.nudge { color: var(--color-accent); animation: guide-nudge 280ms ease-out; }
+.guide-text.nudge, .guide-later.nudge { color: var(--color-accent); animation: guide-nudge 280ms ease-out; }
 @keyframes guide-nudge { 25% { transform: translateX(calc(var(--space-1) * -1.5)); } 50% { transform: translateX(var(--space-1)); } 75% { transform: translateX(calc(var(--space-1) * -0.5)); } }

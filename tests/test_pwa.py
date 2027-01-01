@@ -30,6 +30,7 @@ Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get() 
 """
 # 初回だけの案内（D-261）は、案内のテスト（GUIDE_NEW を渡す）のほかでは出し終えたことにする
 GUIDE_DONE = "try { if (!localStorage.getItem('db.guide')) localStorage.setItem('db.guide', JSON.stringify({ schedule: { done: true }, records: { done: true }, weekly: { done: true } })); } catch (_) {}"
+GUIDE_FRESH = "if (!sessionStorage.getItem('guide')) { sessionStorage.setItem('guide', '1'); localStorage.setItem('db.guide', '{\"fresh\":true}'); }"  # これから使い始める人（D-269）
 GUIDE_NEW = "if (!sessionStorage.getItem('guide')) { sessionStorage.setItem('guide', '1'); localStorage.setItem('db.guide', '{}'); }"
 # 設定済み（ready）の状態を作る
 READY = "localStorage.setItem('setup.done','1')"
@@ -541,6 +542,7 @@ class PwaTest(unittest.TestCase):
         page.click("#setup-start")
         page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
         self.assertEqual(page.evaluate("[window.__asked, Prefs.callLevel(), localStorage.getItem('setup.done')]"), [1, "low", "1"])
+        self.assertTrue(json.loads(page.evaluate("localStorage.getItem('db.guide')"))["fresh"])  # 初めての人にだけ出す案内の印（D-269）
         self.assertEqual(self.bubble(page), page.evaluate("kinichOnly(candidates('setup.done')[0])"))
         self.assertTrue(page.is_hidden("#push-alert"))
         page.evaluate("Voice.sync(); location.hash = '#timer'")
@@ -9622,9 +9624,9 @@ class PwaTest(unittest.TestCase):
     def guide(self, page):
         return page.evaluate("""() => { const g = document.getElementById('guide'); return g.open ? [document.getElementById('guide-text').textContent, document.getElementById('guide-later').textContent] : null; }""")
 
-    def watch_nudge(self, page):
+    def watch_nudge(self, page, el="guide-text"):
         """文が揺れた回数を window.__nudged に数える（揺れは 300ms で終わるので、あとから見ても分かるように）"""
-        page.evaluate("() => { window.__nudged = 0; new MutationObserver((l) => { if (l.some((m) => m.target.classList.contains('nudge') || (m.oldValue || '').includes('nudge'))) window.__nudged += 1; }).observe(document.getElementById('guide-text'), { attributes: true, attributeFilter: ['class'], attributeOldValue: true }); }")
+        page.evaluate("(id) => { window.__nudged = 0; new MutationObserver((l) => { if (l.some((m) => m.target.classList.contains('nudge') || (m.oldValue || '').includes('nudge'))) window.__nudged += 1; }).observe(document.getElementById(id), { attributes: true, attributeFilter: ['class'], attributeOldValue: true }); }", el)
 
     def guide_ring(self, page):
         """輪の上の時刻の位置・長押し・動かす操作"""
@@ -9749,6 +9751,95 @@ class PwaTest(unittest.TestCase):
             hold(12 * 60 + 15)
             drag(12 * 60 + 15, 12 * 60 + 45)
             self.assertEqual(json.loads(page.evaluate("localStorage.getItem('db.routineOverrides')")), {"2026-11-30": {"lunch": "12:30"}})
+
+    def marks(self, page):
+        """ボタンの名前の案内（D-269）：出ていれば [名前の一覧, 下の文字]"""
+        return page.evaluate("""() => { const g = document.getElementById('guide'), m = document.getElementById('guide-marks'); return g.open && !m.hidden ? [[...m.children].map((e) => e.textContent), document.getElementById('guide-later').textContent] : null; }""")
+    def settle(self, page):
+        """画面が入ってくる動きが終わり、案内がそれに付いていくまで待つ（動きは本物の時間で進む）"""
+        page.wait_for_function("document.getAnimations().length === 0", timeout=5_000)
+        page.clock.run_for(200)
+    HEADER_MARKS = ["1日と月の切り替え", "テンプレートの時刻設定", "予定の追加"]
+    ROUTINE_MARKS = ["起床・食事・就寝などの時刻", "休みの期間・日中の過ごし方"]
+    # 名前は画面の中・たがいに重ならない・ほかのボタンの線も横切らない・下の文字に重ならない。三角はそれぞれのボタンの真ん中を指す
+    MARKS_FIT = """(sels) => { const r = (e) => e.getBoundingClientRect(), li = [...document.querySelectorAll('#guide-marks li')], m = li.map(r), t = sels.map((s) => r(document.querySelector(s))), b = r(document.getElementById('guide-later'));
+      const x = t.map((q) => (q.left + q.right) / 2), bad = [];
+      m.forEach((q, i) => { if (q.left < 15.5 || q.right > innerWidth - 15.5 || q.height > 30 || q.top < t[i].bottom || q.bottom > b.top + 0.5) bad.push(['place', i]);
+        if (Math.abs(q.left + parseFloat(li[i].style.getPropertyValue('--at')) - x[i]) > 1 || x[i] < q.left || x[i] > q.right) bad.push(['point', i]);
+        m.forEach((o, j) => { if (j !== i && (!(o.bottom <= q.top || q.bottom <= o.top) || (m[j].top > q.top && x[j] > q.left - 4 && x[j] < q.right + 4))) bad.push(['cross', i, j]); }); });
+      if (b.bottom > r(document.querySelector('.tabbar')).top) bad.push('tab');
+      return bad; }"""
+
+    def test_guide_names_the_buttons_for_newcomers(self):
+        """ボタンの名前の案内（D-269）：初めて予定を開いたとき、見出しの3つの名前を一度に見せ、「次へ」で輪の練習に続く。初めて時刻設定を開いたときは2つのタブ。それぞれ一度だけ"""
+        for size, safe in (((393, 852), (59, 34)), ((375, 667), (20, 0)), ((320, 568), (20, 0))):
+            page = self.clock_page(9, 0, "#home", day=30, size=size, safe=safe, init_script=GUIDE_FRESH)
+            page.evaluate("location.hash = '#schedule'")
+            page.clock.run_for(600)
+            self.assertEqual(self.marks(page), [self.HEADER_MARKS, "次へ"], size)
+            self.settle(page)
+            self.assertEqual(page.evaluate(self.MARKS_FIT, [".schedule-bar .schedule-modes", "#routine-open", "#event-add-open"]), [], size)
+            self.assertEqual([page.is_visible("#schedule-say"), page.is_visible("#schedule-days")], [False, False])  # 名前の下にあるものは、その間だけ隠す
+            # 明るい所（＋）を押しても、暗い所を押しても、何も開かず「次へ」が揺れる
+            for spot in (page.eval_on_selector("#event-add-open", "e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }"), [20, 20]):
+                self.watch_nudge(page, "guide-later")
+                page.mouse.click(*spot)
+                self.assertGreater(page.evaluate("window.__nudged"), 0)
+                page.clock.run_for(400)
+                self.assertEqual([page.eval_on_selector("#guide-later", "e => e.classList.contains('nudge')"), page.locator("dialog[open]").count()], [False, 1])
+            page.click("#guide-later")
+            self.assertEqual([self.marks(page), self.guide(page)], [None, ["昼食を長押しで選んでから、動かしてみてください", "あとで"]])
+            self.assertTrue(page.is_visible("#schedule-say"))
+            page.click("#guide-later")
+            self.assertIsNone(self.guide(page))
+            # テンプレートの時刻設定
+            page.click("#routine-open")
+            page.clock.run_for(600)
+            self.assertEqual(self.marks(page), [self.ROUTINE_MARKS, "閉じる"], size)
+            self.settle(page)
+            self.assertEqual(page.evaluate(self.MARKS_FIT, ["#routine-tabs [data-tab=times]", "#routine-tabs [data-tab=common]"]), [], size)
+            page.click("#guide-later")
+            self.assertEqual([self.guide(page), page.is_visible("#routine-modes")], [None, True])
+            # もう出さない
+            page.click("#routine-open")
+            page.click("#routine-open")
+            page.clock.run_for(600)
+            self.assertIsNone(self.guide(page))
+            page.click("#routine-open")
+            page.evaluate("localStorage.setItem('db.guide', JSON.stringify({ ...JSON.parse(localStorage.getItem('db.guide')), schedule: { done: true } }))")
+            page.evaluate("location.hash = '#home'")
+            page.clock.run_for(11 * 60 * 1000)
+            page.evaluate("location.hash = '#schedule'")
+            page.clock.run_for(600)
+            self.assertIsNone(self.guide(page))
+
+    def test_guide_button_names_are_only_for_newcomers(self):
+        """ボタンの名前の案内は、これから初期設定をする人にだけ出す（前から使っている人・引っ越してきた人には出さない。D-269）"""
+        page = self.clock_page(9, 0, "#home", day=30, init_script=GUIDE_NEW)
+        page.evaluate("location.hash = '#schedule'")
+        page.clock.run_for(600)
+        self.assertEqual([self.marks(page), self.guide(page)], [None, ["昼食を長押しで選んでから、動かしてみてください", "あとで"]])  # 今ある案内は今までどおり
+        page.click("#guide-later")
+        page.click("#routine-open")
+        page.clock.run_for(600)
+        self.assertIsNone(self.guide(page))
+        # 途中でほかの画面へ移ったときは、次の機会（10分以上あと）にもう一度だけ。練習が済んでいれば「閉じる」で終わる
+        page = self.clock_page(9, 0, "#home", day=30, init_script=GUIDE_FRESH.replace("true}", "true,\"schedule\":{\"done\":true}}"))
+        for wait, want in ((0, [self.HEADER_MARKS, "閉じる"]), (60 * 1000, None), (11 * 60 * 1000, [self.HEADER_MARKS, "閉じる"]), (11 * 60 * 1000, None)):
+            page.evaluate("location.hash = '#home'")
+            page.clock.run_for(wait + 600)
+            page.evaluate("location.hash = '#schedule'")
+            page.clock.run_for(600)
+            self.assertEqual(self.marks(page), want, wait)
+        # ホームの「日付を選ぶ」から開いたときは、入力の邪魔をしない。次に開いたときに出す
+        page = self.clock_page(9, 0, "#home", day=30, init_script=GUIDE_FRESH)
+        page.evaluate("() => { location.hash = '#schedule'; window.dispatchEvent(new CustomEvent('routinebreakopen', { detail: { start: '2026-12-29', end: '2027-01-03' } })); }")
+        page.clock.run_for(1200)
+        self.assertEqual([self.guide(page), page.is_visible("#routine-break-form")], [None, True])
+        page.click("#routine-open")
+        page.click("#routine-open")
+        page.clock.run_for(600)
+        self.assertEqual(self.marks(page), [self.ROUTINE_MARKS, "閉じる"])
 
     def test_guide_later_shows_once_more_at_the_next_chance(self):
         """「あとで」：何も変えずに閉じ、次の機会（10分以上あと）にもう一度だけ出す。昼食を動かせない日はほかの項目、何も動かせなければ出さない"""

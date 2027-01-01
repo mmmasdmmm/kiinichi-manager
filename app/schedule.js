@@ -804,6 +804,7 @@ const Schedule = (() => {
     render(new Date(), true);
     return { title: b.title, area: practiceArea, end: () => { const done = practice.moved; practice = null; clearSel(); if (done) say.react('schedule_practice.done'); } };
   }
+  const canPractice = () => Boolean(practiceBlock(dayBlocks(startOfDay(new Date()))));
   let backToMonth = false;
   function practiceSpan(b, d0) {
     const m0 = (b.start - d0) / 60000, m1 = (b.end - d0) / 60000, pad = Math.max(SNAP, (PRACTICE_MIN / ringScale() - (m1 - m0)) / 2);
@@ -1396,5 +1397,5 @@ const Schedule = (() => {
   window.addEventListener('routineday', (e) => { $('routine-msg').textContent = e.detail; }); // その日だけ変えた知らせ // 「あと何分」と過ぎた予定を、分が変わったら直す
   render();
 
-  return { render, refresh: () => render(new Date(), true), showDay, startPractice };
+  return { render, refresh: () => render(new Date(), true), showDay, startPractice, canPractice };
 })();

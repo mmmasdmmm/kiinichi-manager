@@ -242,6 +242,7 @@ const Setup = (() => {
     } catch (_) { /* 通知だけ使えない。設定の「通知を有効にする」でやり直せる */ }
     Sound.play('decide');
     try { localStorage.setItem(SETUP_DONE_KEY, '1'); } catch (_) {}
+    Guide.enroll(); // これから使い始める人にだけ出す案内（D-269）
     if (s.daytime !== DAYTIME.kind) { location.reload(); return; } // 日中の過ごし方の名前・記録を読み直す（D-187）
     document.body.dataset.state = 'ready';
     window.scrollTo(0, 0);
