@@ -169,12 +169,23 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   /* 起動直後に画面の高さが短く伝わる分（iPhone のホーム画面アプリ。app.js が実測して入れる。ふだんは 0。D-041） */
   --vh-fix: 0px;
+  /* iOS 26 は、ホーム画面に追加したアプリの上の端（時計の帯の下 35px ほどまで）をぼかす。その分だけ中身の始まりを下げる（D-272。下で入れる。ふだんは 0） */
+  --edge-blur: 0px;
+  --top-pad: calc(max(var(--safe-top), var(--space-3)) + var(--edge-blur)); /* 中身の始まり */
+  --title-top: max(var(--space-2), var(--space-5) - var(--edge-blur)); /* 題名の上の空き。ぼけの分を、もともとの空きから先に使う */
+  --bar-top: max(0px, var(--space-4) - var(--edge-blur)); /* 予定の、題名とボタンの行の上の空き（題名の高さはほかの画面とそろう） */
 }
 
 /* 背の低い端末（高さ 704px まで。iPhone SE など）：タイマーの輪を縮めて、下のボタンまで1画面に収める（D-207） */
 @media (max-height: 44em) {
   :root { --size-ring: 208px; --size-setup-row: 68px; --size-day-ring: 260px; } /* 予定の「1日」の輪も縮める（D-264）。中の文字とつまみは schedule.js が割り戻して、見える大きさを変えない */
   #timer-running:has(#timer-notify:not(:empty)) { --size-ring: 168px; } /* 通知が届かない理由が、下のタブに隠れないように */
+}
+
+/* iPhone の iOS 26 から（D-272）。背の低い端末では、下げた分だけ輪を縮めて、一覧の1行目までタブの上に見せる */
+@supports (-webkit-touch-callout: none) and (animation-timeline: scroll()) {
+  @media (display-mode: standalone) and (orientation: portrait) { :root { --edge-blur: 36px; } }
+  @media (display-mode: standalone) and (orientation: portrait) and (max-height: 44em) { :root { --size-day-ring: 250px; } }
 }
 
 /* 夜と深夜（19〜翌5時。D-019 Q5・D-088・D-195）は面を一段暗くする。タブバーの地も下げ、背景より暗い関係を保つ（C9-02） */
@@ -194,7 +205,7 @@ html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 [hidden] { display: none !important; } /* P1-10 */
 body {
   margin: 0; min-height: calc(100dvh + var(--vh-fix)); overscroll-behavior: none; /* V4-03, P1-09 */
-  padding: max(var(--safe-top), var(--space-3)) var(--space-4) var(--space-6); /* P1-01 */
+  padding: var(--top-pad) var(--space-4) var(--space-6); /* P1-01 */
   font-family: var(--font-sans); font-size: var(--fs-callout); color: var(--color-text);
   /* 地：樹冠の光（夜は足元の火）＋ 粒の質感 ＋ 上から下へ暗くなる（CR-B01〜03） */
   background-color: var(--color-bg);
@@ -247,7 +258,7 @@ body[data-state="ready"] #main { display: block; }
 body[data-state="setup"] { padding-bottom: max(var(--safe-bottom), var(--space-3)); }
 body[data-state="setup"] #onboard-setup {
   display: flex; flex-direction: column; max-width: var(--size-setup); margin: 0 auto;
-  min-height: calc(100dvh + var(--vh-fix) - max(var(--safe-top), var(--space-3)) - max(var(--safe-bottom), var(--space-3)));
+  min-height: calc(100dvh + var(--vh-fix) - var(--top-pad) - max(var(--safe-bottom), var(--space-3)));
 }
 .setup-top { display: flex; justify-content: space-between; align-items: center; min-height: var(--tap); }
 .setup-back { width: auto; min-height: var(--tap); margin: 0; padding: 0 var(--space-3) 0 0; border-radius: 0; background: none; color: var(--color-text-secondary); font-size: var(--fs-subhead); font-weight: 400; }
@@ -359,7 +370,7 @@ body[data-state="setup"] #onboard-setup {
 }
 
 /* ---------- ホーム（D-019 / A配置） ---------- */
-.view h1 { margin-top: var(--space-5); }
+.view h1 { margin-top: var(--title-top); }
 .tag {
   font-size: var(--fs-caption); font-weight: 400; color: var(--color-text-tertiary);
   border: 1px solid currentColor; border-radius: var(--radius-xs); padding: 0 var(--space-1); margin-left: var(--space-1); white-space: nowrap;
@@ -367,7 +378,7 @@ body[data-state="setup"] #onboard-setup {
 /* ホームは画面の高さに収める（V4-02） */
 #view-home:not([hidden]) {
   display: flex; flex-direction: column; gap: var(--space-3);
-  height: calc(100dvh + var(--vh-fix) - max(var(--safe-top), var(--space-3)) - var(--tabbar-h) - var(--safe-bottom) - var(--space-4));
+  height: calc(100dvh + var(--vh-fix) - var(--top-pad) - var(--tabbar-h) - var(--safe-bottom) - var(--space-4));
   min-height: var(--home-min-h);
 }
 
@@ -440,7 +451,7 @@ body.has-photo:has(#view-home:not([hidden])) .tabbar { background: color-mix(in 
 .portrait-editor-panel label { margin-top: var(--space-1); }
 .portrait-editor-acts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--space-2); margin-top: var(--space-2); }
 .portrait-editor-acts .cut-btn { margin-top: 0; }
-.portrait-editor .portrait-editor-show { position: absolute; top: calc(var(--safe-top) + var(--space-2)); right: var(--space-4); }
+.portrait-editor .portrait-editor-show { position: absolute; top: calc(var(--safe-top) + var(--space-2) + var(--edge-blur)); right: var(--space-4); }
 /* 触る場所の印（D-083 ②）：画像の上の丸と部位の名前。選んでいる部位はライム */
 .portrait-modes { margin: var(--space-2) 0 0; }
 .portrait-spot-layer { position: absolute; inset: 0; pointer-events: none; }
@@ -456,7 +467,7 @@ body.has-photo:has(#view-home:not([hidden])) .tabbar { background: color-mix(in 
 .spot-sizes .cut-btn { margin-top: 0; min-width: var(--tap); padding: 0 var(--space-3); }
 /* 触る場所を選んでいる間は、ホームの部品を隠して画像だけを見せる（印を置く所が分かるように） */
 body.portrait-spots #view-home > :not(.portrait-layer):not(.portrait-editor), body.portrait-spots .tabbar { visibility: hidden; }
-.portrait-spot-hint { position: absolute; top: calc(var(--safe-top) + var(--space-2)); left: var(--space-4); margin: 0; padding: var(--space-2) var(--space-3); background: var(--color-ink); color: var(--color-text); font-size: var(--fs-footnote); }
+.portrait-spot-hint { position: absolute; top: calc(var(--safe-top) + var(--space-2) + var(--edge-blur)); left: var(--space-4); margin: 0; padding: var(--space-2) var(--space-3); background: var(--color-ink); color: var(--color-text); font-size: var(--fs-footnote); }
 .portrait-acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .portrait-acts:has(#portrait-adjust[hidden]) { grid-template-columns: 1fr; }
 .portrait-acts .cut-btn, .file-btn { margin-top: var(--space-2); }
@@ -1434,7 +1445,7 @@ body.no-screen-lines .dialogue-mini:not(.setup-say):not(.weekly-say):not(.routin
 .schedule-bar { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: var(--space-2); }
 /* 切り替えとボタンは見出しの行の右（D-264）。金の線は、設定の見出しと同じで行全体の下に引く（CR-F05） */
 .schedule-head {
-  display: flex; align-items: flex-end; gap: var(--space-4); margin-top: var(--space-4); padding-bottom: var(--space-2);
+  display: flex; align-items: flex-end; gap: var(--space-4); margin-top: var(--bar-top); padding-bottom: var(--space-2);
   background: linear-gradient(90deg, var(--color-gold-line), transparent) left bottom / 100% 1px no-repeat;
 }
 .schedule-head h1 { flex: none; align-self: flex-start; margin: var(--space-2) 0 0; } /* 上から数えて、ほかの画面の題名と同じ高さに置く（文字の種類で動かない） */
