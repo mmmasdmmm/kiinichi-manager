@@ -489,10 +489,12 @@
       <h1><span class="label-en" aria-hidden="true">TIMER</span>タイマー</h1>
 
       <!-- タイマーの状況に合わせた一言（待機・動いている間。終了のときは下の終了のセリフだけ。Q-A, D-039） -->
-      <section id="timer-say" class="dialogue dialogue-mini" aria-label="キィニチのセリフ">
-        <div class="nameplate" aria-hidden="true">キィニチ</div>
-        <p id="timer-say-line" class="line" role="status">…</p>
-      </section>
+      <div id="timer-say-room" class="timer-say-room">
+        <section id="timer-say" class="dialogue dialogue-mini" aria-label="キィニチのセリフ">
+          <div class="nameplate" aria-hidden="true">キィニチ</div>
+          <p id="timer-say-line" class="line" role="status">…</p>
+        </section>
+      </div>
 
       <div id="timer-idle">
         <!-- ポモドーロ（D-207・D-208。pomodoro.js）：いつもこの1つ。下の一覧の行と同じ形で、押すと作業から始まり、鉛筆で時間と回数を変える -->
