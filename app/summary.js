@@ -250,7 +250,7 @@ const Summary = (() => {
       const times = Routine.timesFor(day);
       const first = ROUTINE_ITEMS.find(([id]) => times[id]);
       const last = [...ROUTINE_ITEMS].reverse().find(([id]) => times[id]);
-      if (first) ul.append(el('li', 'summary-item routine', `テンプレートの時刻（${typeLabel}）：${first[1]} ${times[first[0]]} 〜 ${last[1]} ${times[last[0]]}`));
+      if (first) ul.append(el('li', 'summary-item routine', `起床・食事など（${typeLabel}）：${first[1]} ${times[first[0]]} 〜 ${last[1]} ${times[last[0]]}`));
       for (const e of events) ul.append(el('li', 'summary-item', e.allDay ? `終日　${e.title}` : `${span(e.ref)}　${e.title}`));
       for (const t of Tasks.onDay(key)) ul.append(el('li', 'summary-item task', `終日　${t.title}（タスク）`));
       if (!ul.children.length) ul.append(el('li', 'summary-item', '予定なし'));

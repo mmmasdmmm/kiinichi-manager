@@ -4090,7 +4090,7 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(info, "予定1件")  # 空き時間は出さない（D-107）
         page.click("#summary-next .summary-day[data-date='2026-11-16'] .summary-day-btn")
         items = page.eval_on_selector_all("#summary-next .summary-day[data-date='2026-11-16'] .summary-item", "els => els.map((e) => e.textContent)")
-        self.assertEqual(items[0], "テンプレートの時刻（平日）：起床 07:00 〜 就寝 23:30")
+        self.assertEqual(items[0], "起床・食事など（平日）：起床 07:00 〜 就寝 23:30")
         self.assertIn("10:00〜11:00　会議A", items)
         # 予定がなければ、気になる所はないと言う
         page.evaluate(self.SUMMARY_EVENTS, [])
@@ -4707,7 +4707,7 @@ class PwaTest(unittest.TestCase):
         self.show_day(page, "2026-11-09")
         day = "#schedule-days .schedule-day[data-date='2026-11-09']"
         texts = page.eval_on_selector_all(day + " .schedule-row", "els => els.map((e) => e.textContent)")
-        self.assertEqual(texts[0], "毎日テンプレートの時刻 8件07:00〜23:30 ・ 次 昼食 12:00開く ▾")
+        self.assertEqual(texts[0], "毎日起床・食事など 8件07:00〜23:30 ・ 次 昼食 12:00開く ▾")
         self.assertFalse(any("起床" in t for t in texts))
         btn = day + " .routine-summary-btn"
         page.click(btn)
