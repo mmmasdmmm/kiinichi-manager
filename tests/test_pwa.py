@@ -3529,6 +3529,21 @@ class PwaTest(unittest.TestCase):
             self.assertEqual(box(), first)
             self.quit_timer(page)
 
+    def test_timer_say_is_as_thick_as_other_screens(self):
+        """タイマーの一言の面は、ほかの画面の一言と同じ高さ（1行の文で2行ぶんにふくらまない）。一言を出さない設定では、空きも残さない（D-271）"""
+        page = self.routed_timer_page([])
+        put = "(id) => { document.getElementById(id).textContent = '短い。'; return document.getElementById(id).closest('.dialogue').getBoundingClientRect().height; }"
+        idle = page.evaluate(put, "timer-say-line")
+        page.click("#timer-list li[data-id=work] .task-main")
+        running = page.evaluate(put, "timer-say-line")
+        gap = page.evaluate("document.getElementById('timer-running').getBoundingClientRect().top - document.querySelector('#view-timer h1').getBoundingClientRect().bottom")
+        self.assertEqual(page.evaluate("() => { document.body.classList.add('no-screen-lines'); return document.querySelector('.timer-say-room').getBoundingClientRect().height; }"), 0)
+        page.evaluate("document.body.classList.remove('no-screen-lines')")
+        self.assertGreater(gap, running)
+        self.quit_timer(page)
+        page.evaluate("location.hash = '#tasks'")
+        self.assertEqual([idle, running], [page.evaluate(put, "tasks-say-line")] * 2)
+
     def test_timer_failure_reason_is_visible_on_se(self):
         """通知が届かない理由は、iPhone SE でも下のタブに隠れずに読める（D-208）"""
         page = self.timer_page(size=(375, 667))
@@ -9892,6 +9907,57 @@ class PwaTest(unittest.TestCase):
         page.click("#record-acts button >> nth=0")
         page.clock.run_for(12000)
         self.assertIsNone(self.guide(page))  # 一度だけ
+
+    RECORDS_GUIDE = ["押すと、その日の記録をまとめて見られます", "あとで"]
+
+    def test_guide_records_on_the_first_home_for_newcomers(self):
+        """これから始めた人には、記録を押さなくても、初めてホームに着いてセリフを読み終わるころに「…」→ 鉛筆を案内する。記録ボタンのない時間でも出る（D-270）"""
+        page = self.clock_page(15, 20, "#home", day=29, init_script=GUIDE_FRESH)
+        self.assertEqual(page.locator("#record-acts button:visible").count(), 0)  # 休みの日の15時台
+        page.clock.run_for(1200)
+        self.assertIsNone(self.guide(page))  # セリフを読んでいる間は待つ
+        page.clock.run_for(8000)
+        self.assertEqual(self.guide(page), self.RECORDS_GUIDE)
+        page.click("#guide-hit")
+        page.clock.run_for(600)
+        self.assertEqual(self.guide(page), ["押し忘れたときは、時刻を選んで記録できます", "あとで"])
+        page.click("#guide-hit")
+        page.click("#records-sheet-close")
+        page.evaluate("location.hash = '#tasks'")
+        page.evaluate("location.hash = '#home'")
+        page.clock.run_for(12 * 60 * 1000)
+        self.assertIsNone(self.guide(page))  # 一度だけ
+        # 出る前にほかの画面へ移ったら、次にホームへ戻ったとき。先に記録したときは、返事が終わってから
+        page = self.clock_page(8, 0, "#home", day=30, init_script=GUIDE_FRESH)
+        page.clock.run_for(1000)
+        page.evaluate("location.hash = '#tasks'")
+        page.clock.run_for(12000)
+        self.assertIsNone(self.guide(page))
+        page.evaluate("location.hash = '#home'")
+        page.clock.run_for(600)
+        page.click("#record-acts button >> nth=0")
+        page.clock.run_for(3000)
+        self.assertEqual([self.guide(page), page.is_visible("#toast")], [None, True])
+        page.clock.run_for(9000)
+        self.assertEqual(self.guide(page), self.RECORDS_GUIDE)
+        # 前から使っている人には、ホームに着いただけでは出さない
+        page = self.clock_page(8, 0, "#home", day=30, init_script=GUIDE_NEW)
+        page.clock.run_for(20000)
+        self.assertIsNone(self.guide(page))
+
+    def test_guide_records_follows_the_setup(self):
+        """初期設定を終えてホームに着くと、そのまま「…」の案内が出る（D-270）"""
+        page, _ = self.setup_page(init_script=GUIDE_NEW)
+        self.setup_to_level(page)
+        page.click("#setup-level [data-level=low]")
+        for name in ("sleep", "day", "vary"):
+            self.setup_next(page, name)
+        page.click("#setup-start")
+        page.wait_for_function("document.body.dataset.state === 'ready'", timeout=10_000)
+        self.assertEqual(self.bubble(page), page.evaluate("kinichOnly(candidates('setup.done')[0])"))  # 先に彼の一言
+        self.assertIsNone(self.guide(page))
+        page.wait_for_function("document.getElementById('guide').open", timeout=15_000)
+        self.assertEqual(self.guide(page), self.RECORDS_GUIDE)
 
     def test_guide_records_waits_for_answers_and_undo(self):
         """仕事終わりの記録では、調子とタスクを聞かれている間は出さない。取り消した・ほかの画面へ移ったときは、次に記録したときに出す"""
