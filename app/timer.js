@@ -333,7 +333,8 @@ const Timer = (() => {
     $('timer-idle').hidden = mode !== 'idle';
     $('timer-running').hidden = mode !== 'running';
     $('timer-done').hidden = mode !== 'done';
-    $('timer-say').hidden = mode === 'done'; // 一言は 1 画面に 1 つ（C10-02）
+    for (const id of ['timer-say', 'timer-say-room']) $(id).hidden = mode === 'done'; // 一言は 1 画面に 1 つ（C10-02）
+    $('timer-say-room').classList.toggle('is-running', mode === 'running'); // 文の行数が変わっても、輪とボタンを動かさない（D-271）
     if (mode === 'idle') {
       say('timer_status.idle');
       const key = JSON.stringify(state.list);

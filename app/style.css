@@ -647,10 +647,14 @@ h1 .label-en { display: block; margin-bottom: var(--space-1); line-height: var(-
   background: var(--mini-face) center / contain no-repeat;
 }
 .dialogue.dialogue-mini.has-face > * { grid-column: 2; }
-/* 1行でも2行でも面の高さを変えない所（タイマー D-206・初期設定 D-225）：名前＋2行ぶんを面の側で取り、中身は真ん中に置く */
-.dialogue.dialogue-mini:is(.setup-say, .view.timer *) {
+/* 1行でも2行でも下の部品を動かさない所：名前＋2行ぶんの高さを取る。初期設定（D-225）は面そのもので取り、中身は真ん中に置く。
+   タイマーの動いている間（D-206・D-271）は面の外側で取り、面の高さはほかの画面と同じにする */
+.dialogue.dialogue-mini.setup-say, .timer-say-room.is-running {
   min-height: calc(var(--fs-footnote) * var(--lh-tight) + var(--space-2) + 2 * var(--fs-body) * var(--lh-body) + 2 * var(--space-3));
 }
+.timer-say-room { margin: var(--space-2) 0 var(--space-3); }
+.timer-say-room .dialogue.dialogue-mini { margin: 0; }
+body.no-screen-lines .timer-say-room { display: none; }
 
 /* ---------- タスク（D-026 ①） ---------- */
 .task-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }

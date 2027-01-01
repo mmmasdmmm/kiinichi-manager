@@ -1,6 +1,6 @@
 // 初回だけの案内（D-261）：まわりを暗くし、押す所だけを明るく残して、短い文を添える。
 //   ・予定：初めて予定を開いたとき、輪の上で動かす練習（schedule.js の startPractice。動かした分は保存しない）
-//   ・手動の記録：初めて記録ボタンを押し、キィニチの返事が終わったあと（「…」→ 一覧の鉛筆）
+//   ・手動の記録：これから始めた人は、初めてホームに着いて、キィニチのセリフを読み終わるころ（D-270）。前から使っている人は、初めて記録ボタンを押し、返事が終わったあと（「…」→ 一覧の鉛筆）
 //   ・週報：初めて週報を読めるとき（ホームの右上の印）
 //   ・ボタンの名前（D-269）：初めて予定を開いたとき（輪の練習の前）と、初めて「テンプレートの時刻設定」を開いたとき。何か所かを一度に明るくし、線で名前を付ける
 // どれも一度だけ。「あとで」を押したら、次の機会にもう一度だけ出す。前から使っている人にも出す（ボタンの名前だけは、これから初期設定をする人にだけ出す）
@@ -23,8 +23,8 @@ const Guide = (() => {
     return !g || (!g.done && g.shown < SHOWN_MAX && now - g.at >= AGAIN_MS);
   }
   const NEWCOMER = new Set(['header', 'routine']); // これから初期設定をする人にだけ出す案内（D-269）
-  const enroll = () => Store.write(DB.guide, { ...load(), fresh: true }); // 初期設定を終えたとき（setup.js）
-  const dueNew = (id) => NEWCOMER.has(id) && load().fresh === true && due(id);
+  const enroll = () => { Store.write(DB.guide, { ...load(), fresh: true }); opened(); }; // 初期設定を終えたとき（setup.js）
+  const dueNew = (id) => NEWCOMER.has(id) && fresh() && due(id);
   const markShown = (id) => put(id, { shown: ((load()[id] || {}).shown || 0) + 1, at: Date.now() });
   const markDone = (id) => put(id, { done: true });
 
@@ -214,20 +214,30 @@ const Guide = (() => {
       }, SETTLE_MS),
     });
   }
-  // 返事が終わるまで待つ：取り消しの表示が消え、返事を読み終わるくらいの時間がたち、選択肢も残っていないとき。
-  // 待つ間にほかの画面へ移った・取り消したら出さない（次に記録したとき）
+  // 出すまで待つ：取り消しの表示が消え、いまのセリフを読み終わるくらいの時間がたち、選択肢も残っていないとき。
+  // 待つ間にほかの画面へ移ったら出さない。stop() が true になったときも出さない
   let waiting = null;
-  function afterRecord(kind) {
+  function waitRecords(stop) {
     clearInterval(waiting);
     if (!due('records')) return;
-    const from = Date.now(), read = 1500 + $('bubble-text').textContent.length * 100;
+    let line = null, from = 0;
     waiting = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
-      if (!at('home') || document.querySelector('dialog[open]') || Records.status(kind, Records.day()).state !== 'done') { clearInterval(waiting); return; }
-      if (!$('toast').hidden || Date.now() - from < read || !calm('home')) return;
+      if (!at('home') || stop()) { clearInterval(waiting); return; }
+      const now = $('bubble-text').textContent + $('ahau-text').textContent;
+      if (now !== line) { line = now; from = Date.now(); }
+      if (!$('toast').hidden || Date.now() - from < 1500 + line.length * 100 || !calm('home')) return;
       clearInterval(waiting);
       startRecords();
     }, 300);
+  }
+  // これから始めた人には、初めてホームに着いたとき（D-270）。前から使っている人には、次に記録したとき（取り消したら、その次）
+  const fresh = () => load().fresh === true;
+  function afterRecord(kind) {
+    waitRecords(fresh() ? () => false : () => Boolean(document.querySelector('dialog[open]')) || Records.status(kind, Records.day()).state !== 'done');
+  }
+  function startHome() {
+    if (fresh() && due('records')) waitRecords(() => false); else startWeekly();
   }
 
   // 週報：ホームの右上の印
@@ -241,7 +251,7 @@ const Guide = (() => {
   let opening = null;
   function opened() {
     clearTimeout(opening);
-    opening = setTimeout(() => { if (at('schedule')) { if ($('routine-panel').hidden && !startHeader()) startSchedule(); } else if (at('home')) startWeekly(); }, SETTLE_MS);
+    opening = setTimeout(() => { if (at('schedule')) { if ($('routine-panel').hidden && !startHeader()) startSchedule(); } else if (at('home')) startHome(); }, SETTLE_MS);
   }
   window.addEventListener('hashchange', opened);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') opened(); });
