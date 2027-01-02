@@ -8914,6 +8914,70 @@ class PwaTest(unittest.TestCase):
         page.click("#bubble-mood [data-mood=tired]")
         self.assertEqual(page.text_content("#bubble-text"), "そうか。今日は早めに休め。")
 
+    def test_night_record_asks_mood_when_not_asked_yet(self):
+        """仕事終わりで調子を聞かなかった日は、夕食・入浴・就寝のうち最初の記録で、返事の代わりに1日1回だけ聞く（D-275）"""
+        ask = "今日の調子はどうだった。"
+        asked = lambda p: (p.text_content("#bubble-text") == ask, p.is_visible("#bubble-mood"))
+        mood = lambda p, day: (json.loads(p.evaluate("localStorage.getItem('db.reports')") or "{}").get(day) or {}).get("mood")
+        press = lambda p, kind: (p.evaluate("(k) => { Records.unset(k); pressRecord(k); }", kind), p.clock.run_for(200))
+        tasks = "localStorage.setItem('db.tasks', %s);" % json.dumps(json.dumps([{"id": "a", "title": "見積もり", "due": "2026-11-14", "done": False, "createdAt": 1}]))
+        # 休みの日（土曜）：夕食で聞く。答えは日報の調子に入る。タスクを回すかまでは聞かない。次の入浴では聞かない
+        page = self.clock_page(19, 10, day=14, init_script=tasks)
+        self.assertIsNone(page.query_selector(".act[data-record=work_end]"))
+        page.click(".act[data-record=dinner]")
+        self.assertEqual(asked(page), (True, True))
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollHeight"), page.evaluate("innerHeight"))
+        page.click("#bubble-mood [data-mood=tired]")
+        self.assertEqual((page.text_content("#bubble-text"), page.is_visible("#bubble-mood"), page.is_visible("#bubble-choices")), ("そうか。今日は早めに休め。", False, False))
+        self.assertEqual(mood(page, "2026-11-14"), "tired")
+        press(page, "bath")
+        self.assertEqual(asked(page), (False, False))
+        # 答えなかったときも、その日はもう聞かない。聞いた記録を取り消したら、答えのボタンも消えて、次の記録でもう一度聞く
+        page = self.clock_page(19, 10, day=14)
+        before = page.text_content("#bubble-text")
+        page.click(".act[data-record=dinner]")
+        page.click("#toast button")
+        self.assertEqual((page.text_content("#bubble-text"), page.is_visible("#bubble-mood")), (before, False))
+        press(page, "bath")
+        self.assertEqual(asked(page), (True, True))
+        press(page, "sleep")
+        self.assertEqual(asked(page), (False, False))
+        self.assertIsNone(mood(page, "2026-11-14"))
+        # 仕事の日：終わりの時刻（18:30）の前の夕食では聞かない。過ぎていれば聞く（押し忘れ）
+        for minute, want in ((20, (False, False)), (40, (True, True))):
+            page = self.clock_page(18, minute)
+            page.click(".act[data-record=dinner]")
+            self.assertEqual(asked(page), want, minute)
+        # 仕事終わりで聞かれて、答えずに開き直した日も、夜の記録で聞く。答えていれば聞かない
+        for answer in (False, True):
+            page = self.clock_page(18, 40)
+            page.click(".act[data-record=work_end]")
+            if answer:
+                page.click("#bubble-mood [data-mood=good]")
+            page.reload()
+            page.wait_for_function("dialogue !== null")
+            press(page, "bath")
+            self.assertEqual(asked(page), (not answer, not answer))
+        # 日中の過ごし方が「なし」でも聞く。昼間の記録・日報で調子を選んだ日・つらい言葉について聞いた日（D-260）は聞かない
+        none = "localStorage.setItem('db.prefs', JSON.stringify({ daytime: 'none' }));"
+        heavy = "localStorage.setItem('db.reports', JSON.stringify({ '2026-11-14': { mood: null, log: 'x', savedAt: 1, heavy: { at: 1 } } }));"
+        for hour, day, init, want in ((19, 9, none, True), (15, 14, "", False), (19, 9, MOOD_NORMAL, False), (19, 14, heavy, False)):
+            page = self.clock_page(hour, 10, day=day, init_script=init or None)
+            press(page, "dinner")
+            self.assertEqual(asked(page), (want, want), (hour, day, init))
+
+    def test_mood_reply_does_not_suggest_what_is_done(self):
+        """調子を答えたあとの一言で、もう済ませた入浴を勧めない（D-275）"""
+        page = self.clock_page(22, 40, day=14)
+        got = page.evaluate("""() => { const c = dialogue.work_end_mood.conditions.find((x) => x.id === 'ok'), keep = c.lines, out = {};
+          c.lines = ['ならいい。', '風呂でも入って寝ろ。', '今夜は好きに過ごせ。'];
+          for (const kinds of [['dinner'], ['dinner', 'bath'], ['dinner', 'bath', 'sleep']]) { const seen = new Set();
+            for (let i = 0; i < 40; i++) { localStorage.removeItem('db.records'); localStorage.removeItem('db.reports'); localStorage.removeItem('db.evening');
+              for (const k of kinds) Records.set(k); document.querySelector('#bubble-mood [data-mood=good]').click(); seen.add(document.getElementById('bubble-text').textContent); }
+            out[kinds.length] = [...seen].sort(); }
+          c.lines = keep; return out; }""")
+        self.assertEqual(got, {"1": ["ならいい。", "今夜は好きに過ごせ。", "風呂でも入って寝ろ。"], "2": ["ならいい。", "今夜は好きに過ごせ。"], "3": ["ならいい。"]})
+
     def test_evening_offer_on_home_once_a_day(self):
         """仕事終わりの時刻を過ぎてホームを開くと、今日までの残りがあれば提案を1回だけ出す。通知はしない（D-073）"""
         tasks = [{"id": "a", "title": "見積もり", "due": "2026-11-09", "done": False, "createdAt": 1}]

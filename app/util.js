@@ -73,7 +73,7 @@ const DB = {
   portrait: 'db.portrait',     // { w, h, alpha, scale, x, y, ui, at } … 写真から選んだ立ち絵の置き方と部品の透け具合（D-066, D-067。画像は IndexedDB。この端末だけ）
   faces: 'db.faces',           // 前の版で入れた「表情ごとの画像」の控え（D-219）。もう使わない（D-236）。初期設定に戻すと消える
   faceNow: 'db.faceNow',       // { face, at, tired: { key, at } } … 今の表情と変えた時刻、「疲れた」に気づいた時刻（D-219。この端末だけ）
-  evening: 'db.evening',         // { date } … 夕方の提案をホームで出した日（その日1回だけにするため。D-073。この端末だけ）
+  evening: 'db.evening',         // { date, moodDate, moodBy } … 夕方の提案をホームで出した日（その日1回だけにするため。D-073）と、夜の記録で調子を聞いた日・そのときの記録（D-275）。この端末だけ
   touch: 'db.touch',             // { mutedUntil, stoppedAt, muteLevel, lastAt } … 触る段階の打ち切りの黙る時間（D-087, D-088。閉じても覚える。この端末だけ）
   scenes: 'db.scenes',           // { first, since, shown: { キー: 日付 }, tasksSeen: { date, done } } … ホームを開いたときの場面（D-083。この端末だけ）
   season: 'db.season',           // { 'yearend-2026': { answer: 'asked' / 'later' / 'none' / 'added', at: 日付, again } } … 夏と年末の連休を聞いた控え（D-191。この端末だけ）
