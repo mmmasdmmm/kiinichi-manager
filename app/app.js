@@ -2,7 +2,7 @@
 // 共通の小道具は util.js（日付・保存）、dialogue.js（セリフ集）、ui.js（確認・取り消しの表示）にある。
 
 // 更新が反映されたか確認するための版。ファイルを更新したら sw.js の CACHE_VERSION と合わせて上げる
-const APP_VERSION = 'phase3-v98';
+const APP_VERSION = 'phase3-v99';
 
 // iOS Safari で :active（押した瞬間の反応）を有効にするため（I3-01）
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -225,9 +225,9 @@ function setHomeFace(face) { homeFace = face; window.dispatchEvent(new Event('ho
 function resetHomeLine() { homeWeight = null; }
 function canShowLine(weight) { return weight === LINE_WEIGHT.press || homeWeight === null || weight <= homeWeight; }
 // セリフを表示する（声の再生は見送り。D-023）。weight を渡さなければ押した操作への返事
-function showLine(key, { index, hash, vars, extra, weight = LINE_WEIGHT.press, faceUntil = Infinity } = {}) {
+function showLine(key, { index, hash, avoid, vars, extra, weight = LINE_WEIGHT.press, faceUntil = Infinity } = {}) {
   if (!canShowLine(weight)) return false;
-  const picked = pickLine(key, { index, hash });
+  const picked = pickLine(key, { index, hash, avoid });
   if (!picked) return false;
   homeWeight = weight === LINE_WEIGHT.press ? LINE_WEIGHT.after : weight;
   const bubble = document.getElementById('bubble-text');
@@ -584,12 +584,16 @@ function undoRecord({ kind, prevLine, prevFace, reactionLine }) {
   Records.unset(kind);
   // 押した直後の取り消しで、セリフがまだ反応のままなら、押す前のセリフに戻す
   const bubble = document.getElementById('bubble-text');
-  if (prevLine !== undefined && bubble.textContent === reactionLine) { putLine(bubble, prevLine); showAhau(''); setHomeFace(prevFace); }
+  if (prevLine !== undefined && bubble.textContent === reactionLine) {
+    putLine(bubble, prevLine); showAhau(''); setHomeFace(prevFace);
+    for (const id of ['bubble-mood', 'bubble-choices']) document.getElementById(id).hidden = true; // 質問を下げたら、答えのボタンも下げる（D-275）
+  }
   applyRecords();
 }
 // 記録する（ホームのボタン・一覧から）。反応のセリフを出す。保存できたら true
 function recordNow(kind) {
   const now = new Date();
+  const asks = nightMoodDue(kind, now);
   if (!Records.set(kind, now)) return false;
   if (document.body.classList.contains('from-notification')) endNotificationState(); // 記録に移ったら通知の強調は終える（D-020）
   // 反応のセリフ。起きたは今日の予定を添える。まだ出していない明日へのメモ（D-161。朝4〜10時）は、予定のない日だけ起きたに添え、
@@ -600,7 +604,8 @@ function recordNow(kind) {
   const plans = kind === 'wake' ? todayPlansLine(now) : '';
   const takesMemo = kind === 'wake' || (!['work_end', 'sleep'].includes(kind) && Records.status('wake', Records.day(now)).state === 'done');
   const extra = again ? '' : plans || (takesMemo && typeof Scenes !== 'undefined' ? Scenes.memoForRecord(now) : '');
-  showLine(again ? 'record_done.again' : recordTrigger(kind, now), { extra, index: kind === 'wake' && !again && isSetupDay(now) ? WAKE_PLAIN : undefined });
+  if (asks && !extra) askNightMood(kind, now); // 返事の代わりに、今日の調子を聞く（D-275）
+  else showLine(again ? 'record_done.again' : recordTrigger(kind, now), { extra, index: kind === 'wake' && !again && isSetupDay(now) ? WAKE_PLAIN : undefined });
   if (kind === 'work_end') offerWorkEnd(now);
   applyRecords(now);
   return true;
@@ -622,13 +627,35 @@ function offerPostpone(now = new Date(), key = null) {
   if (!n) return false;
   if (!showLine(todayMood(now) === 'tired' ? 'work_end_check.tired' : key || 'work_end_check.left', { vars: { n }, weight: key ? LINE_WEIGHT.notice : LINE_WEIGHT.press })) return false;
   document.getElementById('bubble-choices').hidden = false;
-  Store.write(DB.evening, { date: todayKey(now) }); // ホームを開いたときにもう一度は出さない
+  Store.write(DB.evening, { ...Store.read(DB.evening, null), date: todayKey(now) }); // ホームを開いたときにもう一度は出さない
   return true;
+}
+let moodAskedBy = null; // 調子を聞くきっかけになった記録
+function askMood(kind) {
+  moodAskedBy = kind;
+  showLine('work_end_mood.ask');
+  document.getElementById('bubble-mood').hidden = false;
 }
 function offerWorkEnd(now = new Date()) {
   if (todayMood(now)) { offerPostpone(now); return; }
-  showLine('work_end_mood.ask');
-  document.getElementById('bubble-mood').hidden = false;
+  askMood('work_end');
+}
+// 夜の記録でも調子を聞く（D-275）：仕事終わりを押さない日（休みの日・日中の過ごし方が「なし」・押し忘れ）と、答える前に閉じた日のため。
+// 今日の調子がまだなければ、16時より後の夕食・入浴・就寝のうち最初の記録で、1日1回だけ聞く。仕事のある日は、終わりの時刻を過ぎるまで待つ（仕事終わりで聞くため）。
+// 聞くきっかけになった記録を取り消したら、聞かなかったことにする。つらい言葉について聞いた日（D-260）は聞かない
+const NIGHT_MOOD_KINDS = ['dinner', 'bath', 'sleep'];
+const NIGHT_MOOD_FROM = 16 * 60;
+function nightMoodDue(kind, now = new Date()) {
+  if (!NIGHT_MOOD_KINDS.includes(kind) || logicalMinutes(now) < NIGHT_MOOD_FROM || todayMood(now) || Report.askedOn(todayKey(now))) return false;
+  const day = Records.day(now);
+  const shown = Store.read(DB.evening, null) || {};
+  if (shown.moodDate === todayKey(now) && Records.status(shown.moodBy, day).state === 'done') return false;
+  const end = plannedMinutes(now).work_end;
+  return end === null || logicalMinutes(now) >= end || Records.status('work_end', day).state !== 'none';
+}
+function askNightMood(kind, now = new Date()) {
+  askMood(kind);
+  Store.write(DB.evening, { ...Store.read(DB.evening, null), moodDate: todayKey(now), moodBy: kind });
 }
 function isEvening(now = new Date()) {
   if (Records.status('work_end', Records.day()).state === 'done') return true;
@@ -646,7 +673,10 @@ for (const b of document.querySelectorAll('#bubble-mood [data-mood]')) {
     const now = new Date();
     if (!Report.setMoodFor(b.dataset.mood, now)) { homeToast.show(SAVE_FAILED); return; }
     Sound.play('decide');
-    if (!offerPostpone(now)) showLine(b.dataset.mood === 'tired' ? 'work_end_mood.tired' : 'work_end_mood.ok');
+    const done = (k) => Records.status(k, Records.day(now)).state === 'done';
+    const avoid = done('sleep') ? /風呂|今夜は好きに/ : done('bath') ? /風呂/ : null; // もう済ませたことを勧めない
+    // 夜の記録で聞いたときは、タスクを明日に回すかまでは聞かない
+    if (NIGHT_MOOD_KINDS.includes(moodAskedBy) || !offerPostpone(now)) showLine(b.dataset.mood === 'tired' ? 'work_end_mood.tired' : 'work_end_mood.ok', { avoid });
   });
 }
 document.getElementById('choice-postpone').addEventListener('click', () => {

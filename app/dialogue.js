@@ -54,7 +54,8 @@ function splitAhau(text) {
 }
 const kinichOnly = (text) => splitAhau(text).kinich;
 
-function pickLine(key, { index, hash } = {}) {
+// avoid（正規表現）に当たる文は選ばない。全部当たるときは気にしない（D-275）
+function pickLine(key, { index, hash, avoid } = {}) {
   const lines = candidates(key);
   if (!lines) return null;
   let i;
@@ -65,7 +66,9 @@ function pickLine(key, { index, hash } = {}) {
     i = index;
   }
   if (i === undefined) {
-    const pool = lines.map((_, k) => k).filter((k) => lines.length < 2 || k !== lastLineIndex[key]);
+    const fits = lines.map((_, k) => k).filter((k) => !avoid || !avoid.test(lines[k]));
+    const all = fits.length ? fits : lines.map((_, k) => k);
+    const pool = all.filter((k) => all.length < 2 || k !== lastLineIndex[key]);
     i = pool[Math.floor(Math.random() * pool.length)];
   }
   lastLineIndex[key] = i;
